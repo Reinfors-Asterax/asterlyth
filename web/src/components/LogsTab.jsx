@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, RefreshCw, Trash2 } from 'lucide-react';
+import { Eye, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 
 export function LogsTab({
   activeProject,
@@ -93,58 +93,86 @@ export function LogsTab({
               onAddWhitelist(wlForm);
               setWlForm({ ...wlForm, value: '', note: '' });
             }}
-            className="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-3"
+            className="space-y-2 mb-3"
           >
-            <select
-              value={wlForm.type}
-              onChange={e => setWlForm({ ...wlForm, type: e.target.value })}
-              className="px-2.5 py-2 text-xs border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
-            >
-              <option value="ip">IP Address</option>
-              <option value="device">Device (hw_...)</option>
-              <option value="user">User ID</option>
-            </select>
-            <input
-              type="text"
-              required
-              value={wlForm.value}
-              onChange={e => setWlForm({ ...wlForm, value: e.target.value })}
-              placeholder="Value..."
-              className="px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg"
-            />
-            <input
-              type="text"
-              value={wlForm.note}
-              onChange={e => setWlForm({ ...wlForm, note: e.target.value })}
-              placeholder="Note (optional)"
-              className="px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg"
-            />
-            <button
-              type="submit"
-              className="px-3 py-2 bg-neutral-900 dark:bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 dark:hover:bg-emerald-500 cursor-pointer"
-            >
-              Add Rule
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="inline-flex rounded-lg bg-neutral-100 dark:bg-neutral-800 p-0.5 shrink-0">
+                {[
+                  { id: 'ip', label: 'IP' },
+                  { id: 'device', label: 'Device' },
+                  { id: 'user', label: 'User' }
+                ].map(t => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setWlForm({ ...wlForm, type: t.id })}
+                    className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
+                      wlForm.type === t.id
+                        ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-xs'
+                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                required
+                value={wlForm.value}
+                onChange={e => setWlForm({ ...wlForm, value: e.target.value })}
+                placeholder={
+                  wlForm.type === 'ip'
+                    ? 'e.g. 203.0.113.10'
+                    : wlForm.type === 'device'
+                      ? 'e.g. hw_a1b2c3d4...'
+                      : 'e.g. user_123'
+                }
+                className="flex-1 min-w-0 px-3 py-2 text-xs font-mono bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg focus:outline-none focus:border-neutral-900 dark:focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={wlForm.note}
+                onChange={e => setWlForm({ ...wlForm, note: e.target.value })}
+                placeholder="Reason or note (optional, e.g. Office VPN, QA Team)"
+                className="flex-1 min-w-0 px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg focus:outline-none focus:border-neutral-900 dark:focus:border-emerald-500"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2 bg-neutral-900 dark:bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 dark:hover:bg-emerald-500 shrink-0 cursor-pointer"
+              >
+                Add Rule
+              </button>
+            </div>
           </form>
 
           {whitelist.length === 0 ? (
-            <p className="text-xs text-neutral-400 dark:text-neutral-500 py-2">No whitelist rules configured.</p>
+            <div className="rounded-lg border border-dashed border-neutral-200 dark:border-neutral-800 p-4 text-center">
+              <ShieldCheck className="w-5 h-5 text-neutral-400 dark:text-neutral-500 mx-auto mb-1" />
+              <p className="text-xs font-medium text-neutral-600 dark:text-neutral-300">No whitelist rules configured</p>
+              <p className="text-[11px] text-neutral-400 dark:text-neutral-500 mt-0.5">
+                Add a trusted IP, hardware ID, or user above, or whitelist directly from Audit Log details.
+              </p>
+            </div>
           ) : (
-            <div className="max-h-48 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800 text-xs">
+            <div className="max-h-48 overflow-y-auto space-y-1.5 text-xs">
               {whitelist.map(entry => (
-                <div key={entry.id} className="py-2 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-bold uppercase text-[10px] mr-2">
+                <div key={entry.id} className="px-3 py-2 rounded-lg bg-neutral-50/80 dark:bg-neutral-800/50 border border-neutral-200/70 dark:border-neutral-800 flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex items-center gap-2">
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold uppercase text-[10px] shrink-0">
                       {entry.type}
                     </span>
-                    <span className="font-mono text-neutral-800 dark:text-neutral-200">{entry.value}</span>
-                    {entry.note && <span className="text-neutral-400 dark:text-neutral-500 ml-2">({entry.note})</span>}
+                    <span className="font-mono text-neutral-800 dark:text-neutral-200 truncate">{entry.value}</span>
+                    {entry.note && <span className="text-neutral-400 dark:text-neutral-500 truncate">• {entry.note}</span>}
                   </div>
                   <button
                     type="button"
                     onClick={() => onRemoveWhitelist(entry.id)}
-                    className="text-red-500 hover:text-red-700 dark:hover:text-red-400 p-1 cursor-pointer"
-                    title="Remove"
+                    className="text-neutral-400 hover:text-red-500 dark:hover:text-red-400 p-1 shrink-0 cursor-pointer"
+                    title="Remove rule"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
