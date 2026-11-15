@@ -1,7 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const Database = require('better-sqlite3');
 const mysql = require('mysql2/promise');
 
 function safeJsonParse(raw, fallback) {
@@ -176,6 +175,7 @@ function createDatabase(configOrPath = {}) {
     if (opts.dbPath !== ':memory:') {
       fs.mkdirSync(path.dirname(path.resolve(opts.dbPath)), { recursive: true });
     }
+    const Database = require('better-sqlite3');
     sqlite = new Database(opts.dbPath);
     sqlite.pragma('journal_mode = WAL');
     sqlite.pragma('foreign_keys = ON');

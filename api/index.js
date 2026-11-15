@@ -5,31 +5,55 @@ const { createVpnChecker, warmDatabase } = require('../src/services/vpnDetector'
 const { createVerificationService } = require('../src/services/verificationService');
 const { createApp } = require('../src/server/app');
 
-const config = loadConfig();
-const db = createDatabase(config);
-const checkVpn = createVpnChecker();
-warmDatabase();
+let cachedApp = null;
+let cachedDb = null;
 
-const verificationService = createVerificationService({
-  db,
-  checkVpn,
-  sessionSecret: config.sessionSecret,
-  powDifficulty: config.powDifficulty,
-  turnstileSiteKey: config.turnstileSiteKey,
-  turnstileSecretKey: config.turnstileSecretKey
-});
+function getRuntime() {
+  if (cachedApp && cachedDb) {
+    return { app: cachedApp, db: cachedDb };
+  }
 
-const app = createApp({
-  db,
-  verificationService,
-  checkVpn,
-  trustProxy: config.trustProxy,
-  webUrl: config.webUrl,
-  adminSecret: config.adminSecret,
-  sessionSecret: config.sessionSecret
-});
+  const config = loadConfig();
+  const db = createDatabase(config);
+  const checkVpn = createVpnChecker();
+  warmDatabase();
+
+  const verificationService = createVerificationService({
+    db,
+    checkVpn,
+    sessionSecret: config.sessionSecret,
+    powDifficulty: config.powDifficulty,
+    turnstileSiteKey: config.turnstileSiteKey,
+    turnstileSecretKey: config.turnstileSecretKey
+  });
+
+  const app = createApp({
+    db,
+    verificationService,
+    checkVpn,
+    trustProxy: config.trustProxy,
+    webUrl: config.webUrl,
+    adminSecret: config.adminSecret,
+    sessionSecret: config.sessionSecret
+  });
+
+  cachedApp = app;
+  cachedDb = db;
+  return { app, db };
+}
 
 module.exports = async (req, res) => {
-  await db.ready;
-  return app(req, res);
+  try {
+    const { app, db } = getRuntime();
+    await db.ready;
+    return app(req, res);
+  } catch (err) {
+    console.error('[ASTGAT] Serverless handler error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Server initialization failed'
+      });
+    }
+  }
 };
