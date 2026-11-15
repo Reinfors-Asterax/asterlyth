@@ -1,0 +1,665 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const Database = require('better-sqlite3');
+const mysql = require('mysql2/promise');
+
+function safeJsonParse(raw, fallback) {
+  if (raw !== null && typeof raw === 'object') return raw;
+  try {
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, storedHash) {
+  const [salt, key] = String(storedHash || '').split(':');
+  if (!salt || !key) return false;
+  const derived = crypto.scryptSync(String(password), salt, 64);
+  const keyBuf = Buffer.from(key, 'hex');
+  return derived.length === keyBuf.length && crypto.timingSafeEqual(derived, keyBuf);
+}
+
+function generateApiKey() {
+  return `astgat_live_${crypto.randomBytes(24).toString('base64url')}`;
+}
+
+function generateWebhookSecret() {
+  return `whsec_${crypto.randomBytes(20).toString('hex')}`;
+}
+
+function formatApiKeyRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    developerId: row.developer_id || null,
+    siteName: row.site_name,
+    apiKey: row.api_key,
+    webhookUrl: row.webhook_url,
+    webhookSecret: row.webhook_secret,
+    settings: safeJsonParse(row.settings_json, {}),
+    status: row.status,
+    createdAt: row.created_at
+  };
+}
+
+function createDatabase(configOrPath = {}) {
+  const opts = typeof configOrPath === 'string'
+    ? { dbType: 'sqlite', dbPath: configOrPath }
+    : {
+        dbType: String(configOrPath.dbType || process.env.DB_TYPE || (process.env.DB_HOST ? 'mariadb' : 'sqlite')).toLowerCase(),
+        dbPath: configOrPath.dbPath || process.env.DB_PATH || './data/astgat.sqlite',
+        dbHost: configOrPath.dbHost || process.env.DB_HOST || '127.0.0.1',
+        dbPort: Number(configOrPath.dbPort || process.env.DB_PORT || 3306),
+        dbUser: configOrPath.dbUser || process.env.DB_USER || 'root',
+        dbPassword: configOrPath.dbPassword !== undefined ? configOrPath.dbPassword : (process.env.DB_PASSWORD || ''),
+        dbName: configOrPath.dbName || process.env.DB_NAME || 'astgat',
+        dbSsl: configOrPath.dbSsl !== undefined ? Boolean(configOrPath.dbSsl) : /^(true|1|yes)$/i.test(String(process.env.DB_SSL || '')),
+        dbConnectionLimit: Number(configOrPath.dbConnectionLimit || process.env.DB_CONNECTION_LIMIT || 10)
+      };
+
+  const isMaria = opts.dbType === 'mariadb' || opts.dbType === 'mysql';
+  let sqlite = null;
+  let pool = null;
+
+  async function init() {
+    if (isMaria) {
+      pool = mysql.createPool({
+        host: opts.dbHost,
+        port: opts.dbPort,
+        user: opts.dbUser,
+        password: opts.dbPassword,
+        database: opts.dbName,
+        waitForConnections: true,
+        connectionLimit: opts.dbConnectionLimit,
+        ssl: opts.dbSsl ? { rejectUnauthorized: false } : undefined
+      });
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS developers (
+          id VARCHAR(64) PRIMARY KEY,
+          name VARCHAR(120) NOT NULL,
+          email VARCHAR(255) NOT NULL UNIQUE,
+          password_hash VARCHAR(255) NOT NULL,
+          created_at VARCHAR(40) NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      `);
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS api_keys (
+          id VARCHAR(64) PRIMARY KEY,
+          developer_id VARCHAR(64) NULL,
+          site_name VARCHAR(120) NOT NULL,
+          api_key VARCHAR(128) NOT NULL UNIQUE,
+          webhook_url VARCHAR(500) NULL,
+          webhook_secret VARCHAR(128) NOT NULL,
+          settings_json LONGTEXT NOT NULL,
+          status VARCHAR(20) NOT NULL DEFAULT 'active',
+          created_at VARCHAR(40) NOT NULL,
+          INDEX idx_api_keys_dev (developer_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      `);
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS verification_sessions (
+          session_id VARCHAR(96) PRIMARY KEY,
+          api_key_id VARCHAR(64) NOT NULL,
+          external_user_id VARCHAR(128) NOT NULL,
+          redirect_url VARCHAR(500) NULL,
+          metadata_json LONGTEXT NOT NULL,
+          policy_json LONGTEXT NOT NULL,
+          status VARCHAR(20) NOT NULL DEFAULT 'pending',
+          result_json LONGTEXT NULL,
+          created_at BIGINT NOT NULL,
+          expires_at BIGINT NOT NULL,
+          INDEX idx_sessions_api_key (api_key_id, created_at),
+          CONSTRAINT fk_sessions_api_key FOREIGN KEY (api_key_id) REFERENCES api_keys(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      `);
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS verifications (
+          id BIGINT AUTO_INCREMENT PRIMARY KEY,
+          site_id VARCHAR(64) NOT NULL,
+          user_id VARCHAR(128) NOT NULL,
+          ip_address VARCHAR(64) NOT NULL,
+          device_fingerprint VARCHAR(128) NOT NULL,
+          gpu_model VARCHAR(255) NULL,
+          gpu_hash VARCHAR(128) NULL,
+          cpu_hash VARCHAR(128) NULL,
+          screen_res VARCHAR(32) NULL,
+          cpu_cores INT NOT NULL DEFAULT 0,
+          platform VARCHAR(128) NULL,
+          audio_hash VARCHAR(128) NULL,
+          webgl_caps VARCHAR(255) NULL,
+          environment_hash VARCHAR(128) NULL,
+          media_capabilities_hash VARCHAR(128) NULL,
+          server_device_id VARCHAR(128) NULL,
+          browser_signals_json LONGTEXT NULL,
+          is_vpn TINYINT(1) NOT NULL DEFAULT 0,
+          is_alt TINYINT(1) NOT NULL DEFAULT 0,
+          is_mobile TINYINT(1) NOT NULL DEFAULT 0,
+          matched_user_id VARCHAR(128) NULL,
+          risk_score INT NOT NULL DEFAULT 0,
+          risk_signals_json LONGTEXT NULL,
+          status VARCHAR(20) NOT NULL,
+          outcome_reason TEXT NULL,
+          verified_at VARCHAR(40) NOT NULL,
+          INDEX idx_verifications_site_user (site_id, user_id, verified_at),
+          INDEX idx_verifications_site_fp (site_id, device_fingerprint),
+          INDEX idx_verifications_site_ip (site_id, ip_address),
+          INDEX idx_verifications_site_sdid (site_id, server_device_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      `);
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS whitelists (
+          id VARCHAR(64) PRIMARY KEY,
+          site_id VARCHAR(64) NOT NULL,
+          type VARCHAR(16) NOT NULL,
+          value VARCHAR(255) NOT NULL,
+          note VARCHAR(255) NULL,
+          created_at VARCHAR(40) NOT NULL,
+          UNIQUE KEY uq_whitelist_site_type_val (site_id, type, value)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      `);
+      return;
+    }
+
+    if (opts.dbPath !== ':memory:') {
+      fs.mkdirSync(path.dirname(path.resolve(opts.dbPath)), { recursive: true });
+    }
+    sqlite = new Database(opts.dbPath);
+    sqlite.pragma('journal_mode = WAL');
+    sqlite.pragma('foreign_keys = ON');
+
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS developers (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS api_keys (
+        id TEXT PRIMARY KEY,
+        developer_id TEXT,
+        site_name TEXT NOT NULL,
+        api_key TEXT UNIQUE NOT NULL,
+        webhook_url TEXT,
+        webhook_secret TEXT NOT NULL,
+        settings_json TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS verification_sessions (
+        session_id TEXT PRIMARY KEY,
+        api_key_id TEXT NOT NULL,
+        external_user_id TEXT NOT NULL,
+        redirect_url TEXT,
+        metadata_json TEXT NOT NULL DEFAULT '{}',
+        policy_json TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'pending',
+        result_json TEXT,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        FOREIGN KEY (api_key_id) REFERENCES api_keys(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_sessions_api_key ON verification_sessions(api_key_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS verifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        site_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        ip_address TEXT NOT NULL,
+        device_fingerprint TEXT NOT NULL,
+        gpu_model TEXT,
+        gpu_hash TEXT,
+        cpu_hash TEXT,
+        screen_res TEXT,
+        cpu_cores INTEGER NOT NULL DEFAULT 0,
+        platform TEXT,
+        audio_hash TEXT,
+        webgl_caps TEXT,
+        environment_hash TEXT,
+        media_capabilities_hash TEXT,
+        server_device_id TEXT,
+        browser_signals_json TEXT,
+        is_vpn INTEGER NOT NULL DEFAULT 0,
+        is_alt INTEGER NOT NULL DEFAULT 0,
+        is_mobile INTEGER NOT NULL DEFAULT 0,
+        matched_user_id TEXT,
+        risk_score INTEGER NOT NULL DEFAULT 0,
+        risk_signals_json TEXT,
+        status TEXT NOT NULL,
+        outcome_reason TEXT,
+        verified_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_verifications_site_user ON verifications(site_id, user_id, verified_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_verifications_site_fp ON verifications(site_id, device_fingerprint);
+      CREATE INDEX IF NOT EXISTS idx_verifications_site_ip ON verifications(site_id, ip_address);
+      CREATE INDEX IF NOT EXISTS idx_verifications_site_sdid ON verifications(site_id, server_device_id);
+
+      CREATE TABLE IF NOT EXISTS whitelists (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        type TEXT NOT NULL,
+        value TEXT NOT NULL,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        UNIQUE(site_id, type, value)
+      );
+    `);
+
+    try {
+      const cols = sqlite.prepare(`PRAGMA table_info(api_keys)`).all();
+      if (!cols.some(c => c.name === 'developer_id')) {
+        sqlite.exec(`ALTER TABLE api_keys ADD COLUMN developer_id TEXT`);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  const readyPromise = init();
+
+  async function queryAll(sql, params = []) {
+    await readyPromise;
+    if (isMaria) {
+      const [rows] = await pool.query(sql, params);
+      return rows;
+    }
+    return sqlite.prepare(sql).all(...params);
+  }
+
+  async function queryOne(sql, params = []) {
+    await readyPromise;
+    if (isMaria) {
+      const [rows] = await pool.query(sql, params);
+      return rows[0] || null;
+    }
+    return sqlite.prepare(sql).get(...params) || null;
+  }
+
+  async function execute(sql, params = []) {
+    await readyPromise;
+    if (isMaria) {
+      const [result] = await pool.query(sql, params);
+      return { insertId: result.insertId, affectedRows: result.affectedRows };
+    }
+    const info = sqlite.prepare(sql).run(...params);
+    return { insertId: info.lastInsertRowid, affectedRows: info.changes };
+  }
+
+  async function createDeveloper({ name, email, password }) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const existing = await queryOne('SELECT id FROM developers WHERE email = ?', [cleanEmail]);
+    if (existing) {
+      const err = new Error('An account with this email already exists.');
+      err.code = 'EMAIL_EXISTS';
+      throw err;
+    }
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    await execute(
+      'INSERT INTO developers (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+      [id, String(name).trim(), cleanEmail, hashPassword(password), createdAt]
+    );
+    return { id, name: String(name).trim(), email: cleanEmail, createdAt };
+  }
+
+  async function authenticateDeveloper({ email, password }) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const row = await queryOne('SELECT * FROM developers WHERE email = ?', [cleanEmail]);
+    if (!row || !verifyPassword(password, row.password_hash)) return null;
+    return { id: row.id, name: row.name, email: row.email, createdAt: row.created_at };
+  }
+
+  async function findDeveloperById(id) {
+    if (!id) return null;
+    const row = await queryOne('SELECT id, name, email, created_at FROM developers WHERE id = ?', [id]);
+    if (!row) return null;
+    return { id: row.id, name: row.name, email: row.email, createdAt: row.created_at };
+  }
+
+  async function createApiKey({ siteName, webhookUrl = null, settings = {}, developerId = null }) {
+    const id = crypto.randomUUID();
+    const apiKey = generateApiKey();
+    const webhookSecret = generateWebhookSecret();
+    const createdAt = new Date().toISOString();
+
+    await execute(
+      'INSERT INTO api_keys (id, developer_id, site_name, api_key, webhook_url, webhook_secret, settings_json, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, developerId || null, String(siteName).trim(), apiKey, webhookUrl || null, webhookSecret, JSON.stringify(settings || {}), 'active', createdAt]
+    );
+
+    return {
+      id,
+      developerId: developerId || null,
+      siteName: String(siteName).trim(),
+      apiKey,
+      webhookUrl: webhookUrl || null,
+      webhookSecret,
+      settings: settings || {},
+      status: 'active',
+      createdAt
+    };
+  }
+
+  async function findApiKey(rawKey) {
+    if (!rawKey || typeof rawKey !== 'string') return null;
+    const row = await queryOne("SELECT * FROM api_keys WHERE api_key = ? AND status = 'active'", [rawKey.trim()]);
+    return formatApiKeyRow(row);
+  }
+
+  async function findApiKeyById(id) {
+    const row = await queryOne('SELECT * FROM api_keys WHERE id = ?', [id]);
+    return formatApiKeyRow(row);
+  }
+
+  async function listApiKeysByDeveloper(developerId) {
+    const rows = await queryAll('SELECT * FROM api_keys WHERE developer_id = ? ORDER BY created_at DESC', [developerId]);
+    return rows.map(formatApiKeyRow);
+  }
+
+  async function updateApiKeyProject(id, developerId, { siteName, webhookUrl, settings, status }) {
+    const existing = await queryOne('SELECT * FROM api_keys WHERE id = ? AND developer_id = ?', [id, developerId]);
+    if (!existing) return null;
+
+    const nextSiteName = siteName !== undefined ? String(siteName).trim().slice(0, 100) : existing.site_name;
+    const nextWebhookUrl = webhookUrl !== undefined ? (webhookUrl ? String(webhookUrl).trim().slice(0, 500) : null) : existing.webhook_url;
+    const nextSettings = settings !== undefined ? JSON.stringify(settings || {}) : existing.settings_json;
+    const nextStatus = status !== undefined && ['active', 'revoked'].includes(status) ? status : existing.status;
+
+    await execute(
+      'UPDATE api_keys SET site_name = ?, webhook_url = ?, settings_json = ?, status = ? WHERE id = ? AND developer_id = ?',
+      [nextSiteName, nextWebhookUrl, nextSettings, nextStatus, id, developerId]
+    );
+
+    return findApiKeyById(id);
+  }
+
+  async function rotateApiKey(id, developerId) {
+    const existing = await queryOne('SELECT * FROM api_keys WHERE id = ? AND developer_id = ?', [id, developerId]);
+    if (!existing) return null;
+    const nextKey = generateApiKey();
+    await execute('UPDATE api_keys SET api_key = ? WHERE id = ? AND developer_id = ?', [nextKey, id, developerId]);
+    return findApiKeyById(id);
+  }
+
+  async function getSiteStats(siteId) {
+    const row = await queryOne(`
+      SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END) AS passed,
+        SUM(CASE WHEN status = 'review' THEN 1 ELSE 0 END) AS review,
+        SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
+        SUM(CASE WHEN is_vpn = 1 THEN 1 ELSE 0 END) AS vpnCount,
+        SUM(CASE WHEN is_alt = 1 THEN 1 ELSE 0 END) AS altCount,
+        ROUND(AVG(risk_score), 1) AS avgRiskScore
+      FROM verifications
+      WHERE site_id = ?
+    `, [siteId]);
+
+    return {
+      total: Number(row?.total || 0),
+      passed: Number(row?.passed || 0),
+      review: Number(row?.review || 0),
+      blocked: Number(row?.blocked || 0),
+      vpnCount: Number(row?.vpnCount || 0),
+      altCount: Number(row?.altCount || 0),
+      avgRiskScore: Number(row?.avgRiskScore || 0)
+    };
+  }
+
+  async function createSession({ apiKeyId, userId, redirectUrl = null, metadata = {}, policy = {}, ttlMs = 15 * 60 * 1000 }) {
+    const sessionId = `ses_${crypto.randomBytes(20).toString('base64url')}`;
+    const now = Date.now();
+    const expiresAt = now + ttlMs;
+
+    await execute(
+      'INSERT INTO verification_sessions (session_id, api_key_id, external_user_id, redirect_url, metadata_json, policy_json, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [sessionId, apiKeyId, String(userId).trim().slice(0, 128), redirectUrl || null, JSON.stringify(metadata || {}), JSON.stringify(policy || {}), 'pending', now, expiresAt]
+    );
+
+    return {
+      sessionId,
+      apiKeyId,
+      userId: String(userId).trim().slice(0, 128),
+      redirectUrl: redirectUrl || null,
+      metadata: metadata || {},
+      policy: policy || {},
+      status: 'pending',
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(expiresAt).toISOString()
+    };
+  }
+
+  async function getSession(sessionId) {
+    if (!sessionId) return null;
+    const row = await queryOne('SELECT * FROM verification_sessions WHERE session_id = ?', [sessionId]);
+    if (!row) return null;
+    const expiresAtMs = Number(row.expires_at);
+    const createdAtMs = Number(row.created_at);
+    const expired = Date.now() > expiresAtMs;
+    return {
+      sessionId: row.session_id,
+      apiKeyId: row.api_key_id,
+      userId: row.external_user_id,
+      redirectUrl: row.redirect_url,
+      metadata: safeJsonParse(row.metadata_json, {}),
+      policy: safeJsonParse(row.policy_json, {}),
+      status: expired && row.status === 'pending' ? 'expired' : row.status,
+      result: row.result_json ? safeJsonParse(row.result_json, null) : null,
+      createdAt: new Date(createdAtMs).toISOString(),
+      expiresAt: new Date(expiresAtMs).toISOString(),
+      expired
+    };
+  }
+
+  async function updateSessionResult(sessionId, status, result) {
+    await execute(
+      'UPDATE verification_sessions SET status = ?, result_json = ? WHERE session_id = ?',
+      [status, JSON.stringify(result), sessionId]
+    );
+  }
+
+  async function findCandidateRecords(siteId, excludeUserId, {
+    deviceFingerprint,
+    serverDeviceId,
+    ipAddress,
+    gpuHash,
+    cpuHash,
+    environmentHash,
+    mediaCapabilitiesHash
+  }) {
+    const clauses = [];
+    const params = [siteId, excludeUserId];
+
+    if (serverDeviceId) { clauses.push('server_device_id = ?'); params.push(serverDeviceId); }
+    if (deviceFingerprint && deviceFingerprint !== 'unknown') { clauses.push('device_fingerprint = ?'); params.push(deviceFingerprint); }
+    if (ipAddress) { clauses.push('ip_address = ?'); params.push(ipAddress); }
+    if (gpuHash) { clauses.push('gpu_hash = ?'); params.push(gpuHash); }
+    if (cpuHash) { clauses.push('cpu_hash = ?'); params.push(cpuHash); }
+    if (environmentHash) { clauses.push('environment_hash = ?'); params.push(environmentHash); }
+    if (mediaCapabilitiesHash) { clauses.push('media_capabilities_hash = ?'); params.push(mediaCapabilitiesHash); }
+
+    if (clauses.length === 0) return [];
+
+    return queryAll(`
+      SELECT *
+      FROM verifications
+      WHERE site_id = ?
+        AND user_id != ?
+        AND (${clauses.join(' OR ')})
+      ORDER BY id DESC
+      LIMIT 100
+    `, params);
+  }
+
+  async function recordVerification(entry) {
+    const verifiedAt = new Date().toISOString();
+    const info = await execute(`
+      INSERT INTO verifications (
+        site_id, user_id, ip_address, device_fingerprint,
+        gpu_model, gpu_hash, cpu_hash, screen_res, cpu_cores, platform,
+        audio_hash, webgl_caps, environment_hash, media_capabilities_hash,
+        server_device_id, browser_signals_json, is_vpn, is_alt, is_mobile,
+        matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [
+      entry.siteId,
+      entry.userId,
+      entry.ipAddress,
+      entry.deviceFingerprint,
+      entry.gpuModel || null,
+      entry.gpuHash || null,
+      entry.cpuHash || null,
+      entry.screenRes || null,
+      entry.cpuCores || 0,
+      entry.platform || null,
+      entry.audioHash || null,
+      entry.webglCaps || null,
+      entry.environmentHash || null,
+      entry.mediaCapabilitiesHash || null,
+      entry.serverDeviceId || null,
+      entry.browserSignals ? JSON.stringify(entry.browserSignals) : null,
+      entry.isVpn ? 1 : 0,
+      entry.isAlt ? 1 : 0,
+      entry.isMobile ? 1 : 0,
+      entry.matchedUserId || null,
+      entry.riskScore || 0,
+      entry.riskSignals ? JSON.stringify(entry.riskSignals) : null,
+      entry.status,
+      entry.outcomeReason || null,
+      verifiedAt
+    ]);
+
+    return { id: info.insertId, verifiedAt };
+  }
+
+  async function listVerifications(siteId, { userId = null, limit = 50 } = {}) {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+    const cols = `id, site_id, user_id, ip_address, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at`;
+    if (userId) {
+      return queryAll(`
+        SELECT ${cols}
+        FROM verifications
+        WHERE site_id = ? AND user_id = ?
+        ORDER BY id DESC
+        LIMIT ?
+      `, [siteId, String(userId), safeLimit]);
+    }
+    return queryAll(`
+      SELECT ${cols}
+      FROM verifications
+      WHERE site_id = ?
+      ORDER BY id DESC
+      LIMIT ?
+    `, [siteId, safeLimit]);
+  }
+
+  async function addWhitelistEntry({ siteId, type, value, note = '' }) {
+    const cleanType = String(type || '').toLowerCase();
+    if (!['ip', 'device', 'user'].includes(cleanType)) {
+      throw new Error('Whitelist type must be ip, device, or user.');
+    }
+    const cleanValue = String(value || '').trim().slice(0, 255);
+    if (!cleanValue) {
+      throw new Error('Whitelist value is required.');
+    }
+    const existing = await queryOne(
+      'SELECT * FROM whitelists WHERE site_id = ? AND type = ? AND value = ?',
+      [siteId, cleanType, cleanValue]
+    );
+    if (existing) return existing;
+
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    await execute(
+      'INSERT INTO whitelists (id, site_id, type, value, note, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, siteId, cleanType, cleanValue, note ? String(note).trim().slice(0, 255) : null, createdAt]
+    );
+    return { id, site_id: siteId, type: cleanType, value: cleanValue, note: note || null, created_at: createdAt };
+  }
+
+  async function listWhitelistEntries(siteId) {
+    return queryAll('SELECT * FROM whitelists WHERE site_id = ? ORDER BY created_at DESC', [siteId]);
+  }
+
+  async function removeWhitelistEntry(siteId, id) {
+    const res = await execute('DELETE FROM whitelists WHERE id = ? AND site_id = ?', [id, siteId]);
+    return res.affectedRows > 0;
+  }
+
+  async function findMatchingWhitelist(siteId, { ipAddress, deviceFingerprint, userId }) {
+    const checks = [];
+    const params = [siteId];
+    if (ipAddress) { checks.push("(type = 'ip' AND value = ?)"); params.push(ipAddress); }
+    if (deviceFingerprint && deviceFingerprint !== 'unknown') { checks.push("(type = 'device' AND value = ?)"); params.push(deviceFingerprint); }
+    if (userId) { checks.push("(type = 'user' AND value = ?)"); params.push(userId); }
+    if (!checks.length) return null;
+    return queryOne(`SELECT * FROM whitelists WHERE site_id = ? AND (${checks.join(' OR ')}) LIMIT 1`, params);
+  }
+
+  async function deleteVerificationsByUser(siteId, userId) {
+    const res = await execute('DELETE FROM verifications WHERE site_id = ? AND user_id = ?', [siteId, String(userId)]);
+    return res.affectedRows;
+  }
+
+  async function purgeOldVerifications(siteId, retentionDays = 90) {
+    const days = Math.max(1, Math.min(3650, Number(retentionDays) || 90));
+    const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
+    const res = await execute('DELETE FROM verifications WHERE site_id = ? AND verified_at < ?', [siteId, cutoff]);
+    return res.affectedRows;
+  }
+
+  async function close() {
+    await readyPromise.catch(() => {});
+    if (pool) await pool.end();
+    if (sqlite) sqlite.close();
+  }
+
+  return {
+    dbType: opts.dbType,
+    ready: readyPromise,
+    createDeveloper,
+    authenticateDeveloper,
+    findDeveloperById,
+    createApiKey,
+    findApiKey,
+    findApiKeyById,
+    listApiKeysByDeveloper,
+    updateApiKeyProject,
+    rotateApiKey,
+    getSiteStats,
+    createSession,
+    getSession,
+    updateSessionResult,
+    findCandidateRecords,
+    recordVerification,
+    listVerifications,
+    addWhitelistEntry,
+    listWhitelistEntries,
+    removeWhitelistEntry,
+    findMatchingWhitelist,
+    deleteVerificationsByUser,
+    purgeOldVerifications,
+    close
+  };
+}
+
+module.exports = {
+  createDatabase
+};

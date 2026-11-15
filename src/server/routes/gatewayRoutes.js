@@ -1,0 +1,125 @@
+const express = require('express');
+
+const DEVICE_COOKIE_NAME = 'aa_device';
+
+function getRequestIp(req) {
+  const raw = req.ip || req.socket?.remoteAddress || '127.0.0.1';
+  return String(raw).replace(/^::ffff:/i, '');
+}
+
+function createGatewayRouter({ db, verificationService }) {
+  const router = express.Router();
+
+  // Allow cross-origin SDK calls from client websites when using headless/embedded SDK
+  router.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
+    } else {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    next();
+  });
+
+  function readDeviceId(req) {
+    const cookieHeader = String(req.headers.cookie || '');
+    const encoded = cookieHeader
+      .split(';')
+      .map(v => v.trim())
+      .find(v => v.startsWith(`${DEVICE_COOKIE_NAME}=`))
+      ?.slice(DEVICE_COOKIE_NAME.length + 1);
+    if (!encoded) return null;
+    return verificationService.unsignDeviceId(encoded);
+  }
+
+  function setDeviceCookie(req, res, signedToken) {
+    res.cookie(DEVICE_COOKIE_NAME, signedToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
+      path: '/',
+      maxAge: 30 * 24 * 60 * 60 * 1000
+    });
+  }
+
+  // Issue challenge context (nonce, PoW challenge, signed device cookie, site policy)
+  router.get('/context', async (req, res) => {
+    const sessionId = String(req.query.session || '').trim() || null;
+    let session = null;
+    let apiKeyRecord = null;
+
+    if (sessionId) {
+      session = await db.getSession(sessionId);
+      if (!session || session.expired) {
+        return res.status(404).json({ success: false, code: 'SESSION_EXPIRED', error: 'Verification session not found or expired.' });
+      }
+      if (session.status !== 'pending') {
+        return res.status(409).json({
+          success: false,
+          code: 'SESSION_COMPLETED',
+          status: session.status,
+          result: session.result,
+          error: 'Verification session has already been completed.'
+        });
+      }
+      apiKeyRecord = await db.findApiKeyById(session.apiKeyId);
+    }
+
+    const existingDeviceId = readDeviceId(req);
+    const challenge = verificationService.createChallengeContext({
+      sessionId,
+      userAgent: req.headers['user-agent'] || '',
+      existingDeviceId,
+      apiKeyRecord,
+      session
+    });
+
+    setDeviceCookie(req, res, challenge.signedDeviceToken);
+
+    const requireDesktop = Boolean(
+      session?.policy?.requireDesktop ?? apiKeyRecord?.settings?.requireDesktop ?? false
+    );
+
+    return res.json({
+      success: true,
+      sessionId,
+      siteName: apiKeyRecord?.siteName || 'ASTGAT Verification',
+      nonce: challenge.nonce,
+      powChallenge: challenge.powChallenge,
+      powDifficulty: challenge.powDifficulty,
+      turnstileSiteKey: challenge.turnstileSiteKey,
+      deviceToken: challenge.signedDeviceToken,
+      requireDesktop
+    });
+  });
+
+  // Submit collected browser signals + PoW + Turnstile for verification
+  router.post('/verify', async (req, res) => {
+    try {
+      const cookieDeviceId = readDeviceId(req);
+      const outcome = await verificationService.processVerification({
+        params: req.body || {},
+        userAgent: req.headers['user-agent'] || '',
+        clientHintPlatform: req.headers['sec-ch-ua-platform'] || '',
+        ipAddress: getRequestIp(req),
+        cookieDeviceId
+      });
+
+      return res.status(outcome.httpStatus || 200).json(outcome);
+    } catch (err) {
+      console.error('[GATEWAY VERIFY ERROR]', err);
+      return res.status(500).json({ success: false, error: 'Internal verification error.' });
+    }
+  });
+
+  return router;
+}
+
+module.exports = {
+  createGatewayRouter
+};

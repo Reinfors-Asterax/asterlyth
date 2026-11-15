@@ -1,0 +1,326 @@
+const express = require('express');
+const crypto = require('node:crypto');
+const { DEFAULT_SCORING_WEIGHTS, resolveWeights } = require('../../services/browserSignalValidation');
+
+const SESSION_COOKIE_NAME = 'astgat_dev_session';
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function sanitizeSettings(input = {}) {
+  const reviewThreshold = Math.max(0, Math.min(100, Number(input.reviewThreshold ?? 40)));
+  const blockThreshold = Math.max(reviewThreshold, Math.min(100, Number(input.blockThreshold ?? 70)));
+  const powDifficulty = Math.max(1, Math.min(5, Math.round(Number(input.powDifficulty ?? 4))));
+  const retentionDays = Math.max(1, Math.min(3650, Math.round(Number(input.retentionDays ?? 90))));
+
+  return {
+    blockVpn: input.blockVpn !== undefined ? Boolean(input.blockVpn) : true,
+    requireDesktop: input.requireDesktop !== undefined ? Boolean(input.requireDesktop) : false,
+    powEnabled: input.powEnabled !== undefined ? Boolean(input.powEnabled) : true,
+    powDifficulty,
+    reviewThreshold,
+    blockThreshold,
+    maskIpInLogs: Boolean(input.maskIpInLogs),
+    retentionDays,
+    weights: resolveWeights(input.weights)
+  };
+}
+
+function createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret = crypto.randomBytes(32).toString('hex') }) {
+  const router = express.Router();
+  const signingKey = sessionSecret || crypto.randomBytes(32).toString('hex');
+
+  function signSession(developerId) {
+    const exp = Date.now() + SESSION_TTL_MS;
+    const payload = Buffer.from(JSON.stringify({ id: developerId, exp })).toString('base64url');
+    const sig = crypto.createHmac('sha256', signingKey).update(payload).digest('base64url');
+    return `${payload}.${sig}`;
+  }
+
+  function verifySessionCookie(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    const [payload, sig] = decodeURIComponent(raw).split('.');
+    if (!payload || !sig) return null;
+    const expected = crypto.createHmac('sha256', signingKey).update(payload).digest('base64url');
+    const left = Buffer.from(sig);
+    const right = Buffer.from(expected);
+    if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
+    try {
+      const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      if (!data.id || !data.exp || Date.now() > data.exp) return null;
+      return data.id;
+    } catch {
+      return null;
+    }
+  }
+
+  function setSessionCookie(req, res, developerId) {
+    res.cookie(SESSION_COOKIE_NAME, signSession(developerId), {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
+      path: '/',
+      maxAge: SESSION_TTL_MS
+    });
+  }
+
+  async function readSessionDeveloper(req) {
+    const cookieHeader = String(req.headers.cookie || '');
+    const raw = cookieHeader
+      .split(';')
+      .map(v => v.trim())
+      .find(v => v.startsWith(`${SESSION_COOKIE_NAME}=`))
+      ?.slice(SESSION_COOKIE_NAME.length + 1);
+    const devId = verifySessionCookie(raw);
+    return devId ? await db.findDeveloperById(devId) : null;
+  }
+
+  async function requireDeveloper(req, res, next) {
+    const developer = await readSessionDeveloper(req);
+    if (!developer) {
+      return res.status(401).json({ success: false, error: 'Authentication required.' });
+    }
+    req.developer = developer;
+    next();
+  }
+
+  // --- Auth Endpoints ---
+
+  router.post('/auth/register', async (req, res) => {
+    const { name, email, password } = req.body || {};
+    const cleanName = String(name || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanPassword = String(password || '');
+
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      return res.status(400).json({ success: false, error: 'Name must be between 2 and 80 characters.' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ success: false, error: 'Valid email address is required.' });
+    }
+    if (cleanPassword.length < 6) {
+      return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
+    }
+
+    try {
+      const developer = await db.createDeveloper({ name: cleanName, email: cleanEmail, password: cleanPassword });
+      setSessionCookie(req, res, developer.id);
+      return res.status(201).json({ success: true, developer });
+    } catch (err) {
+      if (err.code === 'EMAIL_EXISTS') {
+        return res.status(409).json({ success: false, error: err.message });
+      }
+      return res.status(500).json({ success: false, error: 'Registration failed.' });
+    }
+  });
+
+  router.post('/auth/login', async (req, res) => {
+    const { email, password } = req.body || {};
+    const developer = await db.authenticateDeveloper({ email, password });
+    if (!developer) {
+      return res.status(401).json({ success: false, error: 'Invalid email or password.' });
+    }
+    setSessionCookie(req, res, developer.id);
+    return res.json({ success: true, developer });
+  });
+
+  router.post('/auth/logout', (_req, res) => {
+    res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+    return res.json({ success: true });
+  });
+
+  router.get('/auth/me', requireDeveloper, (req, res) => {
+    return res.json({
+      success: true,
+      developer: req.developer,
+      defaultWeights: DEFAULT_SCORING_WEIGHTS
+    });
+  });
+
+  // --- Project & Scoring Management ---
+
+  router.get('/projects', requireDeveloper, async (req, res) => {
+    const list = await db.listApiKeysByDeveloper(req.developer.id);
+    const projects = await Promise.all(list.map(async project => ({
+      ...project,
+      settings: sanitizeSettings(project.settings),
+      stats: await db.getSiteStats(project.id)
+    })));
+    return res.json({ success: true, projects });
+  });
+
+  router.post('/projects', requireDeveloper, async (req, res) => {
+    const { siteName, webhookUrl, settings } = req.body || {};
+    const cleanName = String(siteName || '').trim();
+    if (cleanName.length < 2 || cleanName.length > 100) {
+      return res.status(400).json({ success: false, error: 'Site name must be between 2 and 100 characters.' });
+    }
+    if (webhookUrl && !/^https?:\/\//i.test(String(webhookUrl))) {
+      return res.status(400).json({ success: false, error: 'Webhook URL must start with http:// or https://.' });
+    }
+
+    const created = await db.createApiKey({
+      siteName: cleanName,
+      webhookUrl: webhookUrl ? String(webhookUrl).trim() : null,
+      settings: sanitizeSettings(settings),
+      developerId: req.developer.id
+    });
+
+    return res.status(201).json({
+      success: true,
+      project: {
+        ...created,
+        stats: await db.getSiteStats(created.id)
+      }
+    });
+  });
+
+  router.patch('/projects/:id', requireDeveloper, async (req, res) => {
+    const { siteName, webhookUrl, settings, status } = req.body || {};
+    if (siteName !== undefined && String(siteName).trim().length < 2) {
+      return res.status(400).json({ success: false, error: 'Site name must be at least 2 characters.' });
+    }
+    if (webhookUrl && !/^https?:\/\//i.test(String(webhookUrl))) {
+      return res.status(400).json({ success: false, error: 'Webhook URL must start with http:// or https://.' });
+    }
+
+    const updated = await db.updateApiKeyProject(req.params.id, req.developer.id, {
+      siteName,
+      webhookUrl,
+      settings: settings !== undefined ? sanitizeSettings(settings) : undefined,
+      status
+    });
+
+    if (!updated) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+
+    return res.json({
+      success: true,
+      project: {
+        ...updated,
+        settings: sanitizeSettings(updated.settings),
+        stats: await db.getSiteStats(updated.id)
+      }
+    });
+  });
+
+  router.post('/projects/:id/rotate-key', requireDeveloper, async (req, res) => {
+    const updated = await db.rotateApiKey(req.params.id, req.developer.id);
+    if (!updated) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+    return res.json({
+      success: true,
+      project: {
+        ...updated,
+        settings: sanitizeSettings(updated.settings),
+        stats: await db.getSiteStats(updated.id)
+      }
+    });
+  });
+
+  router.get('/projects/:id/verifications', requireDeveloper, async (req, res) => {
+    const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);
+    if (!owned) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+    const userId = req.query.userId ? String(req.query.userId).trim() : null;
+    const limit = req.query.limit ? Number(req.query.limit) : 50;
+    const verifications = await db.listVerifications(owned.id, { userId, limit });
+    return res.json({
+      success: true,
+      stats: await db.getSiteStats(owned.id),
+      verifications
+    });
+  });
+
+  router.post('/projects/:id/test-session', requireDeveloper, async (req, res) => {
+    const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);
+    if (!owned) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+    const testUserId = String(req.body?.userId || `test_user_${Date.now()}`).trim().slice(0, 128);
+    const session = await db.createSession({
+      apiKeyId: owned.id,
+      userId: testUserId,
+      metadata: { source: 'dashboard_test' }
+    });
+    const baseUrl = getBaseUrl(req).replace(/\/+$/, '');
+    return res.status(201).json({
+      success: true,
+      sessionId: session.sessionId,
+      verifyUrl: `${baseUrl}/verify?session=${encodeURIComponent(session.sessionId)}`
+    });
+  });
+
+  router.post('/projects/:id/test-ip', requireDeveloper, async (req, res) => {
+    const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);
+    if (!owned) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+    const ip = String(req.body?.ip || '').trim();
+    if (!ip) {
+      return res.status(400).json({ success: false, error: 'IP address is required.' });
+    }
+    const inspection = typeof checkVpn.inspect === 'function'
+      ? await checkVpn.inspect(ip)
+      : { ip, blocked: Boolean(await checkVpn(ip)) };
+    return res.json({
+      success: true,
+      isVpn: Boolean(inspection.blocked ?? inspection.isVpn),
+      ...inspection
+    });
+  });
+
+  // --- Whitelist Management (IP, Device, User) ---
+
+  router.get('/projects/:id/whitelist', requireDeveloper, async (req, res) => {
+    const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);
+    if (!owned) return res.status(404).json({ success: false, error: 'Project not found.' });
+    const entries = await db.listWhitelistEntries(owned.id);
+    return res.json({ success: true, entries });
+  });
+
+  router.post('/projects/:id/whitelist', requireDeveloper, async (req, res) => {
+    const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);
+    if (!owned) return res.status(404).json({ success: false, error: 'Project not found.' });
+    const { type, value, note } = req.body || {};
+    try {
+      const entry = await db.addWhitelistEntry({ siteId: owned.id, type, value, note });
+      return res.status(201).json({ success: true, entry });
+    } catch (err) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  router.delete('/projects/:id/whitelist/:entryId', requireDeveloper, async (req, res) => {
+    const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);
+    if (!owned) return res.status(404).json({ success: false, error: 'Project not found.' });
+    const removed = await db.removeWhitelistEntry(owned.id, req.params.entryId);
+    if (!removed) return res.status(404).json({ success: false, error: 'Whitelist entry not found.' });
+    return res.json({ success: true });
+  });
+
+  // --- GDPR Erasure & Data Retention ---
+
+  router.delete('/projects/:id/verifications', requireDeveloper, async (req, res) => {
+    const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);
+    if (!owned) return res.status(404).json({ success: false, error: 'Project not found.' });
+
+    const userId = req.query.userId ? String(req.query.userId).trim() : '';
+    if (userId) {
+      const deletedCount = await db.deleteVerificationsByUser(owned.id, userId);
+      return res.json({ success: true, deletedCount, scope: 'user', userId });
+    }
+
+    const settings = sanitizeSettings(owned.settings);
+    const deletedCount = await db.purgeOldVerifications(owned.id, settings.retentionDays);
+    return res.json({ success: true, deletedCount, scope: 'retention', retentionDays: settings.retentionDays });
+  });
+
+  return router;
+}
+
+module.exports = {
+  createDashboardRouter,
+  sanitizeSettings
+};

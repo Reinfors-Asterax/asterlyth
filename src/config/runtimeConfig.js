@@ -1,0 +1,100 @@
+const net = require('node:net');
+
+function parseBoolean(name, fallback = false) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  if (/^(true|1|yes)$/i.test(raw)) return true;
+  if (/^(false|0|no)$/i.test(raw)) return false;
+  throw new Error(`${name} must be true or false.`);
+}
+
+function parseNumber(name, fallback, { min = -Infinity, max = Infinity } = {}) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < min || value > max) {
+    throw new Error(`${name} must be a number between ${min} and ${max}.`);
+  }
+  return value;
+}
+
+function parseUrl(name, fallback = '') {
+  const value = String(process.env[name] || fallback).trim().replace(/\/$/, '');
+  if (!value) return '';
+  try {
+    const parsed = new URL(value);
+    if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('protocol');
+    return parsed.origin + parsed.pathname.replace(/\/$/, '');
+  } catch {
+    throw new Error(`${name} must be a valid HTTP(S) URL.`);
+  }
+}
+
+function parseTrustProxy(value = process.env.TRUST_PROXY) {
+  const raw = String(value || '').trim();
+  if (!raw || /^(false|0|no)$/i.test(raw)) return false;
+  if (/^(true|\*|yes)$/i.test(raw)) {
+    throw new Error('TRUST_PROXY must not trust all proxies. Use loopback, hop count (1-5), IP, or CIDR.');
+  }
+  if (['loopback', 'linklocal', 'uniquelocal'].includes(raw.toLowerCase())) return raw.toLowerCase();
+  if (/^[1-5]$/.test(raw)) return Number(raw);
+  const addresses = raw.split(',').map(item => item.trim()).filter(Boolean);
+  if (!addresses.length || addresses.some(item => {
+    const [address, prefix] = item.split('/');
+    const family = net.isIP(address);
+    if (!family) return true;
+    if (prefix === undefined) return false;
+    const bits = Number(prefix);
+    return !Number.isInteger(bits) || bits < 0 || bits > (family === 4 ? 32 : 128);
+  })) {
+    throw new Error('TRUST_PROXY must be a hop count (1-5), loopback, or valid IP/CIDR list.');
+  }
+  return addresses.join(', ');
+}
+
+function loadConfig() {
+  const mode = String(process.env.NODE_ENV || 'development').toLowerCase();
+  const isProduction = mode === 'production';
+  const port = parseNumber('PORT', 3000, { min: 1, max: 65535 });
+  const webUrl = parseUrl('WEB_URL', `http://localhost:${port}`);
+  const powDifficulty = parseNumber('POW_DIFFICULTY', 4, { min: 1, max: 6 });
+
+  if (isProduction && !process.env.SESSION_SECRET) {
+    throw new Error('SESSION_SECRET is required in production.');
+  }
+
+  const dbType = String(process.env.DB_TYPE || (process.env.DB_HOST ? 'mariadb' : 'sqlite')).toLowerCase();
+  if (!['sqlite', 'mysql', 'mariadb'].includes(dbType)) {
+    throw new Error('DB_TYPE must be sqlite, mysql, or mariadb.');
+  }
+
+  return Object.freeze({
+    mode,
+    isProduction,
+    port,
+    webUrl,
+    powDifficulty,
+    dbType,
+    dbPath: process.env.DB_PATH || './data/astgat.sqlite',
+    dbHost: process.env.DB_HOST || '127.0.0.1',
+    dbPort: parseNumber('DB_PORT', 3306, { min: 1, max: 65535 }),
+    dbUser: process.env.DB_USER || 'root',
+    dbPassword: process.env.DB_PASSWORD || '',
+    dbName: process.env.DB_NAME || 'astgat',
+    dbSsl: parseBoolean('DB_SSL', false),
+    dbConnectionLimit: parseNumber('DB_CONNECTION_LIMIT', 10, { min: 1, max: 100 }),
+    trustProxy: parseTrustProxy(),
+    sessionSecret: process.env.SESSION_SECRET || '',
+    adminSecret: process.env.ADMIN_SECRET || '',
+    turnstileSiteKey: String(process.env.TURNSTILE_SITE_KEY || '').trim(),
+    turnstileSecretKey: String(process.env.TURNSTILE_SECRET_KEY || '').trim()
+  });
+}
+
+module.exports = {
+  parseBoolean,
+  parseNumber,
+  parseUrl,
+  parseTrustProxy,
+  loadConfig
+};
