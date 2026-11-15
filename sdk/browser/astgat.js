@@ -261,12 +261,17 @@
     };
   }
 
-  async function verify({ baseUrl = '', sessionId = null, turnstileToken = '', onProgress = null } = {}) {
+  async function verify({ baseUrl = '', sessionId = null, siteKey = null, turnstileToken = '', onProgress = null } = {}) {
     const cleanBase = String(baseUrl || '').replace(/\/+$/, '');
     const progress = step => { if (typeof onProgress === 'function') onProgress(step); };
 
     progress('context');
-    const ctxUrl = `${cleanBase}/api/gateway/context${sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''}`;
+    const query = sessionId
+      ? `?session=${encodeURIComponent(sessionId)}`
+      : siteKey
+        ? `?siteKey=${encodeURIComponent(siteKey)}`
+        : '';
+    const ctxUrl = `${cleanBase}/api/gateway/context${query}`;
     const ctxRes = await fetch(ctxUrl, { credentials: 'include' });
     const ctx = await ctxRes.json();
     if (!ctxRes.ok || !ctx.success) {
@@ -286,6 +291,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...signals,
+        siteKey: siteKey || undefined,
         csrf_nonce: ctx.nonce,
         pow_solution: powSolution,
         device_token: ctx.deviceToken,
@@ -300,6 +306,66 @@
 
     progress('completed');
     return data;
+  }
+
+  function render(target, options = {}) {
+    const el = typeof target === 'string' ? document.querySelector(target) : target;
+    if (!el) throw new Error('ASTGAT widget container not found.');
+    const siteKey = options.siteKey || el.getAttribute('data-sitekey');
+    if (!siteKey) throw new Error('siteKey is required to render ASTGAT widget.');
+    const baseUrl = options.baseUrl || el.getAttribute('data-baseurl') || '';
+    const inputName = options.inputName || el.getAttribute('data-input-name') || 'astgat-token';
+
+    el.innerHTML = '';
+    const box = document.createElement('div');
+    box.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:8px;border:1px solid #262626;background:#171717;color:#f5f5f5;font-family:system-ui,-apple-system,sans-serif;font-size:12px;';
+    const statusText = document.createElement('span');
+    statusText.textContent = 'Verifying browser integrity...';
+    const badge = document.createElement('span');
+    badge.textContent = 'ASTGAT';
+    badge.style.cssText = 'font-size:10px;font-weight:700;letter-spacing:.06em;color:#a3a3a3;';
+    box.appendChild(statusText);
+    box.appendChild(badge);
+
+    const hidden = document.createElement('input');
+    hidden.type = 'hidden';
+    hidden.name = inputName;
+    el.appendChild(box);
+    el.appendChild(hidden);
+
+    verify({ baseUrl, siteKey })
+      .then(data => {
+        if (data.verificationToken) {
+          hidden.value = data.verificationToken;
+        }
+        const ok = data.result?.status !== 'blocked';
+        statusText.textContent = ok ? '✓ Verified by ASTGAT' : '✕ Verification blocked';
+        statusText.style.color = ok ? '#34d399' : '#f87171';
+        if (typeof options.onVerify === 'function') options.onVerify(data.verificationToken, data);
+      })
+      .catch(err => {
+        statusText.textContent = '✕ Verification failed';
+        statusText.style.color = '#f87171';
+        if (typeof options.onError === 'function') options.onError(err);
+      });
+
+    return el;
+  }
+
+  if (typeof document !== 'undefined') {
+    const autoMount = () => {
+      document.querySelectorAll('.astgat-widget[data-sitekey]').forEach(el => {
+        if (!el.dataset.astgatMounted) {
+          el.dataset.astgatMounted = '1';
+          render(el);
+        }
+      });
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', autoMount);
+    } else {
+      autoMount();
+    }
   }
 
   function openModal({ baseUrl = '', sessionId, onComplete, onError } = {}) {
@@ -338,6 +404,7 @@
     solvePoW,
     collectSignals,
     verify,
+    render,
     openModal
   };
 }));

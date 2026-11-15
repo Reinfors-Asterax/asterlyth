@@ -157,13 +157,15 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
   });
 
   // Verify and consume a one-time verification token from the client SDK
-  router.post('/verify/token', requireApiKey, (req, res) => {
+  router.post('/verify/token', requireApiKey, async (req, res) => {
     const token = String(req.body?.token || req.body?.verificationToken || '').trim();
     if (!token) {
       return res.status(400).json({ success: false, error: 'Parameter "token" is required.' });
     }
 
-    const outcome = verificationService.consumeVerificationToken(token, req.apiKeyRecord.id);
+    const outcome = await verificationService.consumeVerificationToken(token, req.apiKeyRecord.id, {
+      userId: req.body?.userId || null
+    });
     if (!outcome.valid) {
       return res.status(400).json({ success: false, valid: false, error: outcome.error });
     }
@@ -172,6 +174,45 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
       success: true,
       valid: true,
       sessionId: outcome.sessionId,
+      userId: outcome.userId,
+      result: outcome.result
+    });
+  });
+
+  // Enterprise Turnstile-style 2-step siteverify endpoint (accepts Bearer apiKey or body.secret)
+  router.post('/siteverify', async (req, res) => {
+    const auth = String(req.headers.authorization || '').trim();
+    const bearer = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
+    const secret = bearer || String(req.body?.secret || req.headers['x-api-key'] || '').trim();
+    if (!secret) {
+      return res.status(401).json({ success: false, error: 'Missing API secret key.' });
+    }
+
+    const apiKeyRecord = await db.findApiKey(secret);
+    if (!apiKeyRecord) {
+      return res.status(401).json({ success: false, error: 'Invalid or revoked API secret key.' });
+    }
+
+    const token = String(req.body?.response || req.body?.token || req.body?.verificationToken || '').trim();
+    if (!token) {
+      return res.status(400).json({ success: false, error: 'Parameter "token" (or "response") is required.' });
+    }
+
+    const outcome = await verificationService.consumeVerificationToken(token, apiKeyRecord.id, {
+      userId: req.body?.userId || null
+    });
+    if (!outcome.valid) {
+      return res.status(400).json({ success: false, valid: false, error: outcome.error });
+    }
+
+    return res.json({
+      success: true,
+      valid: true,
+      status: outcome.result?.status || 'passed',
+      passed: Boolean(outcome.result?.passed),
+      riskScore: outcome.result?.riskScore ?? 0,
+      flags: outcome.result?.flags || {},
+      reason: outcome.result?.reason || '',
       userId: outcome.userId,
       result: outcome.result
     });

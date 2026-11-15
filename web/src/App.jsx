@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, KeyRound, Moon, Plus, Search, Shield, Sliders, Sun } from 'lucide-react';
+import { Activity, KeyRound, Moon, Plus, Search, Shield, ShieldCheck, Sliders, Sun } from 'lucide-react';
 import { api } from './lib/api';
 import { AuthScreen } from './components/AuthScreen';
 import { OverviewTab } from './components/OverviewTab';
 import { ScoringTab } from './components/ScoringTab';
 import { SdkTab } from './components/SdkTab';
 import { LogsTab } from './components/LogsTab';
+import { WhitelistTab } from './components/WhitelistTab';
 import { AuditLogModal, NewProjectModal } from './components/DashboardModals';
 
 export default function App() {
@@ -403,6 +404,7 @@ export default function App() {
             {[
               { id: 'overview', label: 'Overview', icon: Activity },
               { id: 'scoring', label: 'Scoring & Policy', icon: Sliders },
+              { id: 'whitelist', label: 'Whitelist', icon: ShieldCheck },
               { id: 'sdk', label: 'API Keys & SDK', icon: KeyRound },
               { id: 'logs', label: 'Audit Logs & IP Check', icon: Search }
             ].map(item => {
@@ -472,6 +474,16 @@ export default function App() {
               />
             )}
 
+            {tab === 'whitelist' && (
+              <WhitelistTab
+                whitelist={whitelist}
+                wlForm={wlForm}
+                setWlForm={setWlForm}
+                onAddWhitelist={handleAddWhitelist}
+                onRemoveWhitelist={handleRemoveWhitelist}
+              />
+            )}
+
             {tab === 'sdk' && (
               <SdkTab
                 activeProject={activeProject}
@@ -491,11 +503,6 @@ export default function App() {
                 setIpInput={setIpInput}
                 ipResult={ipResult}
                 onIpCheck={e => { e.preventDefault(); inspectIpAddress(ipInput); }}
-                whitelist={whitelist}
-                wlForm={wlForm}
-                setWlForm={setWlForm}
-                onAddWhitelist={handleAddWhitelist}
-                onRemoveWhitelist={handleRemoveWhitelist}
                 logs={logs}
                 userFilter={userFilter}
                 setUserFilter={setUserFilter}

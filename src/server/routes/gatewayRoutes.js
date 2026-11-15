@@ -54,6 +54,7 @@ function createGatewayRouter({ db, verificationService }) {
   // Issue challenge context (nonce, PoW challenge, signed device cookie, site policy)
   router.get('/context', async (req, res) => {
     const sessionId = String(req.query.session || '').trim() || null;
+    const siteKey = String(req.query.siteKey || '').trim() || null;
     let session = null;
     let apiKeyRecord = null;
 
@@ -72,6 +73,11 @@ function createGatewayRouter({ db, verificationService }) {
         });
       }
       apiKeyRecord = await db.findApiKeyById(session.apiKeyId);
+    } else if (siteKey) {
+      apiKeyRecord = await db.findApiKeyBySiteKey(siteKey);
+      if (!apiKeyRecord) {
+        return res.status(404).json({ success: false, code: 'INVALID_SITE_KEY', error: 'Invalid or inactive siteKey.' });
+      }
     }
 
     const existingDeviceId = readDeviceId(req);
