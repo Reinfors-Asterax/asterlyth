@@ -36,7 +36,8 @@ function parseUrl(name, fallback = '') {
 
 function parseTrustProxy(value = process.env.TRUST_PROXY) {
   const raw = String(value || '').trim();
-  if (!raw || /^(false|0|no)$/i.test(raw)) return false;
+  if (!raw) return process.env.VERCEL === '1' ? 1 : false;
+  if (/^(false|0|no)$/i.test(raw)) return false;
   if (/^(true|\*|yes)$/i.test(raw)) {
     throw new Error('TRUST_PROXY must not trust all proxies. Use loopback, hop count (1-5), IP, or CIDR.');
   }
