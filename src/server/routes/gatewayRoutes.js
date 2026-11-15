@@ -3,7 +3,11 @@ const express = require('express');
 const DEVICE_COOKIE_NAME = 'aa_device';
 
 function getRequestIp(req) {
-  const raw = req.ip || req.socket?.remoteAddress || '127.0.0.1';
+  const vercelIp = process.env.VERCEL === '1'
+    ? (req.headers['x-vercel-forwarded-for'] || req.headers['x-real-ip'] || '')
+    : '';
+  const forwarded = String(vercelIp).split(',')[0].trim();
+  const raw = forwarded || req.ip || req.socket?.remoteAddress || '127.0.0.1';
   return String(raw).replace(/^::ffff:/i, '');
 }
 
