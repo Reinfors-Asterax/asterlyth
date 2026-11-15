@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "buildCommand": "npm install --prefix web && npm run build:web",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "{web/dist/**,sdk/browser/**,Merged-IP.mmdb}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index.js"
+    }
+  ]
+}
