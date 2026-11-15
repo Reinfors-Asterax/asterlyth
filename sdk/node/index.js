@@ -74,6 +74,14 @@ class AstgatClient {
   }
 
   /**
+   * Enterprise 2-step Turnstile-style verification: verify a client siteKey token on form submit.
+   * @param {{ token: string, userId?: string }} params
+   */
+  siteVerify({ token, userId } = {}) {
+    return this._request('POST', '/api/v1/siteverify', { token, userId });
+  }
+
+  /**
    * Check whether an IP address is a VPN, Proxy, Tor exit node, or Hosting/Datacenter.
    * @param {string} ip
    */

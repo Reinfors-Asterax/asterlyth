@@ -30,6 +30,10 @@ function generateApiKey() {
   return `astgat_live_${crypto.randomBytes(24).toString('base64url')}`;
 }
 
+function generateSiteKey() {
+  return `astgat_pk_${crypto.randomBytes(18).toString('base64url')}`;
+}
+
 function generateWebhookSecret() {
   return `whsec_${crypto.randomBytes(20).toString('hex')}`;
 }
@@ -41,6 +45,7 @@ function formatApiKeyRow(row) {
     developerId: row.developer_id || null,
     siteName: row.site_name,
     apiKey: row.api_key,
+    siteKey: row.site_key || null,
     webhookUrl: row.webhook_url,
     webhookSecret: row.webhook_secret,
     settings: safeJsonParse(row.settings_json, {}),
@@ -97,6 +102,7 @@ function createDatabase(configOrPath = {}) {
           developer_id VARCHAR(64) NULL,
           site_name VARCHAR(120) NOT NULL,
           api_key VARCHAR(128) NOT NULL UNIQUE,
+          site_key VARCHAR(128) NULL UNIQUE,
           webhook_url VARCHAR(500) NULL,
           webhook_secret VARCHAR(128) NOT NULL,
           settings_json LONGTEXT NOT NULL,
@@ -105,6 +111,19 @@ function createDatabase(configOrPath = {}) {
           INDEX idx_api_keys_dev (developer_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
       `);
+
+      try {
+        const [cols] = await pool.query("SHOW COLUMNS FROM api_keys LIKE 'site_key'");
+        if (!cols.length) {
+          await pool.query('ALTER TABLE api_keys ADD COLUMN site_key VARCHAR(128) NULL UNIQUE AFTER api_key');
+        }
+        const [missing] = await pool.query("SELECT id FROM api_keys WHERE site_key IS NULL OR site_key = ''");
+        for (const r of missing) {
+          await pool.query('UPDATE api_keys SET site_key = ? WHERE id = ?', [generateSiteKey(), r.id]);
+        }
+      } catch {
+        // Ignore migration errors
+      }
 
       await pool.query(`
         CREATE TABLE IF NOT EXISTS verification_sessions (
@@ -194,6 +213,7 @@ function createDatabase(configOrPath = {}) {
         developer_id TEXT,
         site_name TEXT NOT NULL,
         api_key TEXT UNIQUE NOT NULL,
+        site_key TEXT UNIQUE,
         webhook_url TEXT,
         webhook_secret TEXT NOT NULL,
         settings_json TEXT NOT NULL DEFAULT '{}',
@@ -267,6 +287,15 @@ function createDatabase(configOrPath = {}) {
       if (!cols.some(c => c.name === 'developer_id')) {
         sqlite.exec(`ALTER TABLE api_keys ADD COLUMN developer_id TEXT`);
       }
+      if (!cols.some(c => c.name === 'site_key')) {
+        sqlite.exec(`ALTER TABLE api_keys ADD COLUMN site_key TEXT`);
+        sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_site_key ON api_keys(site_key)`);
+      }
+      const missing = sqlite.prepare("SELECT id FROM api_keys WHERE site_key IS NULL OR site_key = ''").all();
+      const upd = sqlite.prepare('UPDATE api_keys SET site_key = ? WHERE id = ?');
+      for (const r of missing) {
+        upd.run(generateSiteKey(), r.id);
+      }
     } catch {
       // Ignore
     }
@@ -336,12 +365,13 @@ function createDatabase(configOrPath = {}) {
   async function createApiKey({ siteName, webhookUrl = null, settings = {}, developerId = null }) {
     const id = crypto.randomUUID();
     const apiKey = generateApiKey();
+    const siteKey = generateSiteKey();
     const webhookSecret = generateWebhookSecret();
     const createdAt = new Date().toISOString();
 
     await execute(
-      'INSERT INTO api_keys (id, developer_id, site_name, api_key, webhook_url, webhook_secret, settings_json, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [id, developerId || null, String(siteName).trim(), apiKey, webhookUrl || null, webhookSecret, JSON.stringify(settings || {}), 'active', createdAt]
+      'INSERT INTO api_keys (id, developer_id, site_name, api_key, site_key, webhook_url, webhook_secret, settings_json, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, developerId || null, String(siteName).trim(), apiKey, siteKey, webhookUrl || null, webhookSecret, JSON.stringify(settings || {}), 'active', createdAt]
     );
 
     return {
@@ -349,6 +379,7 @@ function createDatabase(configOrPath = {}) {
       developerId: developerId || null,
       siteName: String(siteName).trim(),
       apiKey,
+      siteKey,
       webhookUrl: webhookUrl || null,
       webhookSecret,
       settings: settings || {},
@@ -360,6 +391,12 @@ function createDatabase(configOrPath = {}) {
   async function findApiKey(rawKey) {
     if (!rawKey || typeof rawKey !== 'string') return null;
     const row = await queryOne("SELECT * FROM api_keys WHERE api_key = ? AND status = 'active'", [rawKey.trim()]);
+    return formatApiKeyRow(row);
+  }
+
+  async function findApiKeyBySiteKey(rawSiteKey) {
+    if (!rawSiteKey || typeof rawSiteKey !== 'string') return null;
+    const row = await queryOne("SELECT * FROM api_keys WHERE site_key = ? AND status = 'active'", [rawSiteKey.trim()]);
     return formatApiKeyRow(row);
   }
 
@@ -613,6 +650,11 @@ function createDatabase(configOrPath = {}) {
     return queryOne(`SELECT * FROM whitelists WHERE site_id = ? AND (${checks.join(' OR ')}) LIMIT 1`, params);
   }
 
+  async function updateVerificationUserId(verificationId, userId) {
+    if (!verificationId || !userId) return;
+    await execute('UPDATE verifications SET user_id = ? WHERE id = ?', [String(userId), verificationId]);
+  }
+
   async function deleteVerificationsByUser(siteId, userId) {
     const res = await execute('DELETE FROM verifications WHERE site_id = ? AND user_id = ?', [siteId, String(userId)]);
     return res.affectedRows;
@@ -639,6 +681,7 @@ function createDatabase(configOrPath = {}) {
     findDeveloperById,
     createApiKey,
     findApiKey,
+    findApiKeyBySiteKey,
     findApiKeyById,
     listApiKeysByDeveloper,
     updateApiKeyProject,
@@ -654,6 +697,7 @@ function createDatabase(configOrPath = {}) {
     listWhitelistEntries,
     removeWhitelistEntry,
     findMatchingWhitelist,
+    updateVerificationUserId,
     deleteVerificationsByUser,
     purgeOldVerifications,
     close

@@ -80,8 +80,31 @@ function createVerificationService({
     return left.length === right.length && crypto.timingSafeEqual(left, right) ? id : null;
   }
 
+  const usedNonceIds = new Set();
+  const consumedTokenIds = new Set();
+
+  function signTokenPayload(payload) {
+    const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const sig = crypto.createHmac('sha256', deviceSigningKey).update(encoded).digest('base64url');
+    return `${encoded}.${sig}`;
+  }
+
+  function verifyTokenPayload(token) {
+    const [encoded, sig] = String(token || '').split('.');
+    if (!encoded || !sig) return null;
+    const expected = crypto.createHmac('sha256', deviceSigningKey).update(encoded).digest('base64url');
+    const left = Buffer.from(sig);
+    const right = Buffer.from(expected);
+    if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
+    try {
+      return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    } catch {
+      return null;
+    }
+  }
+
   function createChallengeContext({ sessionId = null, userAgent = '', existingDeviceId = null, apiKeyRecord = null, session = null } = {}) {
-    const nonce = crypto.randomBytes(24).toString('base64url');
+    const jti = crypto.randomBytes(12).toString('base64url');
     const siteSettings = apiKeyRecord?.settings || {};
     const sessionPolicy = session?.policy || {};
     const powEnabled = sessionPolicy.powEnabled ?? siteSettings.powEnabled ?? true;
@@ -89,13 +112,15 @@ function createVerificationService({
     const powChallenge = powEnabled ? crypto.randomBytes(16).toString('hex') : null;
     const serverDeviceId = existingDeviceId || crypto.randomBytes(24).toString('base64url');
 
-    activeNonces.set(nonce, {
+    const nonce = signTokenPayload({
+      jti,
       sessionId: sessionId || null,
-      userAgent: cleanSignal(userAgent, 512),
+      apiKeyId: apiKeyRecord?.id || null,
+      uaHash: crypto.createHash('sha256').update(cleanSignal(userAgent, 512)).digest('hex'),
       serverDeviceId,
       powChallenge,
       powDifficulty: effectiveDifficulty,
-      createdAt: Date.now()
+      exp: Date.now() + NONCE_TTL_MS
     });
 
     return {
@@ -159,36 +184,49 @@ function createVerificationService({
     }
   }
 
-  function issueVerificationToken({ sessionId, apiKeyId, userId, result }) {
-    const tokenId = `vtk_${crypto.randomBytes(24).toString('base64url')}`;
+  function issueVerificationToken({ sessionId, apiKeyId, userId, verificationId = null, result }) {
+    const jti = crypto.randomBytes(12).toString('base64url');
     const expiresAt = Date.now() + TOKEN_TTL_MS;
-    issuedTokens.set(tokenId, {
-      tokenId,
-      sessionId,
+    const token = signTokenPayload({
+      jti,
+      sessionId: sessionId || null,
       apiKeyId,
       userId,
+      verificationId,
       result,
-      expiresAt,
-      consumed: false
+      exp: expiresAt
     });
-    return tokenId;
+    return `vtk_${token}`;
   }
 
-  function consumeVerificationToken(tokenId, apiKeyId) {
-    const entry = issuedTokens.get(tokenId);
+  async function consumeVerificationToken(tokenId, apiKeyId, { userId = null } = {}) {
+    const raw = String(tokenId || '').trim();
+    const stripped = raw.startsWith('vtk_') ? raw.slice(4) : raw;
+    const entry = verifyTokenPayload(stripped);
     if (!entry) return { valid: false, error: 'Verification token not found or expired.' };
     if (entry.apiKeyId !== apiKeyId) return { valid: false, error: 'Verification token does not belong to this API key.' };
-    if (entry.consumed) return { valid: false, error: 'Verification token has already been used.' };
-    if (Date.now() > entry.expiresAt) {
-      issuedTokens.delete(tokenId);
+    if (consumedTokenIds.has(entry.jti)) return { valid: false, error: 'Verification token has already been used.' };
+    if (Date.now() > entry.exp) {
       return { valid: false, error: 'Verification token has expired.' };
     }
-    entry.consumed = true;
-    issuedTokens.delete(tokenId);
+
+    consumedTokenIds.add(entry.jti);
+    if (consumedTokenIds.size > 50_000) consumedTokenIds.clear();
+
+    let finalUserId = entry.userId;
+    const cleanUserId = userId ? cleanSignal(userId, 128) : '';
+    if (cleanUserId && cleanUserId !== entry.userId) {
+      finalUserId = cleanUserId;
+      if (entry.verificationId && typeof db.updateVerificationUserId === 'function') {
+        await db.updateVerificationUserId(entry.verificationId, cleanUserId);
+      }
+      if (entry.result) entry.result.userId = cleanUserId;
+    }
+
     return {
       valid: true,
       sessionId: entry.sessionId,
-      userId: entry.userId,
+      userId: finalUserId,
       result: entry.result
     };
   }
@@ -200,15 +238,15 @@ function createVerificationService({
     ipAddress = '127.0.0.1',
     cookieDeviceId = null
   }) {
-    const nonce = cleanSignal(params.csrf_nonce, 128);
-    if (!nonce || !activeNonces.has(nonce)) {
+    const nonce = cleanSignal(params.csrf_nonce, 2048);
+    const nonceData = verifyTokenPayload(nonce);
+    if (!nonceData || usedNonceIds.has(nonceData.jti)) {
       return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is invalid or expired.' };
     }
+    usedNonceIds.add(nonceData.jti);
+    if (usedNonceIds.size > 50_000) usedNonceIds.clear();
 
-    const nonceData = activeNonces.get(nonce);
-    activeNonces.delete(nonce);
-
-    if (Date.now() - nonceData.createdAt > NONCE_TTL_MS) {
+    if (Date.now() > nonceData.exp) {
       return { httpStatus: 403, success: false, code: 'EXPIRED_NONCE', error: 'Verification challenge has expired.' };
     }
 
@@ -234,10 +272,8 @@ function createVerificationService({
     }
 
     // 3. Browser User-Agent binding
-    const submittedUa = cleanSignal(userAgent, 512);
-    const expectedUa = Buffer.from(nonceData.userAgent || '');
-    const actualUa = Buffer.from(submittedUa);
-    if (expectedUa.length !== actualUa.length || !crypto.timingSafeEqual(expectedUa, actualUa)) {
+    const submittedUaHash = crypto.createHash('sha256').update(cleanSignal(userAgent, 512)).digest('hex');
+    if (submittedUaHash !== nonceData.uaHash) {
       return { httpStatus: 403, success: false, code: 'UA_MISMATCH', error: 'Browser changed during verification.' };
     }
 
@@ -259,6 +295,10 @@ function createVerificationService({
         return { httpStatus: 409, success: false, code: 'SESSION_ALREADY_COMPLETED', error: 'Verification session has already been completed.' };
       }
       apiKeyRecord = await db.findApiKeyById(session.apiKeyId);
+    } else if (nonceData.apiKeyId) {
+      apiKeyRecord = await db.findApiKeyById(nonceData.apiKeyId);
+    } else if (params.siteKey) {
+      apiKeyRecord = await db.findApiKeyBySiteKey(cleanSignal(params.siteKey, 128));
     }
 
     const siteSettings = apiKeyRecord?.settings || {};
@@ -388,7 +428,7 @@ function createVerificationService({
     const storedIp = siteSettings.maskIpInLogs ? maskIpAddress(ipAddress) : ipAddress;
 
     // 10. Persist verification audit record
-    await db.recordVerification({
+    const recorded = await db.recordVerification({
       siteId,
       userId,
       ipAddress: storedIp,
@@ -435,14 +475,18 @@ function createVerificationService({
     };
 
     let verificationToken = null;
-    if (session && apiKeyRecord) {
-      await db.updateSessionResult(session.sessionId, status, resultPayload);
+    if (apiKeyRecord) {
       verificationToken = issueVerificationToken({
-        sessionId: session.sessionId,
+        sessionId: session?.sessionId || null,
         apiKeyId: apiKeyRecord.id,
         userId,
+        verificationId: recorded?.id || null,
         result: resultPayload
       });
+    }
+
+    if (session && apiKeyRecord) {
+      await db.updateSessionResult(session.sessionId, status, resultPayload);
 
       if (apiKeyRecord.webhookUrl) {
         dispatchWebhook(apiKeyRecord.webhookUrl, apiKeyRecord.webhookSecret, {

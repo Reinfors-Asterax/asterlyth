@@ -224,3 +224,79 @@ test('Offline MMDB VPN detector loads Merged-IP.mmdb and inspects IPs', async ()
   assert.equal(typeof result.blocked, 'boolean');
   assert.equal(result.ip, '8.8.8.8');
 });
+
+test('Enterprise 2-step siteKey + /api/v1/siteverify flow', async () => {
+  const db = createDatabase(':memory:');
+  const verificationService = createVerificationService({
+    db,
+    checkVpn: async () => false,
+    sessionSecret: 'test-siteverify-secret',
+    powDifficulty: 2
+  });
+
+  const app = createApp({
+    db,
+    verificationService,
+    checkVpn: async () => false,
+    adminSecret: 'admin-test-secret',
+    sessionSecret: 'test-siteverify-secret'
+  });
+
+  const server = app.listen(0);
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const keyRes = await fetch(`${baseUrl}/api/v1/admin/keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-secret': 'admin-test-secret' },
+      body: JSON.stringify({ siteName: 'Signup Portal' })
+    });
+    const keyData = await keyRes.json();
+    assert.ok(keyData.siteKey.startsWith('astgat_pk_'));
+
+    const client = new AstgatClient({ apiKey: keyData.apiKey, baseUrl });
+    const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0';
+
+    // Step 1: Frontend gets context using only public siteKey (no backend pre-call)
+    const ctx = await (await fetch(`${baseUrl}/api/gateway/context?siteKey=${encodeURIComponent(keyData.siteKey)}`, {
+      headers: { 'User-Agent': ua }
+    })).json();
+    assert.equal(ctx.success, true);
+
+    const verify = await (await fetch(`${baseUrl}/api/gateway/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': ua },
+      body: JSON.stringify({
+        ...buildClientSignals(ctx.nonce),
+        siteKey: keyData.siteKey,
+        csrf_nonce: ctx.nonce,
+        pow_solution: solvePowSync(ctx.powChallenge, ctx.powDifficulty),
+        device_token: ctx.deviceToken
+      })
+    })).json();
+
+    assert.equal(verify.success, true, JSON.stringify(verify));
+    assert.ok(verify.verificationToken.startsWith('vtk_'));
+
+    // Step 2: Backend verifies token once on form submit and binds real userId
+    const siteCheck = await client.siteVerify({
+      token: verify.verificationToken,
+      userId: 'new_user_42'
+    });
+    assert.equal(siteCheck.valid, true);
+    assert.equal(siteCheck.status, 'passed');
+    assert.equal(siteCheck.userId, 'new_user_42');
+
+    // Replay of same token must fail
+    await assert.rejects(
+      () => client.siteVerify({ token: verify.verificationToken, userId: 'new_user_42' }),
+      /already been used/i
+    );
+
+    const logs = await client.listVerifications({ userId: 'new_user_42' });
+    assert.equal(logs.count, 1);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    db.close();
+  }
+});
