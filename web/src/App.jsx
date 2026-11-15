@@ -86,11 +86,23 @@ export default function App() {
 
   // Logs & IP check & Whitelist
   const [userFilter, setUserFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [ipInput, setIpInput] = useState('');
   const [ipResult, setIpResult] = useState(null);
   const [selectedLog, setSelectedLog] = useState(null);
   const [whitelist, setWhitelist] = useState([]);
   const [wlForm, setWlForm] = useState({ type: 'ip', value: '', note: '' });
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === 'Escape') {
+        setShowNewModal(false);
+        setSelectedLog(null);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const activeProject = projects.find(p => p.id === activeId) || null;
 
@@ -298,18 +310,45 @@ export default function App() {
     }
   }
 
-  async function handleIpCheck(e) {
-    e.preventDefault();
-    if (!activeProject || !ipInput.trim()) return;
+  async function inspectIpAddress(ip) {
+    if (!activeProject || !String(ip || '').trim()) return;
+    const clean = String(ip).trim();
+    setIpInput(clean);
     try {
       const res = await api(`/api/dashboard/projects/${activeProject.id}/test-ip`, {
         method: 'POST',
-        body: JSON.stringify({ ip: ipInput.trim() })
+        body: JSON.stringify({ ip: clean })
       });
       setIpResult(res);
     } catch (err) {
       notify(err.message);
     }
+  }
+
+  async function handleIpCheck(e) {
+    e.preventDefault();
+    await inspectIpAddress(ipInput);
+  }
+
+  function exportLogsCsv(rows) {
+    if (!rows.length) {
+      notify('No logs to export');
+      return;
+    }
+    const header = ['user_id', 'status', 'risk_score', 'ip_address', 'is_vpn', 'is_alt', 'is_mobile', 'matched_user_id', 'verified_at'];
+    const escape = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [
+      header.join(','),
+      ...rows.map(r => header.map(k => escape(r[k])).join(','))
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `astgat-logs-${activeProject?.siteName || 'export'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('Audit logs exported as CSV');
   }
 
   if (booting) {
@@ -1002,7 +1041,19 @@ export default function App() {
                   </div>
 
                   <div>
-                    <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">1. Backend (Node.js SDK)</p>
+                    <div className="flex items-center justify-between mb-1">
+                      <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-400">1. Backend (Node.js SDK)</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(`const { AstgatClient } = require('./sdk/node');\nconst astgat = new AstgatClient({\n  apiKey: '${activeProject.apiKey}',\n  baseUrl: '${origin}'\n});\nconst session = await astgat.createSession({ userId: 'user_123' });`);
+                          notify('Node.js snippet copied');
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" /> Copy
+                      </button>
+                    </div>
                     <pre className="p-3.5 rounded-lg bg-neutral-900 dark:bg-neutral-950 border border-transparent dark:border-neutral-800 text-neutral-100 text-[11px] overflow-x-auto leading-relaxed">
 {`const { AstgatClient } = require('./sdk/node');
 const astgat = new AstgatClient({
@@ -1014,7 +1065,19 @@ const session = await astgat.createSession({ userId: 'user_123' });`}
                   </div>
 
                   <div>
-                    <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">2. Frontend (Browser SDK)</p>
+                    <div className="flex items-center justify-between mb-1">
+                      <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-400">2. Frontend (Browser SDK)</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(`<script src="${origin}/sdk/astgat.js"></script>\n<script>\n  const res = await AstgatVerify.verify({\n    baseUrl: '${origin}',\n    sessionId: session.sessionId\n  });\n</script>`);
+                          notify('Browser snippet copied');
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" /> Copy
+                      </button>
+                    </div>
                     <pre className="p-3.5 rounded-lg bg-neutral-900 dark:bg-neutral-950 border border-transparent dark:border-neutral-800 text-neutral-100 text-[11px] overflow-x-auto leading-relaxed">
 {`<script src="${origin}/sdk/astgat.js"></script>
 <script>
@@ -1052,14 +1115,45 @@ const session = await astgat.createSession({ userId: 'user_123' });`}
                       </button>
                     </form>
                     {ipResult && (
-                      <pre className="mt-3 p-3.5 rounded-lg bg-neutral-900 dark:bg-neutral-950 border border-transparent dark:border-neutral-800 text-neutral-100 text-[11px] overflow-auto max-h-72">
-                        {JSON.stringify(ipResult, null, 2)}
-                      </pre>
+                      <div className="mt-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className={`px-2 py-0.5 rounded font-bold uppercase ${
+                            ipResult.blocked
+                              ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                              : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                          }`}>
+                            {ipResult.blocked ? 'Blocked' : 'Allowed'}
+                          </span>
+                          {ipResult.offline?.asn && (
+                            <span className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-mono">
+                              {ipResult.offline.asn}
+                            </span>
+                          )}
+                          {ipResult.offline?.provider && (
+                            <span className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                              {ipResult.offline.provider}
+                            </span>
+                          )}
+                          {['vpn', 'proxy', 'tor', 'anonymous', 'hosting', 'cdn'].filter(f => ipResult.offline?.[f]).map(f => (
+                            <span key={f} className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-semibold uppercase text-[10px]">
+                              {f}
+                            </span>
+                          ))}
+                        </div>
+                        <pre className="p-3.5 rounded-lg bg-neutral-900 dark:bg-neutral-950 border border-transparent dark:border-neutral-800 text-neutral-100 text-[11px] overflow-auto max-h-64">
+                          {JSON.stringify(ipResult, null, 2)}
+                        </pre>
+                      </div>
                     )}
                   </div>
 
                   <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200/80 dark:border-neutral-800 shadow-sm p-5">
-                    <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">Whitelist Manager</h2>
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">Whitelist Manager</h2>
+                      <span className="px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-800 text-[11px] font-semibold text-neutral-600 dark:text-neutral-300">
+                        {whitelist.length} {whitelist.length === 1 ? 'rule' : 'rules'}
+                      </span>
+                    </div>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 mb-3">
                       Bypass VPN, alt-account, and risk checks for trusted IPs, devices, or users.
                     </p>
@@ -1134,11 +1228,22 @@ const session = await astgat.createSession({ userId: 'user_123' });`}
                 <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200/80 dark:border-neutral-800 shadow-sm p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                     <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">Verification Audit Logs</h2>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      <select
+                        value={statusFilter}
+                        onChange={e => setStatusFilter(e.target.value)}
+                        className="px-2.5 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg"
+                      >
+                        <option value="all">All Statuses</option>
+                        <option value="passed">Passed</option>
+                        <option value="review">Review</option>
+                        <option value="blocked">Blocked</option>
+                      </select>
                       <input
                         type="text"
                         value={userFilter}
                         onChange={e => setUserFilter(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') loadProjectLogs(activeProject.id, userFilter); }}
                         placeholder="Filter by User ID..."
                         className="px-3 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg"
                       />
@@ -1148,6 +1253,13 @@ const session = await astgat.createSession({ userId: 'user_123' });`}
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         Refresh
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => exportLogsCsv(logs.filter(r => statusFilter === 'all' || r.status === statusFilter))}
+                        className="px-3 py-1.5 border border-neutral-200 dark:border-neutral-700 rounded-lg text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-800 cursor-pointer"
+                      >
+                        Export CSV
                       </button>
                     </div>
                   </div>
@@ -1167,11 +1279,11 @@ const session = await astgat.createSession({ userId: 'user_123' });`}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800/80">
-                        {logs.length === 0 ? (
+                        {logs.filter(r => statusFilter === 'all' || r.status === statusFilter).length === 0 ? (
                           <tr>
-                            <td colSpan="8" className="py-8 text-center text-neutral-400 dark:text-neutral-500">No verification records yet.</td>
+                            <td colSpan="8" className="py-8 text-center text-neutral-400 dark:text-neutral-500">No verification records match this filter.</td>
                           </tr>
-                        ) : logs.map(row => (
+                        ) : logs.filter(r => statusFilter === 'all' || r.status === statusFilter).map(row => (
                           <tr key={row.id} className="hover:bg-neutral-50/70 dark:hover:bg-neutral-800/40">
                             <td className="py-3 pr-4 font-mono font-medium text-neutral-800 dark:text-neutral-100">{row.user_id}</td>
                             <td className="py-3 pr-4">
@@ -1348,6 +1460,17 @@ const session = await astgat.createSession({ userId: 'user_123' });`}
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-neutral-100 dark:border-neutral-800">
                 <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ip = selectedLog.ip_address;
+                      setSelectedLog(null);
+                      inspectIpAddress(ip);
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-800 cursor-pointer"
+                  >
+                    Inspect IP
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleAddWhitelist({ type: 'ip', value: selectedLog.ip_address, note: `From log #${selectedLog.id}` })}

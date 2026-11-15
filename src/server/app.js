@@ -90,6 +90,7 @@ function createApp({
   app.get('/sdk/astgat.js', (_req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
     res.sendFile(path.join(__dirname, '../../sdk/browser/astgat.js'));
   });
 
