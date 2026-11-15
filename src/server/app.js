@@ -1,0 +1,129 @@
+const express = require('express');
+const fs = require('node:fs');
+const path = require('node:path');
+const compression = require('compression');
+const { createApiV1Router } = require('./routes/apiV1Routes');
+const { createGatewayRouter } = require('./routes/gatewayRoutes');
+const { createDashboardRouter } = require('./routes/dashboardRoutes');
+
+function createRateLimiter({ windowMs, max, prefix }) {
+  const buckets = new Map();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, b] of buckets.entries()) {
+      if (now >= b.resetAt) buckets.delete(k);
+    }
+  }, 60_000).unref();
+
+  return (req, res, next) => {
+    const now = Date.now();
+    const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
+    const key = `${prefix}:${ip}`;
+    const prev = buckets.get(key);
+    const bucket = !prev || now >= prev.resetAt ? { count: 0, resetAt: now + windowMs } : prev;
+    bucket.count += 1;
+    buckets.set(key, bucket);
+
+    if (buckets.size > 50_000) {
+      const oldest = buckets.keys().next().value;
+      if (oldest) buckets.delete(oldest);
+    }
+
+    res.setHeader('RateLimit-Limit', String(max));
+    res.setHeader('RateLimit-Remaining', String(Math.max(0, max - bucket.count)));
+    if (bucket.count > max) {
+      res.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+      return res.status(429).json({ success: false, error: 'Too many requests. Please try again later.' });
+    }
+    return next();
+  };
+}
+
+function createApp({
+  db,
+  verificationService,
+  checkVpn,
+  trustProxy = false,
+  webUrl = '',
+  adminSecret = '',
+  sessionSecret = ''
+}) {
+  const app = express();
+  app.set('trust proxy', trustProxy);
+
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    if (req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    if (!req.path.startsWith('/api/') && !req.path.startsWith('/sdk/')) {
+      res.setHeader('X-Frame-Options', 'DENY');
+    }
+    next();
+  });
+
+  app.use(compression({ threshold: 1024 }));
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+  app.use((err, _req, res, next) => {
+    if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+      return res.status(400).json({ success: false, error: 'Invalid JSON payload.' });
+    }
+    return next(err);
+  });
+
+  const getBaseUrl = req => {
+    if (webUrl) return webUrl;
+    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000';
+    return `${String(proto).split(',')[0].trim()}://${String(host).split(',')[0].trim()}`;
+  };
+
+  app.get('/health', (_req, res) => {
+    res.json({ ok: true, service: 'astgat-verification' });
+  });
+
+  // Serve Browser Client SDK
+  app.get('/sdk/astgat.js', (_req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.sendFile(path.join(__dirname, '../../sdk/browser/astgat.js'));
+  });
+
+  const webDistDir = path.join(__dirname, '../../web/dist');
+  app.use('/assets', express.static(path.join(webDistDir, 'assets'), { maxAge: '1y', immutable: true }));
+
+  const serveReactApp = (_req, res) => {
+    const reactEntry = path.join(webDistDir, 'index.html');
+    if (fs.existsSync(reactEntry)) {
+      return res.sendFile(reactEntry);
+    }
+    return res.status(503).send('Frontend not built. Run "npm run build:web".');
+  };
+
+  // Hosted verification UI & Security-as-a-Service Developer Dashboard (React + Tailwind)
+  app.get('/verify', serveReactApp);
+  app.get('/dashboard', serveReactApp);
+
+  app.get('/', (_req, res) => {
+    res.redirect('/dashboard');
+  });
+
+  // Rate-limited API routes
+  app.use('/api/gateway', createRateLimiter({ windowMs: 60_000, max: 90, prefix: 'gateway' }));
+  app.use('/api/v1', createRateLimiter({ windowMs: 60_000, max: 180, prefix: 'apiv1' }));
+  app.use('/api/dashboard', createRateLimiter({ windowMs: 60_000, max: 180, prefix: 'dashboard' }));
+
+  app.use('/api/gateway', createGatewayRouter({ db, verificationService }));
+  app.use('/api/v1', createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret }));
+  app.use('/api/dashboard', createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret }));
+
+  return app;
+}
+
+module.exports = {
+  createApp
+};

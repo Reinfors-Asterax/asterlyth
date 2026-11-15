@@ -1,0 +1,113 @@
+const crypto = require('node:crypto');
+
+class AstgatClient {
+  /**
+   * @param {{ apiKey: string, baseUrl?: string, timeoutMs?: number }} options
+   */
+  constructor({ apiKey, baseUrl = 'http://localhost:3000', timeoutMs = 10000 } = {}) {
+    if (!apiKey || typeof apiKey !== 'string') {
+      throw new Error('AstgatClient requires a valid apiKey.');
+    }
+    this.apiKey = apiKey.trim();
+    this.baseUrl = String(baseUrl).replace(/\/+$/, '');
+    this.timeoutMs = timeoutMs;
+  }
+
+  async _request(method, endpoint, body = null) {
+    const headers = {
+      Authorization: `Bearer ${this.apiKey}`,
+      'Content-Type': 'application/json'
+    };
+
+    const res = await fetch(`${this.baseUrl}${endpoint}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(this.timeoutMs)
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || `ASTGAT API error (${res.status})`);
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  /**
+   * Inspect API key & site configuration.
+   */
+  me() {
+    return this._request('GET', '/api/v1/me');
+  }
+
+  /**
+   * Create a verification session for a website user.
+   * @param {{ userId: string, redirectUrl?: string, metadata?: object, policy?: object, ttlSeconds?: number }} params
+   */
+  createSession({ userId, redirectUrl, metadata, policy, ttlSeconds }) {
+    return this._request('POST', '/api/v1/sessions', {
+      userId,
+      redirectUrl,
+      metadata,
+      policy,
+      ttlSeconds
+    });
+  }
+
+  /**
+   * Query session status and verification result.
+   * @param {string} sessionId
+   */
+  getSession(sessionId) {
+    return this._request('GET', `/api/v1/sessions/${encodeURIComponent(sessionId)}`);
+  }
+
+  /**
+   * Verify and consume a one-time verificationToken received from the client SDK.
+   * @param {string} token
+   */
+  verifyToken(token) {
+    return this._request('POST', '/api/v1/verify/token', { token });
+  }
+
+  /**
+   * Check whether an IP address is a VPN, Proxy, Tor exit node, or Hosting/Datacenter.
+   * @param {string} ip
+   */
+  checkIp(ip) {
+    return this._request('POST', '/api/v1/ip/check', { ip });
+  }
+
+  /**
+   * List recent verification audit logs for your website.
+   * @param {{ userId?: string, limit?: number }} [query]
+   */
+  listVerifications({ userId, limit } = {}) {
+    const params = new URLSearchParams();
+    if (userId) params.set('userId', userId);
+    if (limit) params.set('limit', String(limit));
+    const qs = params.toString();
+    return this._request('GET', `/api/v1/verifications${qs ? `?${qs}` : ''}`);
+  }
+
+  /**
+   * Verify an incoming ASTGAT webhook signature (HMAC-SHA256).
+   * @param {{ payload: string | Buffer, signature: string, secret: string }} params
+   * @returns {boolean}
+   */
+  static verifyWebhookSignature({ payload, signature, secret }) {
+    if (!payload || !signature || !secret) return false;
+    const raw = typeof payload === 'string' ? payload : payload.toString('utf8');
+    const expected = `sha256=${crypto.createHmac('sha256', secret).update(raw).digest('hex')}`;
+    const left = Buffer.from(String(signature));
+    const right = Buffer.from(expected);
+    return left.length === right.length && crypto.timingSafeEqual(left, right);
+  }
+}
+
+module.exports = {
+  AstgatClient
+};
