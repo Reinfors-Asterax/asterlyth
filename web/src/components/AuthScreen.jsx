@@ -1,0 +1,107 @@
+import React from 'react';
+import { Moon, ShieldCheck, Sun } from 'lucide-react';
+
+export function AuthScreen({
+  theme,
+  toggleTheme,
+  authMode,
+  setAuthMode,
+  authForm,
+  setAuthForm,
+  authError,
+  setAuthError,
+  onSubmit
+}) {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-neutral-100 dark:bg-neutral-950 p-4">
+      <div className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200/80 dark:border-neutral-800 shadow-md p-7">
+        <div className="flex items-center justify-between mb-5">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-neutral-900 dark:bg-emerald-600 text-white flex items-center justify-center shadow">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">ASTGAT Security Cloud</h1>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">Anti-Alt, Browser Integrity &amp; VPN Detection</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle theme"
+            className="p-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 cursor-pointer"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1 bg-neutral-100 dark:bg-neutral-800 p-1 rounded-lg mb-5">
+          <button
+            type="button"
+            onClick={() => { setAuthMode('login'); setAuthError(''); }}
+            className={`py-2 text-xs font-semibold rounded-md transition ${authMode === 'login' ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-sm' : 'text-neutral-500 dark:text-neutral-400'}`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            onClick={() => { setAuthMode('register'); setAuthError(''); }}
+            className={`py-2 text-xs font-semibold rounded-md transition ${authMode === 'register' ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-sm' : 'text-neutral-500 dark:text-neutral-400'}`}
+          >
+            Create Account
+          </button>
+        </div>
+
+        {authError && (
+          <div className="mb-4 px-3 py-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300">
+            {authError}
+          </div>
+        )}
+
+        <form onSubmit={onSubmit} className="space-y-3.5">
+          {authMode === 'register' && (
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">Developer / Organization</label>
+              <input
+                type="text"
+                required
+                value={authForm.name}
+                onChange={e => setAuthForm({ ...authForm, name: e.target.value })}
+                placeholder="Acme Corp"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:border-neutral-900 dark:focus:border-emerald-500"
+              />
+            </div>
+          )}
+          <div>
+            <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">Email Address</label>
+            <input
+              type="email"
+              required
+              value={authForm.email}
+              onChange={e => setAuthForm({ ...authForm, email: e.target.value })}
+              placeholder="dev@example.com"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:border-neutral-900 dark:focus:border-emerald-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">Password</label>
+            <input
+              type="password"
+              required
+              value={authForm.password}
+              onChange={e => setAuthForm({ ...authForm, password: e.target.value })}
+              placeholder="Minimum 6 characters"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:border-neutral-900 dark:focus:border-emerald-500"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full py-2.5 rounded-lg bg-neutral-900 dark:bg-emerald-600 hover:bg-neutral-800 dark:hover:bg-emerald-500 text-white text-xs font-semibold uppercase tracking-wider shadow transition cursor-pointer"
+          >
+            {authMode === 'login' ? 'Sign In' : 'Create Developer Account'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
