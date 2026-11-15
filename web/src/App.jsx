@@ -1032,7 +1032,7 @@ const session = await astgat.createSession({ userId: 'user_123' });`}
             {/* AUDIT LOGS & IP CHECK TAB */}
             {tab === 'logs' && (
               <div className="space-y-5">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
                   <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200/80 dark:border-neutral-800 shadow-sm p-5">
                     <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">IP Reputation Inspector</h2>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 mb-3">Inspect any IP against the offline MMDB VPN/Proxy/Tor/ASN database.</p>
@@ -1052,7 +1052,7 @@ const session = await astgat.createSession({ userId: 'user_123' });`}
                       </button>
                     </form>
                     {ipResult && (
-                      <pre className="mt-3 p-3.5 rounded-lg bg-neutral-900 dark:bg-neutral-950 border border-transparent dark:border-neutral-800 text-neutral-100 text-[11px] overflow-x-auto">
+                      <pre className="mt-3 p-3.5 rounded-lg bg-neutral-900 dark:bg-neutral-950 border border-transparent dark:border-neutral-800 text-neutral-100 text-[11px] overflow-auto max-h-72">
                         {JSON.stringify(ipResult, null, 2)}
                       </pre>
                     )}
