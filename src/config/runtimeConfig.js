@@ -19,7 +19,11 @@ function parseNumber(name, fallback, { min = -Infinity, max = Infinity } = {}) {
 }
 
 function parseUrl(name, fallback = '') {
-  const value = String(process.env[name] || fallback).trim().replace(/\/$/, '');
+  const value = String(process.env[name] || fallback)
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .trim()
+    .replace(/\/$/, '');
   if (!value) return '';
   try {
     const parsed = new URL(value);
