@@ -1,6 +1,7 @@
 {
   "version": 2,
   "buildCommand": "cd web && npm install && npm run build",
+  "outputDirectory": "web/dist",
   "functions": {
     "api/index.js": {
       "includeFiles": "{web/dist/**,sdk/browser/**,Merged-IP.mmdb}"
