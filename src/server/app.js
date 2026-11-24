@@ -105,6 +105,7 @@ function createApp({
   const serveReactApp = (_req, res) => {
     const reactEntry = path.join(webDistDir, 'index.html');
     if (fs.existsSync(reactEntry)) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       return res.sendFile(reactEntry);
     }
     return res.status(503).send('Frontend not built. Run "npm run build:web".');
