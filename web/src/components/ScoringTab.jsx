@@ -2,6 +2,7 @@ import React, { useId, useRef } from 'react';
 import { ChevronDown, RotateCcw, Shield, Sliders } from 'lucide-react';
 import { WEIGHT_GROUPS } from '../lib/api';
 import { RangeSlider, ThresholdPreview, ToggleSwitch } from './PolicyControls';
+import { PolicySimulator } from './PolicySimulator';
 
 const COPY = {
   en: {
@@ -9,100 +10,106 @@ const COPY = {
     discard: 'Discard',
     saveChanges: 'Save Changes',
     presetsTitle: 'Quick Presets',
-    presetsDesc: 'Start from a profile, then toggle or tune any individual rule below.',
+    presetsDesc: 'Pick a starting profile, then adjust individual rules below.',
     presetLow: 'Low Friction',
     presetBalanced: 'Balanced (Default)',
     presetStrict: 'Strict Anti-Alt',
     accessTitle: 'Access Policies',
-    accessDesc: 'Hard rules that immediately allow, challenge, or block a session.',
+    accessDesc: 'Rules that immediately allow, challenge, or block a session.',
     blockVpnTitle: 'Block VPN / Proxy / Tor',
-    blockVpnDesc: 'Automatically block requests coming from VPNs, residential proxies, Tor exit nodes, or cloud datacenters.',
+    blockVpnDesc: 'Block traffic from VPNs, proxies, Tor exit nodes, and cloud datacenters.',
     desktopTitle: 'Require Desktop Browser',
-    desktopDesc: 'Reject smartphones and tablets. Useful for desktop-only games, apps, or admin portals.',
+    desktopDesc: 'Reject phones and tablets. Good for desktop-only apps, games, or admin panels.',
     powTitle: 'Proof-of-Work Challenge',
-    powDesc: 'Make each visitor solve a short SHA-256 hash puzzle in a background WebWorker to slow down automated floods.',
+    powDesc: 'Run a short SHA-256 check in a background WebWorker to slow down bot floods.',
     powDifficulty: 'PoW Difficulty',
     zeroes: 'zeroes',
     powHints: {
-      1: 'Instant (~5 ms) — minimal bot friction',
-      2: 'Fast (~20 ms) — light spam filter',
-      3: 'Moderate (~80 ms) — good for high-traffic forms',
-      4: 'Balanced (~250 ms) — recommended default',
-      5: 'Strict (~1.2 s) — strong defense against bot bursts'
+      1: '~5 ms, very light check',
+      2: '~20 ms, light spam filter',
+      3: '~80 ms, good for busy forms',
+      4: '~250 ms, recommended default',
+      5: '~1.2 s, heavy bot defense'
     },
     reviewThreshold: 'Review Threshold',
-    reviewDescPre: 'Scores at or above this value return',
+    reviewDescPre: 'Scores at or above this return',
     reviewDescPost: 'so your app can ask for extra verification.',
     blockThreshold: 'Block Threshold',
-    blockDescPre: 'Scores at or above this value return',
+    blockDescPre: 'Scores at or above this return',
     blockDescPost: 'and fail verification.',
     corsTitle: 'Allowed Domains (CORS)',
-    corsDescPre: 'Restrict which websites can use your public',
-    corsDescPost: '. One domain per line (leave empty to allow any origin). Supports wildcards like',
+    corsDescPre: 'Limit which websites can use your public',
+    corsDescPost: '. One domain per line (leave empty to allow all). Wildcards work, like',
     retentionSection: 'Data Retention & Masking',
     maskIpTitle: 'Mask IPs in Logs',
-    maskIpDesc: 'Truncate the last IPv4 octet (or IPv6 suffix) before saving verification logs to the database.',
+    maskIpDesc: 'Drop the last IPv4 octet (or IPv6 suffix) before saving logs.',
     retentionPeriod: 'Retention Period',
     days: 'days',
     purgeBtn: days => `Purge Logs Older Than ${days} Days`,
     signalsTitle: 'Detection Signals & Weights',
-    signalsDesc: "Toggle any rule on or off. Enabled rules add their points to a session's risk score (capped at 100).",
+    signalsDesc: 'Turn any rule on or off. Enabled rules add their points to the risk score (max 100).',
     active: 'active',
     resetDefaults: 'Reset Defaults',
     enableAll: 'Enable all',
     disableAll: 'Disable all',
     off: 'Off',
-    pts: 'pts'
+    pts: 'pts',
+    impactLow: 'Low',
+    impactMed: 'Med',
+    impactHigh: 'High'
   },
   id: {
-    unsaved: 'Ada perubahan pada aturan proteksi yang belum disimpan.',
+    unsaved: 'Perubahan aturan proteksi belum disimpan.',
     discard: 'Batalkan',
     saveChanges: 'Simpan Perubahan',
     presetsTitle: 'Preset Cepat',
-    presetsDesc: 'Mulai dari profil bawaan, lalu aktifkan/nonaktifkan atau sesuaikan aturan di bawah.',
+    presetsDesc: 'Pilih profil awal, lalu ubah aturan satu per satu di bawah.',
     presetLow: 'Ringan',
     presetBalanced: 'Seimbang (Default)',
     presetStrict: 'Anti-Alt Ketat',
     accessTitle: 'Kebijakan Akses',
-    accessDesc: 'Aturan utama yang langsung mengizinkan, menantang, atau memblokir sesi.',
+    accessDesc: 'Aturan langsung untuk mengizinkan, menguji, atau memblokir sesi.',
     blockVpnTitle: 'Blokir VPN / Proxy / Tor',
-    blockVpnDesc: 'Otomatis memblokir permintaan dari VPN, proxy residensial, Tor, atau jaringan datacenter.',
-    desktopTitle: 'Wajib Browser Desktop',
-    desktopDesc: 'Menolak ponsel dan tablet. Cocok untuk game, aplikasi desktop, atau portal admin.',
+    blockVpnDesc: 'Blokir trafik dari VPN, proxy, Tor, dan jaringan datacenter.',
+    desktopTitle: 'Khusus Browser Desktop',
+    desktopDesc: 'Tolak ponsel dan tablet. Cocok untuk game desktop, aplikasi PC, atau panel admin.',
     powTitle: 'Tantangan Proof-of-Work',
-    powDesc: 'Meminta pengunjung menyelesaikan teka-teki hash SHA-256 singkat di background WebWorker untuk menahan spam bot.',
-    powDifficulty: 'Tingkat Kesulitan PoW',
+    powDesc: 'Jalankan perhitungan SHA-256 singkat di background browser untuk menghambat spam bot.',
+    powDifficulty: 'Tingkat PoW',
     zeroes: 'nol',
     powHints: {
-      1: 'Instan (~5 ms) — hambatan bot minimal',
-      2: 'Cepat (~20 ms) — filter spam ringan',
-      3: 'Sedang (~80 ms) — cocok untuk formulir trafik tinggi',
-      4: 'Seimbang (~250 ms) — rekomendasi default',
-      5: 'Ketat (~1,2 dtk) — pertahanan kuat terhadap serangan bot'
+      1: '~5 ms, pemeriksaan sangat ringan',
+      2: '~20 ms, filter spam ringan',
+      3: '~80 ms, cocok untuk form ramai',
+      4: '~250 ms, rekomendasi default',
+      5: '~1,2 dtk, perlindungan ketat terhadap bot'
     },
-    reviewThreshold: 'Ambang Batas Tinjau',
-    reviewDescPre: 'Skor pada atau di atas nilai ini mengembalikan status',
-    reviewDescPost: 'agar aplikasi Anda dapat meminta verifikasi tambahan.',
-    blockThreshold: 'Ambang Batas Blokir',
-    blockDescPre: 'Skor pada atau di atas nilai ini mengembalikan status',
-    blockDescPost: 'dan menggagalkan verifikasi.',
+    reviewThreshold: 'Batas Tinjau',
+    reviewDescPre: 'Skor di atas batas ini berstatus',
+    reviewDescPost: 'agar aplikasi Anda bisa meminta verifikasi tambahan.',
+    blockThreshold: 'Batas Blokir',
+    blockDescPre: 'Skor di atas batas ini berstatus',
+    blockDescPost: 'dan langsung ditolak.',
     corsTitle: 'Domain Diizinkan (CORS)',
-    corsDescPre: 'Batasi situs mana saja yang boleh memakai',
+    corsDescPre: 'Batasi situs yang boleh memakai',
     corsDescPost: 'publik Anda. Satu domain per baris (kosongkan untuk izinkan semua). Mendukung wildcard seperti',
-    retentionSection: 'Retensi Data & Penyamaran IP',
+    retentionSection: 'Penyimpanan Log & Masking IP',
     maskIpTitle: 'Samarkan IP di Log',
-    maskIpDesc: 'Potong oktet terakhir IPv4 (atau akhiran IPv6) sebelum menyimpan log verifikasi ke database.',
+    maskIpDesc: 'Potong bagian akhir IPv4/IPv6 sebelum menyimpan log ke database.',
     retentionPeriod: 'Masa Simpan Log',
     days: 'hari',
-    purgeBtn: days => `Hapus Log Lebih Lama dari ${days} Hari`,
+    purgeBtn: days => `Hapus Log di Atas ${days} Hari`,
     signalsTitle: 'Sinyal Deteksi & Bobot',
-    signalsDesc: 'Aktifkan atau matikan aturan mana pun. Aturan yang aktif akan menambah poin ke skor risiko sesi (maksimal 100).',
+    signalsDesc: 'Aktifkan atau matikan aturan sesuai kebutuhan. Aturan aktif menambah poin ke skor risiko (maksimal 100).',
     active: 'aktif',
     resetDefaults: 'Reset Default',
     enableAll: 'Aktifkan semua',
     disableAll: 'Matikan semua',
     off: 'Mati',
-    pts: 'poin'
+    pts: 'poin',
+    impactLow: 'Rendah',
+    impactMed: 'Sedang',
+    impactHigh: 'Tinggi'
   }
 };
 
@@ -301,6 +308,13 @@ export function ScoringTab({
           </button>
         </div>
       </div>
+
+      {/* Interactive Risk Simulator & Score Calculator */}
+      <PolicySimulator
+        lang={lang}
+        policyForm={policyForm}
+        defaultWeights={defaultWeights}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         {/* Left Column: Hard Policies & Thresholds */}
@@ -590,7 +604,7 @@ export function ScoringTab({
                         </div>
 
                         {enabled && (
-                          <div className="mt-3 pt-2.5 border-t border-zinc-200/60 dark:border-zinc-800/80">
+                          <div className="mt-3 pt-2.5 border-t border-zinc-200/60 dark:border-zinc-800/80 space-y-2">
                             <RangeSlider
                               ariaLabel={`${label} weight`}
                               min={5}
@@ -600,6 +614,26 @@ export function ScoringTab({
                               colorClass={color}
                               onChange={nextVal => setWeight(key, nextVal)}
                             />
+                            <div className="flex items-center justify-end gap-1">
+                              {[
+                                { label: c.impactLow, pts: 10 },
+                                { label: c.impactMed, pts: 25 },
+                                { label: c.impactHigh, pts: 45 }
+                              ].map(level => (
+                                <button
+                                  key={level.pts}
+                                  type="button"
+                                  onClick={() => setWeight(key, level.pts)}
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-medium border cursor-pointer transition-colors ${
+                                    val === level.pts
+                                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+                                      : 'bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
+                                  }`}
+                                >
+                                  {level.label}
+                                </button>
+                              ))}
+                            </div>
                           </div>
                         )}
                       </div>
