@@ -391,9 +391,21 @@ function createVerificationService({
       combinedSignals.unshift({ points: 0, label: `Whitelisted (${whitelistMatch.type})`, code: 'whitelisted' });
     } else if (policy.requireDesktop && isMobile) {
       status = 'blocked';
+      finalRiskScore = Math.min(100, Math.max(totalRiskScore, policy.blockThreshold, 100));
+      combinedSignals.unshift({
+        points: Math.max(0, finalRiskScore - totalRiskScore),
+        label: 'Mobile or tablet device blocked by desktop-only policy',
+        code: 'mobile_blocked'
+      });
       outcomeReason = 'Mobile or tablet device detected; desktop browser required.';
     } else if (policy.blockVpn && isVpn) {
       status = 'blocked';
+      finalRiskScore = Math.min(100, Math.max(totalRiskScore, policy.blockThreshold, 100));
+      combinedSignals.unshift({
+        points: Math.max(0, finalRiskScore - totalRiskScore),
+        label: 'VPN, proxy, or datacenter network detected',
+        code: 'vpn_blocked'
+      });
       outcomeReason = 'VPN, proxy, or datacenter network detected.';
     } else if (totalRiskScore >= policy.blockThreshold) {
       status = 'blocked';

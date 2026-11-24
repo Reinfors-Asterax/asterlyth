@@ -1,6 +1,6 @@
 import React from 'react';
-import { Globe, Shield } from 'lucide-react';
-import { LANGUAGES } from '../lib/i18n';
+import { Shield } from 'lucide-react';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 export function SiteFooter({ lang, setLang, t }) {
   const f = t.footer;
@@ -75,22 +75,15 @@ export function SiteFooter({ lang, setLang, t }) {
             <a href="/terms" className="hover:text-white transition-colors">{f.links.termsOfService}</a>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-zinc-300 shrink-0">
-            <Globe className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-            <span className="sr-only">{f.languageLabel}</span>
-            <select
-              aria-label={f.languageLabel}
-              value={lang}
-              onChange={e => setLang(e.target.value)}
-              className="bg-zinc-900 border border-zinc-800 text-zinc-200 text-xs rounded-md px-2.5 py-1.5 cursor-pointer"
-            >
-              {LANGUAGES.map(item => (
-                <option key={item.code} value={item.code}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <LanguageSwitcher
+            lang={lang}
+            setLang={setLang}
+            label={f.languageLabel}
+            placement="up"
+            align="right"
+            forceDark
+            className="shrink-0"
+          />
         </div>
       </div>
     </footer>

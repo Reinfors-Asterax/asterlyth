@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, Globe, Lock, ShieldCheck, XCircle } from 'lucide-react';
-import { LANGUAGES, useLanguage } from '../lib/i18n';
+import { AlertTriangle, CheckCircle2, ChevronDown, Lock, ShieldCheck, XCircle } from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import '../../../sdk/browser/astgat.js';
 
 export default function VerifyPage() {
@@ -129,22 +130,15 @@ export default function VerifyPage() {
             </div>
           </div>
 
-          <label className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300 text-[11px] shrink-0">
-            <Globe className="w-3 h-3 text-zinc-400" aria-hidden="true" />
-            <span className="sr-only">{t.footer.languageLabel}</span>
-            <select
-              aria-label={t.footer.languageLabel}
-              value={lang}
-              onChange={e => setLang(e.target.value)}
-              className="bg-transparent text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer focus:outline-none"
-            >
-              {LANGUAGES.map(item => (
-                <option key={item.code} value={item.code} className="bg-white dark:bg-zinc-900">
-                  {item.code.toUpperCase()}
-                </option>
-              ))}
-            </select>
-          </label>
+          <LanguageSwitcher
+            lang={lang}
+            setLang={setLang}
+            label={t.footer.languageLabel}
+            compact
+            placement="down"
+            align="right"
+            className="shrink-0"
+          />
         </div>
 
         <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed mb-4">
@@ -223,7 +217,6 @@ export default function VerifyPage() {
 
         <details className="astgat-disclosure mt-5 pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
           <summary className="flex items-center justify-between text-[11px] text-zinc-400 rounded-md py-0.5">
-            <span>{v.footerNote}</span>
             <span className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-300 font-medium hover:underline">
               <ChevronDown className="disclosure-chevron w-3.5 h-3.5" aria-hidden="true" />
               {v.privacySummary}

@@ -121,7 +121,7 @@ export default function App() {
                 </>
               )}
               <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                {d.activeProject ? activeNav.label : 'Get Started'}
+                {d.activeProject ? (lang === 'id' ? activeNav.labelId : activeNav.label) : (lang === 'id' ? 'Mulai' : 'Get Started')}
               </span>
             </div>
           </div>
@@ -134,7 +134,7 @@ export default function App() {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
               >
                 <ExternalLink className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-                <span className="hidden sm:inline">Test Verify UI</span>
+                <span className="hidden sm:inline">{lang === 'id' ? 'Uji UI Verifikasi' : 'Test Verify UI'}</span>
               </button>
             )}
             <button
@@ -143,7 +143,7 @@ export default function App() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>New Website</span>
+              <span>{lang === 'id' ? 'Situs Baru' : 'New Website'}</span>
             </button>
           </div>
         </header>
@@ -152,10 +152,10 @@ export default function App() {
           {d.activeProject && (
             <div className="mb-6">
               <h1 className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-                {activeNav.label}
+                {lang === 'id' ? activeNav.labelId : activeNav.label}
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                {activeNav.subtitle}
+                {lang === 'id' ? activeNav.subtitleId : activeNav.subtitle}
               </p>
             </div>
           )}
@@ -202,6 +202,7 @@ export default function App() {
 
               {tab === 'scoring' && (
                 <ScoringTab
+                  lang={lang}
                   policyForm={d.policyForm}
                   setPolicyForm={d.setPolicyForm}
                   defaultWeights={d.defaultWeights}
