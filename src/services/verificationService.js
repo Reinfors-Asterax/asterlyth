@@ -1,3 +1,11 @@
+// Core verification pipeline:
+//   1. Issue signed challenge context (nonce, optional PoW challenge, signed aa_device cookie)
+//   2. Validate one-time nonce, PoW solution, UA binding, and browser/hardware signals
+//   3. Check VPN/datacenter status, alt-account collisions, and project allowlist
+//   4. Record audit log, issue one-time vtk_ verification token, and fire signed webhook
+//
+// Nonces and vtk_ tokens are HMAC-signed so any serverless instance can validate them,
+// while db.claimOneTimeToken() prevents replay across cold starts.
 const crypto = require('node:crypto');
 const { validateBrowserSignals, findHighestRisk } = require('./browserSignalValidation');
 const { assertPublicWebhookDestination } = require('./urlSafety');
@@ -42,30 +50,33 @@ function detectMobileHardware(gpu = '', platform = '', userAgent = '', isMobileF
   return hasMobileGpu || hasMobilePlatform || Boolean(isMobileFlag);
 }
 
+function deriveSubkey(masterSecret, purpose) {
+  return crypto.createHmac('sha256', masterSecret).update(`astgat-key-v1:${purpose}`).digest();
+}
+
 function createVerificationService({
   db,
   checkVpn,
-  sessionSecret = crypto.randomBytes(32).toString('hex'),
-  powDifficulty = 4
+  sessionSecret = '',
+  powDifficulty = 4,
+  isProduction = String(process.env.NODE_ENV || '').toLowerCase() === 'production'
 }) {
-  const activeNonces = new Map();
-  const issuedTokens = new Map();
+  const cleanSecret = String(sessionSecret || '').trim();
+  if (isProduction && cleanSecret.length < 32) {
+    throw new Error('VerificationService requires a persistent sessionSecret (>= 32 chars) in production.');
+  }
+  if (isProduction && typeof db?.claimOneTimeToken !== 'function') {
+    throw new Error('VerificationService requires atomic database-backed replay protection (db.claimOneTimeToken) in production.');
+  }
 
-  // Periodic cleanup of expired nonces and verification tokens
-  setInterval(() => {
-    const now = Date.now();
-    for (const [nonce, data] of activeNonces.entries()) {
-      if (now - data.createdAt > NONCE_TTL_MS) activeNonces.delete(nonce);
-    }
-    for (const [tokenId, data] of issuedTokens.entries()) {
-      if (now > data.expiresAt) issuedTokens.delete(tokenId);
-    }
-  }, 60_000).unref();
-
-  const deviceSigningKey = sessionSecret || crypto.randomBytes(32).toString('hex');
+  const masterSecret = cleanSecret || crypto.randomBytes(32).toString('hex');
+  // Separate, domain-separated keys so a signature from one purpose can never validate in another
+  const deviceCookieKey = deriveSubkey(masterSecret, 'device-cookie');
+  const challengeNonceKey = deriveSubkey(masterSecret, 'challenge-nonce');
+  const verificationTokenKey = deriveSubkey(masterSecret, 'verification-token');
 
   function signDeviceId(id) {
-    const sig = crypto.createHmac('sha256', deviceSigningKey).update(id).digest('base64url');
+    const sig = crypto.createHmac('sha256', deviceCookieKey).update(id).digest('base64url');
     return `${id}.${sig}`;
   }
 
@@ -73,7 +84,7 @@ function createVerificationService({
     if (!encoded || typeof encoded !== 'string') return null;
     const [id, signature] = decodeURIComponent(encoded).split('.');
     if (!/^[A-Za-z0-9_-]{32,64}$/.test(id || '') || !signature) return null;
-    const expected = crypto.createHmac('sha256', deviceSigningKey).update(id).digest('base64url');
+    const expected = crypto.createHmac('sha256', deviceCookieKey).update(id).digest('base64url');
     const left = Buffer.from(signature);
     const right = Buffer.from(expected);
     return left.length === right.length && crypto.timingSafeEqual(left, right) ? id : null;
@@ -82,24 +93,40 @@ function createVerificationService({
   const usedNonceIds = new Set();
   const consumedTokenIds = new Set();
 
-  function signTokenPayload(payload) {
-    const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-    const sig = crypto.createHmac('sha256', deviceSigningKey).update(encoded).digest('base64url');
+  function signDomainToken(payload, key, expectedType) {
+    const body = { ...payload, typ: expectedType };
+    const encoded = Buffer.from(JSON.stringify(body), 'utf8').toString('base64url');
+    const sig = crypto.createHmac('sha256', key).update(encoded).digest('base64url');
     return `${encoded}.${sig}`;
   }
 
-  function verifyTokenPayload(token) {
+  function verifyDomainToken(token, key, expectedType) {
     const [encoded, sig] = String(token || '').split('.');
     if (!encoded || !sig) return null;
-    const expected = crypto.createHmac('sha256', deviceSigningKey).update(encoded).digest('base64url');
+    const expected = crypto.createHmac('sha256', key).update(encoded).digest('base64url');
     const left = Buffer.from(sig);
     const right = Buffer.from(expected);
     if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
     try {
-      return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+      const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+      if (!parsed || parsed.typ !== expectedType) return null;
+      return parsed;
     } catch {
       return null;
     }
+  }
+
+  async function claimAtomicOnce(cacheKey, jti, expiresAt, memSet) {
+    if (memSet.has(jti)) return false;
+    if (typeof db?.claimOneTimeToken === 'function') {
+      const claimed = await db.claimOneTimeToken(cacheKey, expiresAt);
+      if (!claimed) return false;
+    } else if (isProduction) {
+      throw new Error('Atomic replay protection is unavailable.');
+    }
+    memSet.add(jti);
+    if (memSet.size > 50_000) memSet.clear();
+    return true;
   }
 
   function createChallengeContext({ sessionId = null, userAgent = '', existingDeviceId = null, apiKeyRecord = null, session = null } = {}) {
@@ -110,8 +137,9 @@ function createVerificationService({
     const effectiveDifficulty = Math.max(1, Math.min(6, Number(sessionPolicy.powDifficulty ?? siteSettings.powDifficulty ?? powDifficulty)));
     const powChallenge = powEnabled ? crypto.randomBytes(16).toString('hex') : null;
     const serverDeviceId = existingDeviceId || crypto.randomBytes(24).toString('base64url');
+    const issuedAt = Date.now();
 
-    const nonce = signTokenPayload({
+    const nonce = signDomainToken({
       jti,
       sessionId: sessionId || null,
       apiKeyId: apiKeyRecord?.id || null,
@@ -119,8 +147,9 @@ function createVerificationService({
       serverDeviceId,
       powChallenge,
       powDifficulty: effectiveDifficulty,
-      exp: Date.now() + NONCE_TTL_MS
-    });
+      iat: issuedAt,
+      exp: issuedAt + NONCE_TTL_MS
+    }, challengeNonceKey, 'nonce');
 
     return {
       nonce,
@@ -168,7 +197,7 @@ function createVerificationService({
   function issueVerificationToken({ sessionId, apiKeyId, userId, verificationId = null, result }) {
     const jti = crypto.randomBytes(12).toString('base64url');
     const expiresAt = Date.now() + TOKEN_TTL_MS;
-    const token = signTokenPayload({
+    const token = signDomainToken({
       jti,
       sessionId: sessionId || null,
       apiKeyId,
@@ -176,27 +205,27 @@ function createVerificationService({
       verificationId,
       result,
       exp: expiresAt
-    });
+    }, verificationTokenKey, 'vtk');
     return `vtk_${token}`;
   }
 
   async function consumeVerificationToken(tokenId, apiKeyId, { userId = null } = {}) {
     const raw = String(tokenId || '').trim();
-    const stripped = raw.startsWith('vtk_') ? raw.slice(4) : raw;
-    const entry = verifyTokenPayload(stripped);
-    if (!entry) return { valid: false, error: 'Verification token not found or expired.' };
+    if (!raw.startsWith('vtk_')) {
+      return { valid: false, error: 'Verification token format is invalid.' };
+    }
+    const stripped = raw.slice(4);
+    const entry = verifyDomainToken(stripped, verificationTokenKey, 'vtk');
+    if (!entry || !entry.jti) return { valid: false, error: 'Verification token not found or expired.' };
     if (entry.apiKeyId !== apiKeyId) return { valid: false, error: 'Verification token does not belong to this API key.' };
-    if (consumedTokenIds.has(entry.jti)) return { valid: false, error: 'Verification token has already been used.' };
-    if (Date.now() > entry.exp) {
+    if (Date.now() > Number(entry.exp || 0)) {
       return { valid: false, error: 'Verification token has expired.' };
     }
 
-    if (typeof db.claimOneTimeToken === 'function') {
-      const claimed = await db.claimOneTimeToken(`vtk:${entry.jti}`, entry.exp);
-      if (!claimed) return { valid: false, error: 'Verification token has already been used.' };
+    const claimed = await claimAtomicOnce(`vtk:${entry.jti}`, entry.jti, entry.exp, consumedTokenIds);
+    if (!claimed) {
+      return { valid: false, error: 'Verification token has already been used.' };
     }
-    consumedTokenIds.add(entry.jti);
-    if (consumedTokenIds.size > 50_000) consumedTokenIds.clear();
 
     let finalUserId = entry.userId;
     const cleanUserId = userId ? cleanSignal(userId, 128) : '';
@@ -208,8 +237,17 @@ function createVerificationService({
       if (entry.result) entry.result.userId = cleanUserId;
     }
 
+    const status = entry.result?.status || 'blocked';
+    const passed = status === 'passed';
+    if (entry.result) {
+      entry.result.status = status;
+      entry.result.passed = passed;
+    }
+
     return {
       valid: true,
+      passed,
+      status,
       sessionId: entry.sessionId,
       userId: finalUserId,
       result: entry.result
@@ -224,31 +262,29 @@ function createVerificationService({
     cookieDeviceId = null
   }) {
     const nonce = cleanSignal(params.csrf_nonce, 2048);
-    const nonceData = verifyTokenPayload(nonce);
-    if (!nonceData || usedNonceIds.has(nonceData.jti)) {
+    const nonceData = verifyDomainToken(nonce, challengeNonceKey, 'nonce');
+    if (!nonceData || !nonceData.jti) {
       return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is invalid or expired.' };
     }
-    if (Date.now() > nonceData.exp) {
+    if (Date.now() > Number(nonceData.exp || 0)) {
       return { httpStatus: 403, success: false, code: 'EXPIRED_NONCE', error: 'Verification challenge has expired.' };
     }
-    if (typeof db.claimOneTimeToken === 'function') {
-      const claimed = await db.claimOneTimeToken(`nonce:${nonceData.jti}`, nonceData.exp);
-      if (!claimed) {
-        return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is invalid or expired.' };
-      }
-    }
-    usedNonceIds.add(nonceData.jti);
-    if (usedNonceIds.size > 50_000) usedNonceIds.clear();
 
-    // 1. Proof-of-Work validation
+    // 1. Validate PoW before claiming the nonce? No — claim atomically first to prevent concurrent replay races!
+    const claimedNonce = await claimAtomicOnce(`nonce:${nonceData.jti}`, nonceData.jti, nonceData.exp, usedNonceIds);
+    if (!claimedNonce) {
+      return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is invalid or already used.' };
+    }
+
+    // 2. Proof-of-Work validation (strictly bound to server-issued challenge & numeric solution)
     if (nonceData.powChallenge) {
-      const powSolution = cleanSignal(params.pow_solution, 64);
-      if (!powSolution) {
+      const powSolution = cleanSignal(params.pow_solution, 32);
+      if (!powSolution || !/^\d{1,20}$/.test(powSolution)) {
         return { httpStatus: 403, success: false, code: 'POW_REQUIRED', error: 'Proof-of-Work challenge solution is required.' };
       }
-      const prefix = '0'.repeat(nonceData.powDifficulty || 4);
+      const diff = Math.max(1, Math.min(6, Number(nonceData.powDifficulty || 4)));
       const powHash = crypto.createHash('sha256').update(`${nonceData.powChallenge}:${powSolution}`).digest('hex');
-      if (!powHash.startsWith(prefix)) {
+      if (!powHash.startsWith('0'.repeat(diff))) {
         return { httpStatus: 403, success: false, code: 'POW_INVALID', error: 'Proof-of-Work challenge solution is invalid.' };
       }
     }
@@ -259,11 +295,15 @@ function createVerificationService({
       return { httpStatus: 403, success: false, code: 'UA_MISMATCH', error: 'Browser changed during verification.' };
     }
 
-    // 4. Signed device cookie binding (optional if client passes backup device token or cookie)
-    const effectiveDeviceId = cookieDeviceId || unsignDeviceId(params.device_token) || nonceData.serverDeviceId;
+    // 4. Signed device cookie binding (never trust raw client-supplied device IDs)
+    const tokenDeviceId = params.device_token ? unsignDeviceId(params.device_token) : null;
     if (cookieDeviceId && cookieDeviceId !== nonceData.serverDeviceId) {
       return { httpStatus: 403, success: false, code: 'DEVICE_ID_MISMATCH', error: 'Device identity changed during verification.' };
     }
+    if (tokenDeviceId && tokenDeviceId !== nonceData.serverDeviceId) {
+      return { httpStatus: 403, success: false, code: 'DEVICE_ID_MISMATCH', error: 'Device token does not match challenge.' };
+    }
+    const effectiveDeviceId = cookieDeviceId || tokenDeviceId || nonceData.serverDeviceId;
 
     // 5. Load session & site policy early so custom scoring weights apply to browser signal validation
     let session = null;
@@ -289,6 +329,7 @@ function createVerificationService({
     const policy = {
       blockVpn: sessionPolicy.blockVpn ?? siteSettings.blockVpn ?? true,
       requireDesktop: sessionPolicy.requireDesktop ?? siteSettings.requireDesktop ?? false,
+      capHardwareOnly: sessionPolicy.capHardwareOnly ?? siteSettings.capHardwareOnly ?? true,
       reviewThreshold: Number(sessionPolicy.reviewThreshold ?? siteSettings.reviewThreshold ?? 40),
       blockThreshold: Number(sessionPolicy.blockThreshold ?? siteSettings.blockThreshold ?? 70)
     };
@@ -363,7 +404,10 @@ function createVerificationService({
       environmentHash,
       mediaCapabilitiesHash,
       ipAddress
-    }, candidates, customWeights);
+    }, candidates, customWeights, {
+      capHardwareOnly: policy.capHardwareOnly,
+      hardwareOnlyCap: Math.max(0, Math.min(45, policy.blockThreshold - 5))
+    });
 
     const collisionScore = highestMatch ? highestMatch.score : 0;
     const totalRiskScore = Math.min(100, collisionScore + signalValidation.riskScore);

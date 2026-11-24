@@ -20,6 +20,8 @@ const COPY = {
     blockVpnDesc: 'Block traffic from VPNs, proxies, Tor exit nodes, and cloud datacenters.',
     desktopTitle: 'Require Desktop Browser',
     desktopDesc: 'Reject phones and tablets. Good for desktop-only apps, games, or admin panels.',
+    capHardwareTitle: 'Prevent Same-Specs False Positives',
+    capHardwareDesc: 'Cap hardware-only matches below Block Threshold when there is no shared cookie, IP, or /24 subnet.',
     powTitle: 'Proof-of-Work Challenge',
     powDesc: 'Run a short SHA-256 check in a background WebWorker to slow down bot floods.',
     powDifficulty: 'PoW Difficulty',
@@ -73,6 +75,8 @@ const COPY = {
     blockVpnDesc: 'Blokir trafik dari VPN, proxy, Tor, dan jaringan datacenter.',
     desktopTitle: 'Khusus Browser Desktop',
     desktopDesc: 'Tolak ponsel dan tablet. Cocok untuk game desktop, aplikasi PC, atau panel admin.',
+    capHardwareTitle: 'Cegah Salah Blokir Spek Sama',
+    capHardwareDesc: 'Batasi skor kecocokan hardware saja di bawah Batas Blokir jika tidak ada cookie, IP, atau subnet /24 yang sama.',
     powTitle: 'Tantangan Proof-of-Work',
     powDesc: 'Jalankan perhitungan SHA-256 singkat di background browser untuk menghambat spam bot.',
     powDifficulty: 'Tingkat PoW',
@@ -338,6 +342,12 @@ export function ScoringTab({
               onChange={val => setPolicyForm({ ...policyForm, requireDesktop: val })}
               title={c.desktopTitle}
               description={c.desktopDesc}
+            />
+            <ToggleSwitch
+              checked={policyForm.capHardwareOnly !== false}
+              onChange={val => setPolicyForm({ ...policyForm, capHardwareOnly: val })}
+              title={c.capHardwareTitle}
+              description={c.capHardwareDesc}
             />
             <ToggleSwitch
               checked={Boolean(policyForm.powEnabled)}

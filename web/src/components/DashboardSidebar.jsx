@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { closeDialogWithAnimation, isPointerOutside } from '../lib/topLayer';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { BrandLogo } from './BrandLogo';
 
 export const NAV_GROUPS = [
   {
@@ -157,13 +158,8 @@ export function DashboardSidebar({
         {/* Brand */}
         <div className="h-14 px-4 flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800/80 shrink-0">
           <a href="/" className="inline-flex items-center gap-2 text-zinc-900 dark:text-zinc-100 rounded-md">
-            <span className="w-6 h-6 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center shrink-0">
-              <Shield className="w-3.5 h-3.5" aria-hidden="true" />
-            </span>
-            <span className="text-sm font-semibold tracking-tight">ASTGAT</span>
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
-              Cloud
-            </span>
+            <BrandLogo size="sm" />
+            <span className="text-sm font-semibold tracking-wide">ASTERLYTH</span>
           </a>
           {isMobile && (
             <button

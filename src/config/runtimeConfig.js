@@ -64,8 +64,14 @@ function loadConfig() {
   const webUrl = parseUrl('WEB_URL', `http://localhost:${port}`);
   const powDifficulty = parseNumber('POW_DIFFICULTY', 4, { min: 1, max: 6 });
 
-  if (isProduction && !process.env.SESSION_SECRET) {
-    throw new Error('SESSION_SECRET is required in production.');
+  const rawSessionSecret = String(process.env.SESSION_SECRET || '').trim();
+  if (isProduction) {
+    if (!rawSessionSecret) {
+      throw new Error('SESSION_SECRET is required in production.');
+    }
+    if (rawSessionSecret.length < 32 || /change-me|placeholder|default|secret123/i.test(rawSessionSecret)) {
+      throw new Error('SESSION_SECRET must be a strong random secret (at least 32 characters) in production.');
+    }
   }
 
   const dbType = String(process.env.DB_TYPE || (process.env.DB_HOST ? 'mariadb' : 'sqlite')).toLowerCase();

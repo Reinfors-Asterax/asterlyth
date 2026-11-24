@@ -19,15 +19,25 @@
       .join('');
   }
 
-  async function solvePoWMainThread(challenge, difficulty = 4, signal = { isCancelled: false }) {
+  const POW_DEFAULT_TIMEOUT_MS = 15000;
+  const POW_MAX_ITERATIONS = 2500000;
+
+  async function solvePoWMainThread(challenge, difficulty = 4, signal = { isCancelled: false }, options = {}) {
     const encoder = new TextEncoder();
     let counter = 0;
-    const chunkSize = 1000;
+    const chunkSize = 500;
     const fullBytes = Math.floor(difficulty / 2);
     const hasOddNibble = difficulty % 2 === 1;
+    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : POW_DEFAULT_TIMEOUT_MS;
+    const maxIterations = Number(options.maxIterations) > 0 ? Number(options.maxIterations) : POW_MAX_ITERATIONS;
+    const deadline = Date.now() + timeoutMs;
 
-    while (!signal.isCancelled) {
+    while (!signal.isCancelled && !signal.aborted) {
+      if (Date.now() > deadline || counter >= maxIterations) {
+        return null;
+      }
       for (let i = 0; i < chunkSize; i++) {
+        if (counter >= maxIterations) return null;
         const data = encoder.encode(`${challenge}:${counter}`);
         const buf = await crypto.subtle.digest('SHA-256', data);
         const u8 = new Uint8Array(buf);
@@ -50,33 +60,70 @@
     return null;
   }
 
-  function solvePoW(challenge, difficulty = 4, signal = { isCancelled: false }) {
-    // Prefer off-main-thread WebWorker so host page UI stays 60fps responsive
+  function solvePoW(challenge, difficulty = 4, signal = { isCancelled: false }, options = {}) {
+    const safeDifficulty = Math.max(1, Math.min(6, Number(difficulty) || 4));
+    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : POW_DEFAULT_TIMEOUT_MS;
+    const maxIterations = Number(options.maxIterations) > 0 ? Number(options.maxIterations) : POW_MAX_ITERATIONS;
+
+    if (signal?.isCancelled || signal?.aborted) {
+      return Promise.resolve(null);
+    }
+
+    // Prefer off-main-thread WebWorker so host page UI stays responsive
     if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof crypto?.subtle?.digest === 'function') {
       return new Promise(resolve => {
         let settled = false;
         let workerUrl = '';
         let worker = null;
+        let timeoutId = null;
+        let pollCancelId = null;
 
-        const finish = value => {
-          if (settled) return;
-          settled = true;
+        const cleanup = () => {
+          if (timeoutId) clearTimeout(timeoutId);
+          if (pollCancelId) clearInterval(pollCancelId);
           try { worker?.terminate(); } catch {}
           if (workerUrl) {
             try { URL.revokeObjectURL(workerUrl); } catch {}
           }
+        };
+
+        const finish = value => {
+          if (settled) return;
+          settled = true;
+          cleanup();
           resolve(value);
         };
+
+        const fallbackOrFail = () => {
+          if (settled) return;
+          // Only fall back to main thread for reasonable difficulty to avoid freezing the tab
+          if (safeDifficulty <= 4) {
+            cleanup();
+            settled = true;
+            solvePoWMainThread(challenge, safeDifficulty, signal, { timeoutMs, maxIterations }).then(resolve, () => resolve(null));
+          } else {
+            finish(null);
+          }
+        };
+
+        timeoutId = setTimeout(() => finish(null), timeoutMs);
+        if (typeof signal?.addEventListener === 'function') {
+          signal.addEventListener('abort', () => finish(null), { once: true });
+        } else {
+          pollCancelId = setInterval(() => {
+            if (signal?.isCancelled || signal?.aborted) finish(null);
+          }, 150);
+        }
 
         try {
           const workerSource = `
             self.onmessage = async (e) => {
-              const { challenge, difficulty } = e.data;
+              const { challenge, difficulty, maxIterations } = e.data;
               const encoder = new TextEncoder();
               const fullBytes = Math.floor(difficulty / 2);
               const hasOddNibble = difficulty % 2 === 1;
               let counter = 0;
-              while (true) {
+              while (counter < maxIterations) {
                 const data = encoder.encode(challenge + ':' + counter);
                 const buf = await crypto.subtle.digest('SHA-256', data);
                 const u8 = new Uint8Array(buf);
@@ -88,22 +135,21 @@
                 if (match) { self.postMessage({ solution: String(counter) }); return; }
                 counter++;
               }
+              self.postMessage({ solution: null });
             };
           `;
           workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }));
           worker = new Worker(workerUrl);
           worker.onmessage = e => finish(e.data?.solution ?? null);
-          worker.onerror = () => {
-            finish(solvePoWMainThread(challenge, difficulty, signal));
-          };
-          worker.postMessage({ challenge, difficulty });
+          worker.onerror = () => fallbackOrFail();
+          worker.postMessage({ challenge, difficulty: safeDifficulty, maxIterations });
         } catch {
-          // CSP may block blob: workers — fall back cleanly to chunked main-thread solver
-          finish(solvePoWMainThread(challenge, difficulty, signal));
+          fallbackOrFail();
         }
       });
     }
-    return solvePoWMainThread(challenge, difficulty, signal);
+    if (safeDifficulty > 4) return Promise.resolve(null);
+    return solvePoWMainThread(challenge, safeDifficulty, signal, { timeoutMs, maxIterations });
   }
 
   function getGpu() {
@@ -153,25 +199,32 @@
 
   async function inspectRuntimeEnvironment(challenge = '') {
     const reasons = [];
-    const canvas = document.createElement('canvas');
-    canvas.width = 240;
-    canvas.height = 60;
-
-    const renderCanvas = async () => {
+    let firstCanvasHash = '';
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 240;
+      canvas.height = 60;
       const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.textBaseline = 'alphabetic';
-      ctx.font = '17px Arial';
-      ctx.fillStyle = '#173b72';
-      ctx.fillRect(3, 4, 67, 29);
-      ctx.fillStyle = '#f1c40f';
-      ctx.fillText(`Astgat ${challenge.slice(0, 8)} \u2603 \ud83d\udd12`, 11, 33);
-      return digest(canvas.toDataURL());
-    };
-
-    const firstCanvasHash = await renderCanvas();
-    const secondCanvasHash = await renderCanvas();
-    if (firstCanvasHash !== secondCanvasHash) reasons.push('canvas_unstable');
+      if (ctx) {
+        const renderCanvas = async () => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.textBaseline = 'alphabetic';
+          ctx.font = '17px Arial';
+          ctx.fillStyle = '#173b72';
+          ctx.fillRect(3, 4, 67, 29);
+          ctx.fillStyle = '#f1c40f';
+          ctx.fillText(`Astgat ${challenge.slice(0, 8)} \u2603 \ud83d\udd12`, 11, 33);
+          return digest(canvas.toDataURL());
+        };
+        firstCanvasHash = await renderCanvas();
+        const secondCanvasHash = await renderCanvas();
+        if (firstCanvasHash !== secondCanvasHash) reasons.push('canvas_unstable');
+      } else {
+        firstCanvasHash = await digest('canvas_unavailable');
+      }
+    } catch {
+      firstCanvasHash = await digest('canvas_restricted');
+    }
 
     let wasmState = 'unsupported';
     try {
@@ -183,16 +236,23 @@
     }
     if (wasmState !== 'ok') reasons.push('wasm_behavior');
 
-    const measure = document.createElement('canvas').getContext('2d');
-    measure.font = '72px monospace';
-    const baseline = measure.measureText('mmmmmmmmmmlli').width;
-    const fontProfile = ['Segoe UI', 'Helvetica Neue', 'Ubuntu', 'San Francisco', 'Calibri']
-      .filter(font => {
-        measure.font = `72px "${font}", monospace`;
-        return measure.measureText('mmmmmmmmmmlli').width !== baseline;
-      })
-      .map(font => font.replace(/\s+/g, '_').toLowerCase())
-      .join(',') || 'none';
+    let fontProfile = 'none';
+    try {
+      const measure = document.createElement('canvas').getContext('2d');
+      if (measure) {
+        measure.font = '72px monospace';
+        const baseline = measure.measureText('mmmmmmmmmmlli').width;
+        fontProfile = ['Segoe UI', 'Helvetica Neue', 'Ubuntu', 'San Francisco', 'Calibri']
+          .filter(font => {
+            measure.font = `72px "${font}", monospace`;
+            return measure.measureText('mmmmmmmmmmlli').width !== baseline;
+          })
+          .map(font => font.replace(/\s+/g, '_').toLowerCase())
+          .join(',') || 'none';
+      }
+    } catch {
+      fontProfile = 'none';
+    }
 
     const timings = [];
     for (let sample = 0; sample < 12; sample += 1) {
@@ -244,8 +304,9 @@
     try {
       if (navigator.webdriver) reasons.push('webdriver');
       if (window.__playwright || window.__pw_manual || window.__puppeteer_evaluation_script__) reasons.push('automation_runtime');
+      if (window.__selenium_unwrapped || window.__webdriver_evaluate || window.__driver_evaluate || window.domAutomation || window.domAutomationController) reasons.push('selenium_runtime');
       if (window._phantom || window.callPhantom || window.__nightmare) reasons.push('headless_runtime');
-      if (Object.keys(window).some(k => /^cdc_[a-z0-9]+/i.test(k))) reasons.push('chromedriver_cdc');
+      if (Object.keys(window).some(k => /^cdc_[a-z0-9]+/i.test(k)) || Object.keys(document || {}).some(k => /^\$cdc_/i.test(k))) reasons.push('chromedriver_cdc');
     } catch {
       // Optional
     }
@@ -395,6 +456,7 @@
 
     const privacyHref = baseUrl ? `${baseUrl}/privacy` : '/privacy';
     const termsHref = baseUrl ? `${baseUrl}/terms` : '/terms';
+    const logoSrc = baseUrl ? `${baseUrl}/logo.webp` : '/logo.webp';
 
     shadow.innerHTML = `
       <style>
@@ -452,6 +514,11 @@
           background: #10b981;
           color: #ffffff;
           cursor: default;
+        }
+        .trigger[data-state="review"] {
+          border-color: #f59e0b;
+          background: rgba(245, 158, 11, 0.14);
+          color: #f59e0b;
         }
         .trigger[data-state="blocked"],
         .trigger[data-state="error"] {
@@ -511,17 +578,15 @@
           text-decoration: underline;
         }
       </style>
-      <div class="card" role="group" aria-label="ASTGAT Security Verification">
+      <div class="card" role="group" aria-label="ASTERLYTH Security Verification">
         <div class="left">
           <button type="button" class="trigger" data-state="idle" aria-label="Verify you are human"></button>
           <span class="label" role="status" aria-live="polite">Verify you are human</span>
         </div>
         <div class="brand">
           <span class="brand-row">
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            </svg>
-            ASTGAT
+            <img src="${logoSrc}" alt="" width="14" height="14" style="border-radius:3px;object-fit:cover;background:#000" />
+            ASTERLYTH
           </span>
           <span class="links">
             <a href="${privacyHref}" target="_blank" rel="noopener">Privacy</a> &middot;
@@ -547,6 +612,10 @@
       } else if (state === 'passed') {
         trigger.innerHTML = CHECK_SVG;
         trigger.disabled = true;
+      } else if (state === 'review') {
+        trigger.innerHTML = '<span aria-hidden="true" style="font-size:13px;font-weight:700">!</span>';
+        trigger.disabled = false;
+        trigger.setAttribute('aria-label', 'Verification requires additional review');
       } else if (state === 'blocked' || state === 'error') {
         trigger.innerHTML = FAIL_SVG;
         trigger.disabled = false;
@@ -565,11 +634,18 @@
 
       verify({ baseUrl, siteKey })
         .then(data => {
+          const status = data.result?.status || 'blocked';
           if (data.verificationToken) {
             hidden.value = data.verificationToken;
           }
-          const ok = data.result?.status !== 'blocked';
-          setState(ok ? 'passed' : 'blocked', ok ? 'Success!' : 'Verification blocked');
+          // Never treat "review" as a successful pass in the widget UI
+          if (status === 'passed') {
+            setState('passed', 'Success!');
+          } else if (status === 'review') {
+            setState('review', 'Additional check required');
+          } else {
+            setState('blocked', 'Verification blocked');
+          }
           if (typeof options.onVerify === 'function') options.onVerify(data.verificationToken, data);
         })
         .catch(err => {

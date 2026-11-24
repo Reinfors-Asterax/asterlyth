@@ -172,9 +172,14 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
       return res.status(400).json({ success: false, valid: false, error: outcome.error });
     }
 
+    const status = outcome.result?.status || 'blocked';
+    const passed = status === 'passed';
+
     return res.json({
       success: true,
       valid: true,
+      status,
+      passed,
       sessionId: outcome.sessionId,
       userId: outcome.userId,
       result: outcome.result
@@ -204,14 +209,18 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
       userId: req.body?.userId || null
     });
     if (!outcome.valid) {
-      return res.status(400).json({ success: false, valid: false, error: outcome.error });
+      return res.status(400).json({ success: false, valid: false, passed: false, error: outcome.error });
     }
+
+    // Never default missing status to "passed"; "review" and "blocked" must always return passed: false
+    const status = outcome.result?.status || 'blocked';
+    const passed = status === 'passed';
 
     return res.json({
       success: true,
       valid: true,
-      status: outcome.result?.status || 'passed',
-      passed: Boolean(outcome.result?.passed),
+      status,
+      passed,
       riskScore: outcome.result?.riskScore ?? 0,
       flags: outcome.result?.flags || {},
       reason: outcome.result?.reason || '',

@@ -44,13 +44,55 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
 
   const state = String(params.integrity_state || '');
   const receivedHash = String(params.integrity_hash || '');
+  // Note: integrity_hash only validates payload structure/binding to nonce, never client honesty.
   const expectedHash = expectedIntegrityHash(nonce, state);
   const left = Buffer.from(receivedHash);
   const right = Buffer.from(expectedHash);
   if (!state || left.length !== right.length || !crypto.timingSafeEqual(left, right)) {
     reasons.push('integrity_challenge_invalid');
   }
-  if (state !== 'ok') addRisk(w.browserTamper, 'browser_api_tampering', 'Browser API integrity altered');
+
+  // Evaluate browser integrity indicators individually so a single weak privacy-browser
+  // signal never auto-blocks, while multiple automation indicators compound reliably.
+  if (state && state !== 'ok') {
+    const rawTokens = state
+      .replace(/^tampered:/i, '')
+      .split(',')
+      .map(t => t.trim().toLowerCase())
+      .filter(Boolean);
+
+    const highConfidenceAutomation = new Set([
+      'webdriver',
+      'automation_runtime',
+      'selenium_runtime',
+      'headless_runtime',
+      'chromedriver_cdc'
+    ]);
+    const apiHookIndicators = new Set([
+      'function_to_string',
+      'webgl_get_parameter',
+      'hardware_concurrency',
+      'hardware_concurrency_override',
+      'wasm_compile',
+      'webgl_descriptor'
+    ]);
+
+    const matchedAutomation = rawTokens.filter(t => highConfidenceAutomation.has(t));
+    const matchedHooks = rawTokens.filter(t => apiHookIndicators.has(t));
+
+    if (matchedAutomation.length > 0) {
+      // Scale risk with independent automation indicators (never rely on a single weak signal)
+      const automationPts = Math.min(75, w.browserTamper + (matchedAutomation.length - 1) * 20);
+      addRisk(automationPts, 'automation_detected', `Automation runtime indicators (${matchedAutomation.join(', ')})`);
+    }
+    if (matchedHooks.length > 0) {
+      const hookPts = Math.min(45, Math.round(w.browserTamper * 0.8) + (matchedHooks.length - 1) * 10);
+      addRisk(hookPts, 'browser_api_tampering', `Browser API integrity altered (${matchedHooks.join(', ')})`);
+    }
+    if (matchedAutomation.length === 0 && matchedHooks.length === 0 && !rawTokens.includes('canvas_unstable') && !rawTokens.includes('wasm_behavior')) {
+      addRisk(w.browserTamper, 'browser_api_tampering', 'Browser API integrity altered');
+    }
+  }
 
   if (!/^hw_[a-f0-9]{20}$/i.test(String(params.fp || ''))) reasons.push('fingerprint_invalid');
   if (!/^gpu_[a-f0-9]{16}$/i.test(String(params.gpu_hash || ''))) reasons.push('gpu_hash_invalid');
@@ -106,7 +148,7 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
   return {
     valid: reasons.length === 0,
     reasons: [...new Set(reasons)],
-    riskScore: Math.min(40, riskSignals.reduce((total, signal) => total + signal.points, 0)),
+    riskScore: Math.min(100, riskSignals.reduce((total, signal) => total + signal.points, 0)),
     riskSignals
   };
 }
@@ -115,7 +157,30 @@ function same(left, right) {
   return Boolean(left && right && left === right);
 }
 
-function scoreCandidate(current, record, weights = null) {
+function getSubnetPrefix(ip) {
+  const clean = String(ip || '').trim().toLowerCase().replace(/^::ffff:/, '');
+  if (!clean) return '';
+  if (clean.includes('.')) {
+    const parts = clean.split('.');
+    if (parts.length === 4 && parts.every(p => /^\d+$/.test(p))) {
+      return parts.slice(0, 3).join('.');
+    }
+    return '';
+  }
+  if (clean.includes(':')) {
+    const parts = clean.split(':').filter(Boolean);
+    if (parts.length >= 3) return parts.slice(0, 3).join(':');
+  }
+  return '';
+}
+
+function sameSubnet(leftIp, rightIp) {
+  const a = getSubnetPrefix(leftIp);
+  const b = getSubnetPrefix(rightIp);
+  return Boolean(a && b && a === b);
+}
+
+function scoreCandidate(current, record, weights = null, options = {}) {
   const w = resolveWeights(weights);
   const signals = [];
   let score = 0;
@@ -125,7 +190,8 @@ function scoreCandidate(current, record, weights = null) {
     signals.push({ points, label });
   };
 
-  if (same(current.serverDeviceId, record.server_device_id)) add(w.serverDeviceId, 'Signed server device identity match');
+  const deviceCookieMatch = same(current.serverDeviceId, record.server_device_id);
+  if (deviceCookieMatch) add(w.serverDeviceId, 'Signed server device identity match');
   if (same(current.deviceFingerprint, record.device_fingerprint)) add(w.deviceFingerprint, 'Browser hardware fingerprint match');
 
   const gpuMatch = same(current.gpuHash, record.gpu_hash);
@@ -134,6 +200,7 @@ function scoreCandidate(current, record, weights = null) {
   const environmentMatch = same(current.environmentHash, record.environment_hash);
   const mediaCapabilitiesMatch = same(current.mediaCapabilitiesHash, record.media_capabilities_hash);
   const ipMatch = same(current.ipAddress, record.ip_address);
+  const subnetMatch = !ipMatch && sameSubnet(current.ipAddress, record.ip_address);
 
   if (gpuMatch) add(w.gpuHash, 'GPU signature match');
   if (cpuMatch) add(w.cpuHash, 'CPU/audio signature match');
@@ -146,15 +213,34 @@ function scoreCandidate(current, record, weights = null) {
     const verifiedAt = new Date(record.verified_at || 0).getTime();
     const recent = Number.isFinite(verifiedAt) && verifiedAt > 0 && Date.now() - verifiedAt <= 30 * 60 * 1000;
     add(recent ? w.recentIp : w.historicalIp, recent ? 'Same network/IP within 30 minutes' : 'Historical network/IP match');
+  } else if (subnetMatch && w.recentIp > 0) {
+    add(Math.max(5, Math.min(15, Math.round(w.recentIp * 0.5))), 'Same /24 network subnet match');
   }
   if (gpuMatch && cpuMatch) add(w.gpuAndCpu, 'Combined GPU and CPU signature match');
 
-  return { record, score: Math.min(score, 100), signals };
+  // Guard against false positives when two unrelated users own the same laptop/phone model.
+  // Without a cookie, IP, or /24 subnet link, cap hardware-only collisions below blockThreshold.
+  const hasStrongLink = deviceCookieMatch || ipMatch || subnetMatch;
+  const capHardwareOnly = options.capHardwareOnly !== false;
+  const hardwareOnlyCap = Number.isFinite(Number(options.hardwareOnlyCap))
+    ? Math.max(0, Math.min(100, Number(options.hardwareOnlyCap)))
+    : 45;
+
+  let finalScore = Math.min(score, 100);
+  if (capHardwareOnly && !hasStrongLink && finalScore > hardwareOnlyCap) {
+    finalScore = hardwareOnlyCap;
+    signals.push({
+      points: 0,
+      label: `Hardware-only match capped at ${hardwareOnlyCap} (no shared cookie, IP, or /24 subnet)`
+    });
+  }
+
+  return { record, score: finalScore, signals };
 }
 
-function findHighestRisk(current, records, weights = null) {
+function findHighestRisk(current, records, weights = null, options = {}) {
   return (records || [])
-    .map(record => scoreCandidate(current, record, weights))
+    .map(record => scoreCandidate(current, record, weights, options))
     .sort((left, right) => right.score - left.score)[0] || null;
 }
 

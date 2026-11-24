@@ -32,6 +32,7 @@ function sanitizeSettings(input = {}) {
   return {
     blockVpn: input.blockVpn !== undefined ? Boolean(input.blockVpn) : true,
     requireDesktop: input.requireDesktop !== undefined ? Boolean(input.requireDesktop) : false,
+    capHardwareOnly: input.capHardwareOnly !== undefined ? Boolean(input.capHardwareOnly) : true,
     powEnabled: input.powEnabled !== undefined ? Boolean(input.powEnabled) : true,
     powDifficulty,
     reviewThreshold,
@@ -43,23 +44,121 @@ function sanitizeSettings(input = {}) {
   };
 }
 
+function deriveDashboardKey(masterSecret, purpose) {
+  return crypto.createHmac('sha256', masterSecret).update(`astgat-dash-v1:${purpose}`).digest();
+}
+
 function createDashboardRouter({
   db,
   checkVpn,
   getBaseUrl,
-  sessionSecret = crypto.randomBytes(32).toString('hex'),
+  sessionSecret = '',
   mailer = null,
-  allowRegistration = true
+  allowRegistration = true,
+  requireAuthPow = process.env.NODE_ENV !== 'test',
+  authPowDifficulty = 3,
+  isProduction = String(process.env.NODE_ENV || '').toLowerCase() === 'production'
 }) {
   const router = express.Router();
-  const signingKey = sessionSecret || crypto.randomBytes(32).toString('hex');
+  const cleanSecret = String(sessionSecret || '').trim();
+  if (isProduction && cleanSecret.length < 32) {
+    throw new Error('DashboardRouter requires a persistent sessionSecret (>= 32 chars) in production.');
+  }
+  const masterSecret = cleanSecret || crypto.randomBytes(32).toString('hex');
+  const sessionKey = deriveDashboardKey(masterSecret, 'session-cookie');
+  const authPowKey = deriveDashboardKey(masterSecret, 'auth-pow');
+  const usedAuthChallenges = new Set();
+
+  // Defense-in-depth CSRF check on mutating dashboard requests (complements SameSite=Lax cookies)
+  router.use((req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+    if (fetchSite === 'cross-site') {
+      return res.status(403).json({ success: false, error: 'Cross-site request blocked.' });
+    }
+    const originHeader = String(req.headers.origin || '').trim();
+    if (originHeader) {
+      try {
+        const originHost = new URL(originHeader).host.toLowerCase();
+        const requestHost = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim().toLowerCase();
+        const configuredHost = getBaseUrl ? new URL(getBaseUrl(req)).host.toLowerCase() : '';
+        if (originHost !== requestHost && (!configuredHost || originHost !== configuredHost)) {
+          return res.status(403).json({ success: false, error: 'Invalid request origin.' });
+        }
+      } catch {
+        return res.status(403).json({ success: false, error: 'Invalid request origin.' });
+      }
+    }
+    return next();
+  });
+
+  function signAuthChallenge(payloadObj) {
+    const encoded = Buffer.from(JSON.stringify({ ...payloadObj, typ: 'authpow' })).toString('base64url');
+    const sig = crypto.createHmac('sha256', authPowKey).update(encoded).digest('base64url');
+    return `${encoded}.${sig}`;
+  }
+
+  function verifyAuthChallenge(token) {
+    if (!token || typeof token !== 'string') return null;
+    const [encoded, sig] = token.split('.');
+    if (!encoded || !sig) return null;
+    const expected = crypto.createHmac('sha256', authPowKey).update(encoded).digest('base64url');
+    const left = Buffer.from(sig);
+    const right = Buffer.from(expected);
+    if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
+    try {
+      const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+      return parsed?.typ === 'authpow' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function requireAuthPowCheck(req, res, next) {
+    if (!requireAuthPow) return next();
+    const powToken = String(req.body?.powToken || '').trim();
+    const powSolution = String(req.body?.powSolution || '').trim();
+    if (!powToken || !powSolution) {
+      return res.status(403).json({ success: false, code: 'POW_REQUIRED', error: 'Security check required. Please refresh and try again.' });
+    }
+
+    const parsed = verifyAuthChallenge(powToken);
+    if (!parsed || !parsed.jti || !parsed.challenge || Date.now() > Number(parsed.exp || 0)) {
+      return res.status(403).json({ success: false, code: 'POW_EXPIRED', error: 'Security challenge expired. Please try again.' });
+    }
+
+    const uaHash = crypto.createHash('sha256').update(String(req.headers['user-agent'] || '').slice(0, 512)).digest('hex');
+    if (parsed.uaHash && parsed.uaHash !== uaHash) {
+      return res.status(403).json({ success: false, code: 'POW_INVALID', error: 'Security challenge mismatch.' });
+    }
+
+    const diff = Math.max(1, Math.min(5, Number(parsed.difficulty || authPowDifficulty)));
+    const hash = crypto.createHash('sha256').update(`${parsed.challenge}:${powSolution}`).digest('hex');
+    if (!hash.startsWith('0'.repeat(diff))) {
+      return res.status(403).json({ success: false, code: 'POW_INVALID', error: 'Invalid security challenge solution.' });
+    }
+
+    if (usedAuthChallenges.has(parsed.jti)) {
+      return res.status(403).json({ success: false, code: 'POW_REPLAY', error: 'Security challenge already used.' });
+    }
+    if (typeof db.claimOneTimeToken === 'function') {
+      const claimed = await db.claimOneTimeToken(`authpow:${parsed.jti}`, parsed.exp);
+      if (!claimed) {
+        return res.status(403).json({ success: false, code: 'POW_REPLAY', error: 'Security challenge already used.' });
+      }
+    }
+    usedAuthChallenges.add(parsed.jti);
+    if (usedAuthChallenges.size > 20_000) usedAuthChallenges.clear();
+
+    return next();
+  }
 
   function signSession(developer) {
     const developerId = typeof developer === 'string' ? developer : developer.id;
     const tv = typeof developer === 'object' && developer?.tokenVersion ? Number(developer.tokenVersion) : 1;
     const exp = Date.now() + SESSION_TTL_MS;
-    const payload = Buffer.from(JSON.stringify({ id: developerId, tv, exp })).toString('base64url');
-    const sig = crypto.createHmac('sha256', signingKey).update(payload).digest('base64url');
+    const payload = Buffer.from(JSON.stringify({ typ: 'dev_session', id: developerId, tv, exp })).toString('base64url');
+    const sig = crypto.createHmac('sha256', sessionKey).update(payload).digest('base64url');
     return `${payload}.${sig}`;
   }
 
@@ -67,13 +166,13 @@ function createDashboardRouter({
     if (!raw || typeof raw !== 'string') return null;
     const [payload, sig] = decodeURIComponent(raw).split('.');
     if (!payload || !sig) return null;
-    const expected = crypto.createHmac('sha256', signingKey).update(payload).digest('base64url');
+    const expected = crypto.createHmac('sha256', sessionKey).update(payload).digest('base64url');
     const left = Buffer.from(sig);
     const right = Buffer.from(expected);
     if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
     try {
       const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-      if (!data.id || !data.exp || Date.now() > data.exp) return null;
+      if (data.typ !== 'dev_session' || !data.id || !data.exp || Date.now() > data.exp) return null;
       return { id: data.id, tv: Number(data.tv || 1) };
     } catch {
       return null;
@@ -115,7 +214,23 @@ function createDashboardRouter({
 
   // --- Auth Endpoints ---
 
-  router.post('/auth/register', async (req, res) => {
+  router.get('/auth/challenge', (req, res) => {
+    const jti = crypto.randomBytes(12).toString('base64url');
+    const challenge = crypto.randomBytes(16).toString('hex');
+    const difficulty = Math.max(1, Math.min(5, Number(authPowDifficulty || 3)));
+    const uaHash = crypto.createHash('sha256').update(String(req.headers['user-agent'] || '').slice(0, 512)).digest('hex');
+    const exp = Date.now() + 3 * 60 * 1000;
+    const powToken = signAuthChallenge({ jti, challenge, difficulty, uaHash, exp });
+    return res.json({
+      success: true,
+      required: Boolean(requireAuthPow),
+      powToken,
+      challenge,
+      difficulty
+    });
+  });
+
+  router.post('/auth/register', requireAuthPowCheck, async (req, res) => {
     if (!allowRegistration) {
       return res.status(403).json({ success: false, error: 'New account registration is disabled on this instance.' });
     }
@@ -146,7 +261,7 @@ function createDashboardRouter({
     }
   });
 
-  router.post('/auth/login', async (req, res) => {
+  router.post('/auth/login', requireAuthPowCheck, async (req, res) => {
     const { email, password } = req.body || {};
     const developer = await db.authenticateDeveloper({ email, password });
     if (!developer) {
@@ -156,7 +271,7 @@ function createDashboardRouter({
     return res.json({ success: true, developer });
   });
 
-  router.post('/auth/forgot-password', async (req, res) => {
+  router.post('/auth/forgot-password', requireAuthPowCheck, async (req, res) => {
     const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ success: false, error: 'Valid email address is required.' });

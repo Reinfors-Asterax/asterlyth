@@ -1,7 +1,7 @@
 {
   "version": 2,
   "regions": ["sin1"],
-  "buildCommand": "cd web && npm install && npm run build",
+  "buildCommand": "node scripts/download-mmdb.js && cd web && npm install && npm run build",
   "outputDirectory": "web/dist",
   "functions": {
     "api/index.js": {

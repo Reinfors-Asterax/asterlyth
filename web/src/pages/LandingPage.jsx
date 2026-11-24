@@ -19,6 +19,7 @@ import { useColorScheme } from '../lib/theme';
 import { useLanguage } from '../lib/i18n';
 import { SiteFooter } from '../components/SiteFooter';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { BrandLogo } from '../components/BrandLogo';
 
 const FEATURE_ICONS = [ShieldCheck, Cpu, Fingerprint, GlobeLock];
 
@@ -125,10 +126,8 @@ export default function LandingPage() {
             aria-current="page"
             className="inline-flex items-center gap-2 text-zinc-900 dark:text-zinc-100 font-semibold tracking-tight rounded-md"
           >
-            <span className="w-6 h-6 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center shrink-0">
-              <Shield className="w-3.5 h-3.5" aria-hidden="true" />
-            </span>
-            <span className="text-sm">ASTGAT</span>
+            <BrandLogo size="sm" />
+            <span className="text-sm tracking-wide">ASTERLYTH</span>
           </a>
 
           <nav aria-label="Primary" className="flex items-center gap-1">
@@ -310,9 +309,9 @@ export default function LandingPage() {
                   </div>
 
                   <div className="text-right shrink-0">
-                    <div className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wider text-zinc-700 dark:text-zinc-300">
-                      <Shield className="w-3 h-3 text-emerald-500" aria-hidden="true" />
-                      ASTGAT
+                    <div className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-zinc-700 dark:text-zinc-300">
+                      <BrandLogo size="xs" className="w-4 h-4 rounded" />
+                      ASTERLYTH
                     </div>
                     <div className="text-[9px] text-zinc-400">
                       <a href="/privacy" className="hover:underline">{t.footer.links.privacyPolicy}</a>

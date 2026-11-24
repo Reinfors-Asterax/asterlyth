@@ -2,6 +2,7 @@ const express = require('express');
 
 const DEVICE_COOKIE_NAME = 'aa_device';
 
+// Prefer Vercel's trusted edge header when deployed on Vercel; otherwise fall back to Express req.ip
 function getRequestIp(req) {
   const vercelIp = process.env.VERCEL === '1'
     ? (req.headers['x-vercel-forwarded-for'] || req.headers['x-real-ip'] || '')
@@ -11,6 +12,8 @@ function getRequestIp(req) {
   return String(raw).replace(/^::ffff:/i, '');
 }
 
+// Checks Origin header against per-project allowedOrigins (exact host or *.domain.com wildcard).
+// Empty allowlist permits all origins so newly created projects work out of the box.
 function isOriginAllowed(originHeader, allowedOrigins) {
   if (!Array.isArray(allowedOrigins) || allowedOrigins.length === 0) return true;
   if (!originHeader) return true; // Same-origin or server-side test

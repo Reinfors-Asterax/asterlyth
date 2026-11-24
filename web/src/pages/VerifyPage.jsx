@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, Lock, ShieldCheck, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Lock, XCircle } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { BrandLogo } from '../components/BrandLogo';
 import '../../../sdk/browser/astgat.js';
 
 export default function VerifyPage() {
@@ -117,12 +118,10 @@ export default function VerifyPage() {
       <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm p-6 sm:p-7">
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-            </div>
+            <BrandLogo size="lg" />
             <div className="min-w-0">
               <span className="inline-block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                {context?.siteName || 'ASTGAT Security'}
+                {context?.siteName || 'ASTERLYTH'}
               </span>
               <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 leading-tight">
                 {v.title}

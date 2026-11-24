@@ -885,8 +885,15 @@ function createDatabase(configOrPath = {}) {
         execute('DELETE FROM consumed_tokens WHERE expires_at < ?', [now]).catch(() => {});
       }
       return true;
-    } catch {
-      return false;
+    } catch (err) {
+      const code = String(err?.code || '');
+      const msg = String(err?.message || '');
+      // Unique constraint violation means another request already claimed this token
+      if (code === 'ER_DUP_ENTRY' || code === 'SQLITE_CONSTRAINT_PRIMARYKEY' || code === 'SQLITE_CONSTRAINT' || /UNIQUE constraint failed|Duplicate entry/i.test(msg)) {
+        return false;
+      }
+      // Fail closed on unexpected DB errors rather than silently allowing replay
+      throw err;
     }
   }
 

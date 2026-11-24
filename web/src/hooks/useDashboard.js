@@ -1,7 +1,27 @@
+// Central state and API actions for the developer dashboard.
+// Handles auth session bootstrap, project switching, paginated logs, 7d/30d analytics,
+// dirty-state tracking for protection rules, allowlist CRUD, and webhook/account actions.
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 
 const PAGE_SIZE = 50;
+
+async function solveDashboardAuthPow() {
+  const ctx = await api('/api/dashboard/auth/challenge');
+  if (!ctx?.required || !ctx.challenge || !ctx.powToken) return {};
+  const prefix = '0'.repeat(ctx.difficulty || 3);
+  const encoder = new TextEncoder();
+  let counter = 0;
+  while (counter < 2_000_000) {
+    const buf = await crypto.subtle.digest('SHA-256', encoder.encode(`${ctx.challenge}:${counter}`));
+    const hex = Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+    if (hex.startsWith(prefix)) {
+      return { powToken: ctx.powToken, powSolution: String(counter) };
+    }
+    counter += 1;
+  }
+  throw new Error('Could not complete security check. Please try again.');
+}
 
 export function useDashboard() {
   const [booting, setBooting] = useState(true);
@@ -222,9 +242,10 @@ export function useDashboard() {
     setAuthNotice('');
     try {
       if (authMode === 'forgot') {
+        const pow = await solveDashboardAuthPow();
         const res = await api('/api/dashboard/auth/forgot-password', {
           method: 'POST',
-          body: JSON.stringify({ email: authForm.email })
+          body: JSON.stringify({ email: authForm.email, ...pow })
         });
         setAuthNotice(res.message || 'If an account exists for that email, a reset link has been sent.');
         return;
@@ -245,13 +266,14 @@ export function useDashboard() {
         return;
       }
 
+      const pow = await solveDashboardAuthPow();
       const endpoint = authMode === 'login' ? '/api/dashboard/auth/login' : '/api/dashboard/auth/register';
       await api(endpoint, {
         method: 'POST',
         body: JSON.stringify(
           authMode === 'login'
-            ? { email: authForm.email, password: authForm.password }
-            : authForm
+            ? { email: authForm.email, password: authForm.password, ...pow }
+            : { ...authForm, ...pow }
         )
       });
       await loadDashboard();
@@ -462,7 +484,12 @@ export function useDashboard() {
       return;
     }
     const header = ['user_id', 'status', 'risk_score', 'ip_address', 'is_vpn', 'is_alt', 'is_mobile', 'matched_user_id', 'verified_at'];
-    const escape = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    // Neutralize CSV formula injection (Excel/Sheets cells starting with =, +, -, @, tab, CR)
+    const escape = v => {
+      let s = String(v ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
     const csv = [
       header.join(','),
       ...rows.map(r => header.map(k => escape(r[k])).join(','))

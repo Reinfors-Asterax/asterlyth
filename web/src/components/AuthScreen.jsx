@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Moon, Sun } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 
 export function AuthScreen({
   theme,
@@ -35,14 +36,14 @@ export function AuthScreen({
           <div className="flex items-center gap-3">
             <a
               href="/"
-              aria-label="Back to ASTGAT home"
-              className="w-10 h-10 rounded-lg bg-neutral-900 dark:bg-emerald-600 text-white flex items-center justify-center shadow shrink-0"
+              aria-label="Back to ASTERLYTH home"
+              className="shrink-0 rounded-xl shadow"
             >
-              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+              <BrandLogo size="xl" />
             </a>
             <div>
-              <h1 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">ASTGAT Security Cloud</h1>
-              <p className="text-xs text-neutral-500 dark:text-neutral-400">Anti-Alt, Browser Integrity &amp; VPN Detection</p>
+              <h1 className="text-lg font-bold tracking-wide text-neutral-900 dark:text-neutral-100">ASTERLYTH</h1>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">Anti-Bot, Browser Integrity &amp; Device Verification</p>
             </div>
           </div>
           <button
