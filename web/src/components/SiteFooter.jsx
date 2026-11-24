@@ -29,7 +29,7 @@ export function SiteFooter({ lang, setLang, t }) {
         {/* Multi-column Link Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-8 text-xs">
           <div className="space-y-3">
-            <h2 className="text-[11px] font-medium text-zinc-500">{f.columns.gettingStarted}</h2>
+            <h2 className="text-xs font-medium text-zinc-500">{f.columns.gettingStarted}</h2>
             <ul className="space-y-2.5">
               <li><a href="/dashboard" className="text-zinc-200 hover:text-white transition-colors">{f.links.createAccount}</a></li>
               <li><a href="/dashboard" className="text-zinc-200 hover:text-white transition-colors">{f.links.signIn}</a></li>
@@ -39,7 +39,7 @@ export function SiteFooter({ lang, setLang, t }) {
           </div>
 
           <div className="space-y-3">
-            <h2 className="text-[11px] font-medium text-zinc-500">{f.columns.developers}</h2>
+            <h2 className="text-xs font-medium text-zinc-500">{f.columns.developers}</h2>
             <ul className="space-y-2.5">
               <li><a href="/#quickstart" className="text-zinc-200 hover:text-white transition-colors">{f.links.sdkIntegration}</a></li>
               <li><a href="/#quickstart" className="text-zinc-200 hover:text-white transition-colors">{f.links.restApi}</a></li>
@@ -48,7 +48,7 @@ export function SiteFooter({ lang, setLang, t }) {
           </div>
 
           <div className="space-y-3">
-            <h2 className="text-[11px] font-medium text-zinc-500">{f.columns.legal}</h2>
+            <h2 className="text-xs font-medium text-zinc-500">{f.columns.legal}</h2>
             <ul className="space-y-2.5">
               <li><a href="/privacy" className="text-zinc-200 hover:text-white transition-colors">{f.links.privacyPolicy}</a></li>
               <li><a href="/terms" className="text-zinc-200 hover:text-white transition-colors">{f.links.termsOfService}</a></li>
@@ -57,7 +57,7 @@ export function SiteFooter({ lang, setLang, t }) {
           </div>
 
           <div className="space-y-3">
-            <h2 className="text-[11px] font-medium text-zinc-500">{f.columns.resources}</h2>
+            <h2 className="text-xs font-medium text-zinc-500">{f.columns.resources}</h2>
             <ul className="space-y-2.5">
               <li><a href="/#quickstart" className="text-zinc-200 hover:text-white transition-colors">{f.links.quickStart}</a></li>
               <li><a href="/health" className="text-zinc-200 hover:text-white transition-colors">{f.links.status}</a></li>

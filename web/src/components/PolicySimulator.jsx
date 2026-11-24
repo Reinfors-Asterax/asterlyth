@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Calculator, CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
+import { AlertTriangle, Calculator, CheckCircle2, ShieldAlert, Sparkles, XCircle } from 'lucide-react';
 import { WEIGHT_GROUPS } from '../lib/api';
 
 const ALL_SIGNALS = WEIGHT_GROUPS.flatMap(g => g.items);
@@ -33,46 +33,78 @@ const SCENARIOS = [
     id: 'bot',
     label: 'Headless Bot / VM',
     labelId: 'Bot Headless / VM',
-    signals: ['browserTamper', 'softwareGpu', 'wasmUnavailable']
+    signals: ['browserTamper', 'platformUaMismatch', 'softwareGpu', 'wasmUnavailable']
   }
 ];
 
 const COPY = {
   en: {
     title: 'Rule Simulator & Score Calculator',
-    subtitle: 'See how your current weights and thresholds score common visitor cases before saving.',
+    subtitle: 'Check how your rules score real cases, or pick the outcome you want directly.',
     pickScenario: 'Test case:',
-    customSignals: 'Or click signals below to test a custom mix:',
-    scoreLabel: 'Simulated Risk Score',
+    customSignals: 'Or pick signals below to test a custom mix:',
     pass: 'PASS',
     review: 'REVIEW',
     blocked: 'BLOCKED',
     noSignals: 'No signals triggered',
     disabledSignal: 'off',
-    warnWifiBlocked: 'A normal user on Shared Wi-Fi would be BLOCKED. Lower "Same IP" weight or raise Block Threshold.',
-    warnAltPasses: 'An Alt Account on the same PC would currently PASS. Enable more hardware signals or lower thresholds.',
+    wantOutcome: 'Set outcome for this case:',
+    makePass: 'Allow (Pass)',
+    makeReview: 'Flag (Review)',
+    makeBlock: 'Block',
+    applyFix: 'Auto-fix',
+    saveNow: 'Save Changes',
+    warnWifiBlocked: 'A normal user on Shared Wi-Fi would be BLOCKED.',
+    warnStrangerBlocked: 'Another user with the same device specs would be BLOCKED.',
+    warnAltPasses: 'An Alt Account on the same PC would currently PASS.',
+    warnBotPasses: 'A Headless Bot / VM would currently PASS.',
     warnNoRules: 'All detection signals are off. Only VPN or Desktop hard policies will block traffic.',
-    healthy: 'Clean visitors and shared Wi-Fi pass, while alt accounts are caught.'
+    healthy: 'Legitimate visitors and shared networks pass, while alts and bots are flagged.'
   },
   id: {
     title: 'Simulator Aturan & Kalkulator Skor',
-    subtitle: 'Cek hasil penilaian bobot dan batas skor Anda pada kasus nyata sebelum disimpan.',
+    subtitle: 'Cek hasil penilaian aturan Anda pada kasus nyata, atau langsung pilih hasil yang diinginkan.',
     pickScenario: 'Coba kasus:',
     customSignals: 'Atau pilih sinyal di bawah untuk simulasi bebas:',
-    scoreLabel: 'Skor Risiko Simulasi',
     pass: 'LOLOS',
     review: 'TINJAU',
     blocked: 'DIBLOKIR',
     noSignals: 'Tidak ada sinyal terpicu',
     disabledSignal: 'mati',
-    warnWifiBlocked: 'Pengguna biasa di Wi-Fi bersama akan DIBLOKIR. Turunkan bobot "IP Sama" atau naikkan Batas Blokir.',
-    warnAltPasses: 'Akun alt di PC yang sama saat ini masih LOLOS. Aktifkan lebih banyak sinyal perangkat atau turunkan batas skor.',
+    wantOutcome: 'Atur hasil untuk kasus ini:',
+    makePass: 'Izinkan (Lolos)',
+    makeReview: 'Tandai (Tinjau)',
+    makeBlock: 'Blokir',
+    applyFix: 'Perbaiki otomatis',
+    saveNow: 'Simpan Perubahan',
+    warnWifiBlocked: 'Pengguna biasa di Wi-Fi bersama akan DIBLOKIR.',
+    warnStrangerBlocked: 'Pengguna lain dengan spek perangkat sama akan DIBLOKIR.',
+    warnAltPasses: 'Akun alt di PC yang sama saat ini masih LOLOS.',
+    warnBotPasses: 'Bot headless / VM saat ini masih LOLOS.',
     warnNoRules: 'Semua sinyal deteksi sedang mati. Hanya aturan VPN atau Khusus Desktop yang aktif memblokir.',
-    healthy: 'Pengguna normal dan Wi-Fi bersama lolos, sementara akun alt tetap tertangkap.'
+    healthy: 'Pengguna normal dan jaringan bersama tetap lolos, sementara akun alt dan bot tertangkap.'
   }
 };
 
-export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
+const INTEGRITY_KEYS = new Set([
+  'browserTamper',
+  'osRendererMismatch',
+  'platformUaMismatch',
+  'softwareGpu',
+  'wasmUnavailable',
+  'canvasRandomized'
+]);
+
+const STRONG_LINK_KEYS = new Set(['serverDeviceId', 'recentIp', 'historicalIp']);
+
+export function PolicySimulator({
+  lang = 'en',
+  policyForm,
+  setPolicyForm,
+  defaultWeights,
+  hasUnsavedPolicy,
+  onSavePolicy
+}) {
   const [selectedSignals, setSelectedSignals] = useState(['deviceFingerprint', 'gpuHash', 'cpuHash', 'recentIp']);
   const [activeScenario, setActiveScenario] = useState('alt');
   const c = COPY[lang] || COPY.en;
@@ -86,6 +118,16 @@ export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
 
   const getWeight = key => weights[key] ?? defaultWeights[key] ?? 0;
 
+  function evaluateSignals(sigList) {
+    const hasStrongLink = sigList.some(k => STRONG_LINK_KEYS.has(k));
+    const hasIntegrity = sigList.some(k => INTEGRITY_KEYS.has(k));
+    const raw = Math.min(100, sigList.reduce((acc, k) => acc + getWeight(k), 0));
+    const shouldCap = capHardwareOnly && !hasStrongLink && !hasIntegrity && raw > hardwareOnlyCap;
+    const total = shouldCap ? hardwareOnlyCap : raw;
+    const status = total >= blockThreshold ? 'blocked' : total >= reviewThreshold ? 'review' : 'passed';
+    return { total, status, capped: shouldCap };
+  }
+
   const { score, outcome, breakdown, capped } = useMemo(() => {
     const items = selectedSignals.map(key => {
       const meta = ALL_SIGNALS.find(s => s.key === key);
@@ -96,39 +138,130 @@ export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
         points: pts
       };
     });
-    const hasStrongLink = selectedSignals.some(k => (
-      k === 'serverDeviceId' || k === 'recentIp' || k === 'historicalIp'
-    ));
-    const hasIntegritySignal = selectedSignals.some(k => (
-      ['browserTamper', 'osRendererMismatch', 'platformUaMismatch', 'softwareGpu', 'wasmUnavailable', 'canvasRandomized'].includes(k)
-    ));
-    const rawTotal = Math.min(100, items.reduce((acc, item) => acc + item.points, 0));
-    const shouldCap = capHardwareOnly && !hasStrongLink && !hasIntegritySignal && rawTotal > hardwareOnlyCap;
-    const total = shouldCap ? hardwareOnlyCap : rawTotal;
-    const status = total >= blockThreshold ? 'blocked' : total >= reviewThreshold ? 'review' : 'passed';
-    return { score: total, outcome: status, breakdown: items, capped: shouldCap };
+    const res = evaluateSignals(selectedSignals);
+    return { score: res.total, outcome: res.status, breakdown: items, capped: res.capped };
   }, [selectedSignals, weights, defaultWeights, reviewThreshold, blockThreshold, capHardwareOnly, hardwareOnlyCap, isId]);
 
   const warnings = useMemo(() => {
     const list = [];
     const anyEnabled = ALL_SIGNALS.some(s => getWeight(s.key) > 0);
     if (!anyEnabled) {
-      list.push(c.warnNoRules);
+      list.push({
+        id: 'no-rules',
+        message: c.warnNoRules,
+        fix: () => setPolicyForm({ ...policyForm, weights: { ...defaultWeights } })
+      });
       return list;
     }
-    const wifiScore = getWeight('recentIp');
-    if (wifiScore >= blockThreshold && blockThreshold > 0) {
-      list.push(c.warnWifiBlocked);
+
+    const wifiEval = evaluateSignals(['recentIp']);
+    if (wifiEval.status === 'blocked') {
+      list.push({
+        id: 'wifi-blocked',
+        message: c.warnWifiBlocked,
+        fix: () => setPolicyForm({
+          ...policyForm,
+          weights: { ...weights, recentIp: Math.max(5, Math.min(20, blockThreshold - 15)) }
+        })
+      });
     }
-    const altScore = Math.min(
-      100,
-      getWeight('deviceFingerprint') + getWeight('gpuHash') + getWeight('cpuHash') + getWeight('recentIp')
-    );
-    if (altScore < reviewThreshold) {
-      list.push(c.warnAltPasses);
+
+    const strangerEval = evaluateSignals(['deviceFingerprint', 'gpuHash', 'cpuHash', 'environmentHash']);
+    if (strangerEval.status === 'blocked') {
+      list.push({
+        id: 'stranger-blocked',
+        message: c.warnStrangerBlocked,
+        fix: () => setPolicyForm({ ...policyForm, capHardwareOnly: true })
+      });
     }
+
+    const altEval = evaluateSignals(['deviceFingerprint', 'gpuHash', 'cpuHash', 'recentIp']);
+    if (altEval.status === 'passed') {
+      list.push({
+        id: 'alt-passes',
+        message: c.warnAltPasses,
+        fix: () => setPolicyForm({
+          ...policyForm,
+          weights: {
+            ...weights,
+            deviceFingerprint: Math.max(getWeight('deviceFingerprint'), defaultWeights.deviceFingerprint || 45),
+            gpuHash: Math.max(getWeight('gpuHash'), defaultWeights.gpuHash || 15),
+            cpuHash: Math.max(getWeight('cpuHash'), defaultWeights.cpuHash || 15),
+            recentIp: Math.max(getWeight('recentIp'), defaultWeights.recentIp || 20)
+          }
+        })
+      });
+    }
+
+    const botEval = evaluateSignals(['browserTamper', 'platformUaMismatch', 'softwareGpu', 'wasmUnavailable']);
+    if (botEval.status === 'passed') {
+      list.push({
+        id: 'bot-passes',
+        message: c.warnBotPasses,
+        fix: () => setPolicyForm({
+          ...policyForm,
+          weights: {
+            ...weights,
+            browserTamper: Math.max(getWeight('browserTamper'), defaultWeights.browserTamper || 25),
+            platformUaMismatch: Math.max(getWeight('platformUaMismatch'), defaultWeights.platformUaMismatch || 20),
+            softwareGpu: Math.max(getWeight('softwareGpu'), defaultWeights.softwareGpu || 5),
+            wasmUnavailable: Math.max(getWeight('wasmUnavailable'), defaultWeights.wasmUnavailable || 5)
+          }
+        })
+      });
+    }
+
     return list;
-  }, [weights, defaultWeights, reviewThreshold, blockThreshold, c]);
+  }, [weights, defaultWeights, reviewThreshold, blockThreshold, capHardwareOnly, c, policyForm]);
+
+  function applyDesiredOutcome(target) {
+    if (!selectedSignals.length || !setPolicyForm) return;
+    const nextWeights = { ...weights };
+    const hasStrongLink = selectedSignals.some(k => STRONG_LINK_KEYS.has(k));
+    const hasIntegrity = selectedSignals.some(k => INTEGRITY_KEYS.has(k));
+    let nextCapHardwareOnly = capHardwareOnly;
+
+    let targetPoints = 0;
+    if (target === 'passed') {
+      targetPoints = Math.max(0, reviewThreshold - 5);
+    } else if (target === 'review') {
+      targetPoints = Math.min(blockThreshold - 5, Math.max(reviewThreshold, Math.round((reviewThreshold + blockThreshold) / 2)));
+      if (targetPoints < reviewThreshold) targetPoints = reviewThreshold;
+    } else {
+      targetPoints = Math.min(100, blockThreshold + 5);
+      if (!hasStrongLink && !hasIntegrity) {
+        nextCapHardwareOnly = false;
+      }
+    }
+
+    const count = selectedSignals.length;
+    const perSignal = Math.max(0, Math.min(100, Math.ceil(targetPoints / count / 5) * 5));
+    const floorPerSignal = Math.max(0, Math.min(100, Math.floor(targetPoints / count / 5) * 5));
+
+    if (target === 'passed') {
+      for (const k of selectedSignals) nextWeights[k] = floorPerSignal;
+    } else if (target === 'review') {
+      for (const k of selectedSignals) nextWeights[k] = perSignal;
+      // Make sure sum doesn't overshoot into blocked
+      let sum = selectedSignals.reduce((s, k) => s + nextWeights[k], 0);
+      let idx = selectedSignals.length - 1;
+      while (sum >= blockThreshold && idx >= 0) {
+        const k = selectedSignals[idx];
+        const reduced = Math.max(0, nextWeights[k] - 5);
+        sum -= (nextWeights[k] - reduced);
+        nextWeights[k] = reduced;
+        idx -= 1;
+      }
+    } else {
+      for (const k of selectedSignals) nextWeights[k] = Math.max(5, perSignal);
+    }
+
+    setPolicyForm({
+      ...policyForm,
+      capHardwareOnly: nextCapHardwareOnly,
+      weights: nextWeights
+    });
+  }
 
   function selectScenario(scenario) {
     setActiveScenario(scenario.id);
@@ -166,7 +299,7 @@ export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
           </span>
           <div>
             <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{c.title}</h2>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">{c.subtitle}</p>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{c.subtitle}</p>
           </div>
         </div>
 
@@ -180,7 +313,7 @@ export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
 
       {/* Scenario Quick-Tests */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mr-1">{c.pickScenario}</span>
+        <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mr-1">{c.pickScenario}</span>
         {SCENARIOS.map(sc => {
           const isCurrent = activeScenario === sc.id;
           return (
@@ -188,7 +321,7 @@ export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
               key={sc.id}
               type="button"
               onClick={() => selectScenario(sc)}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-medium border cursor-pointer transition-colors ${
+              className={`px-2.5 py-1 rounded-md text-xs font-medium border cursor-pointer transition-colors ${
                 isCurrent
                   ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
                   : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800'
@@ -218,7 +351,7 @@ export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
             style={{ left: `${blockThreshold}%` }}
           />
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           <div className="flex flex-wrap items-center gap-1.5">
             {breakdown.length === 0 ? (
               <span>{c.noSignals}</span>
@@ -226,23 +359,68 @@ export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
               breakdown.map(item => (
                 <span
                   key={item.key}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800/90 text-[10px] font-mono text-zinc-700 dark:text-zinc-300"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800/90 text-xs font-mono text-zinc-700 dark:text-zinc-300"
                 >
                   {item.label}: {item.points > 0 ? `+${item.points}` : c.disabledSignal}
                 </span>
               ))
             )}
           </div>
-          <span className="font-mono text-[10px] tabular-nums shrink-0">
+          <span className="font-mono text-xs tabular-nums shrink-0">
             {capped ? (isId ? `Dibatasi maks ${hardwareOnlyCap} · ` : `Capped at ${hardwareOnlyCap} · `) : ''}
             Review {reviewThreshold} · Block {blockThreshold}
           </span>
         </div>
       </div>
 
+      {/* Apply Target Outcome Directly from Calculator */}
+      {selectedSignals.length > 0 && setPolicyForm && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-300 mr-1">
+              <Sparkles className="w-3 h-3 text-emerald-500" aria-hidden="true" />
+              {c.wantOutcome}
+            </span>
+            <button
+              type="button"
+              onClick={() => applyDesiredOutcome('passed')}
+              disabled={outcome === 'passed'}
+              className="px-2 py-1 rounded text-xs font-medium border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-default cursor-pointer"
+            >
+              {c.makePass}
+            </button>
+            <button
+              type="button"
+              onClick={() => applyDesiredOutcome('review')}
+              disabled={outcome === 'review'}
+              className="px-2 py-1 rounded text-xs font-medium border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 disabled:opacity-40 disabled:cursor-default cursor-pointer"
+            >
+              {c.makeReview}
+            </button>
+            <button
+              type="button"
+              onClick={() => applyDesiredOutcome('blocked')}
+              disabled={outcome === 'blocked'}
+              className="px-2 py-1 rounded text-xs font-medium border border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-default cursor-pointer"
+            >
+              {c.makeBlock}
+            </button>
+          </div>
+          {hasUnsavedPolicy && onSavePolicy && (
+            <button
+              type="button"
+              onClick={onSavePolicy}
+              className="px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
+            >
+              {c.saveNow}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Clickable Signal Pills for Custom Mix-and-Match */}
       <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80 space-y-2">
-        <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{c.customSignals}</div>
+        <div className="text-xs text-zinc-500 dark:text-zinc-400">{c.customSignals}</div>
         <div className="flex flex-wrap gap-1.5">
           {ALL_SIGNALS.map(sig => {
             const active = selectedSignals.includes(sig.key);
@@ -253,14 +431,14 @@ export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
                 key={sig.key}
                 type="button"
                 onClick={() => toggleSignal(sig.key)}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] border cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs border cursor-pointer transition-colors ${
                   active
                     ? 'bg-zinc-900 dark:bg-emerald-500/20 text-white dark:text-emerald-200 border-zinc-900 dark:border-emerald-500/40 font-medium'
                     : 'bg-zinc-50 dark:bg-zinc-950/60 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
                 }`}
               >
                 <span>{label}</span>
-                <span className="font-mono text-[10px] opacity-75">
+                <span className="font-mono text-xs opacity-75">
                   {pts > 0 ? `+${pts}` : '0'}
                 </span>
               </button>
@@ -269,21 +447,32 @@ export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
         </div>
       </div>
 
-      {/* Smart Config Guardrail */}
+      {/* Smart Config Guardrails with 1-Click Auto-Fix */}
       {warnings.length > 0 ? (
         <div className="space-y-1.5">
-          {warnings.map((msg, idx) => (
+          {warnings.map(item => (
             <div
-              key={idx}
-              className="flex items-start gap-2 px-3 py-2 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/60 text-[11px] text-amber-800 dark:text-amber-200"
+              key={item.id}
+              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/60 text-xs text-amber-800 dark:text-amber-200"
             >
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-              <span>{msg}</span>
+              <div className="flex items-start gap-2 min-w-0">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <span>{item.message}</span>
+              </div>
+              {setPolicyForm && item.fix && (
+                <button
+                  type="button"
+                  onClick={item.fix}
+                  className="px-2 py-0.5 rounded border border-amber-400/60 dark:border-amber-700 bg-white/80 dark:bg-amber-900/50 text-xs font-semibold text-amber-900 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900 cursor-pointer shrink-0"
+                >
+                  {c.applyFix}
+                </button>
+              )}
             </div>
           ))}
         </div>
       ) : (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50 text-[11px] text-emerald-800 dark:text-emerald-200">
+        <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50 text-xs text-emerald-800 dark:text-emerald-200">
           <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           <span>{c.healthy}</span>
         </div>

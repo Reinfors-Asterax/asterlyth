@@ -10,10 +10,10 @@ export function ToggleSwitch({ checked, onChange, title, description }) {
       className="w-full flex items-center justify-between gap-4 py-3 border-b border-neutral-100 dark:border-neutral-800 last:border-b-0 text-left group cursor-pointer"
     >
       <div>
-        <div className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 group-hover:text-neutral-950 dark:group-hover:text-white transition">
+        <div className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 group-hover:text-neutral-950 dark:group-hover:text-white transition">
           {title}
         </div>
-        <div className="text-[11px] text-neutral-400 mt-0.5">{description}</div>
+        <div className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">{description}</div>
       </div>
       <span
         aria-hidden="true"
@@ -77,7 +77,7 @@ export function ThresholdPreview({ reviewThreshold, blockThreshold }) {
 
   return (
     <div className="pt-2">
-      <div className="flex justify-between text-[10px] font-semibold uppercase tracking-wider text-neutral-400 mb-1.5 tabular-nums">
+      <div className="flex justify-between text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1.5 tabular-nums">
         <span>Pass (0–{review - 1})</span>
         <span>Review ({review}–{block - 1})</span>
         <span>Block ({block}–100)</span>

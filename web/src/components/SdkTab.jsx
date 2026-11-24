@@ -120,19 +120,19 @@ Body:
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">API Credentials</h2>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Site Key for frontend, API Key for backend</p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Site Key for frontend, API Key for backend</p>
             </div>
             <button
               type="button"
               onClick={() => { navigator.clipboard?.writeText(envBlock); notify('.env variables copied'); }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
             >
               <Copy className="w-3 h-3 text-zinc-400" /> Copy .env
             </button>
           </div>
 
           <div>
-            <label htmlFor={siteKeyId} className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+            <label htmlFor={siteKeyId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
               Site Key (Public)
             </label>
             <div className="flex gap-1.5">
@@ -154,7 +154,7 @@ Body:
           </div>
 
           <div>
-            <label htmlFor={apiKeyId} className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+            <label htmlFor={apiKeyId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
               API Key (Secret)
             </label>
             <div className="flex gap-1.5">
@@ -203,7 +203,7 @@ Body:
 
             <div className="mt-3 space-y-3">
               <div>
-                <label htmlFor={webhookSecretId} className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                <label htmlFor={webhookSecretId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                   Webhook Secret (HMAC-SHA256)
                 </label>
                 <div className="flex gap-1.5">
@@ -234,7 +234,7 @@ Body:
               </div>
 
               <div>
-                <label htmlFor={webhookUrlId} className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                <label htmlFor={webhookUrlId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                   Webhook URL
                 </label>
                 <form
@@ -273,7 +273,7 @@ Body:
                     {webhookTesting ? 'Sending...' : 'Send Test Event'}
                   </button>
                   {webhookTestResult && (
-                    <span className={`text-[11px] font-mono tabular-nums ${webhookTestResult.delivered ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                    <span className={`text-xs font-mono tabular-nums ${webhookTestResult.delivered ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                       {webhookTestResult.delivered
                         ? `HTTP ${webhookTestResult.status} · ${webhookTestResult.latencyMs}ms`
                         : webhookTestResult.error || `HTTP ${webhookTestResult.status}`}
@@ -287,7 +287,7 @@ Body:
 
         <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-3">
           <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">SiteVerify Response</h3>
-          <div className="grid grid-cols-3 gap-2 text-[11px]">
+          <div className="grid grid-cols-3 gap-2 text-xs">
             <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900">
               <div className="inline-flex items-center gap-1.5 font-mono font-semibold text-zinc-900 dark:text-zinc-100">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -310,7 +310,7 @@ Body:
               <div className="text-zinc-500 dark:text-zinc-400 mt-0.5">Reject request</div>
             </div>
           </div>
-          <pre className="p-3 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-[11px] font-mono overflow-x-auto leading-relaxed">
+          <pre className="p-3 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
 {`{
   "success": true,
   "valid": true,
@@ -363,7 +363,7 @@ Body:
                   aria-label="Target framework for AI prompt"
                   value={stack}
                   onChange={e => setStack(e.target.value)}
-                  className="px-2 py-1 text-[11px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-md"
+                  className="px-2 py-1 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-md"
                 >
                   <option value="nextjs">Next.js / React</option>
                   <option value="express">Express / Node.js</option>
@@ -372,14 +372,14 @@ Body:
                 <button
                   type="button"
                   onClick={() => { navigator.clipboard?.writeText(aiPrompt); notify('AI integration prompt copied'); }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-semibold hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
                 >
                   <Copy className="w-3 h-3" />
                   Copy Prompt
                 </button>
               </div>
             </div>
-            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-[11px] font-mono overflow-x-auto leading-relaxed whitespace-pre-wrap">
+            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed whitespace-pre-wrap">
               {aiPrompt}
             </pre>
           </div>
@@ -389,32 +389,32 @@ Body:
           <div className="space-y-4">
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <p className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">1. Frontend (Drop inside Login / Signup &lt;form&gt;)</p>
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">1. Frontend (Drop inside Login / Signup &lt;form&gt;)</p>
                 <button
                   type="button"
                   onClick={() => { navigator.clipboard?.writeText(browserSnippet); notify('Frontend snippet copied'); }}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
                 >
                   <Copy className="w-3 h-3" /> Copy
                 </button>
               </div>
-              <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-[11px] font-mono overflow-x-auto leading-relaxed">
+              <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
                 {browserSnippet}
               </pre>
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <p className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">2. Backend (Verify on Form Submit)</p>
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">2. Backend (Verify on Form Submit)</p>
                 <button
                   type="button"
                   onClick={() => { navigator.clipboard?.writeText(realNodeSnippet); notify('Backend snippet copied'); }}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
                 >
                   <Copy className="w-3 h-3" /> Copy
                 </button>
               </div>
-              <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-[11px] font-mono overflow-x-auto leading-relaxed">
+              <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
                 {nodeSnippet}
               </pre>
             </div>
@@ -424,16 +424,16 @@ Body:
         {docTab === 'curl' && (
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <p className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">REST API Endpoints</p>
+              <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">REST API Endpoints</p>
               <button
                 type="button"
                 onClick={() => { navigator.clipboard?.writeText(realCurlSnippet); notify('cURL snippet copied'); }}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
               >
                 <Copy className="w-3 h-3" /> Copy
               </button>
             </div>
-            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-[11px] font-mono overflow-x-auto leading-relaxed">
+            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
               {curlSnippet}
             </pre>
           </div>
@@ -442,16 +442,16 @@ Body:
         {docTab === 'hosted' && (
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <p className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">Hosted Redirect (/verify)</p>
+              <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Hosted Redirect (/verify)</p>
               <button
                 type="button"
                 onClick={() => { navigator.clipboard?.writeText(hostedSnippet); notify('Hosted snippet copied'); }}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
               >
                 <Copy className="w-3 h-3" /> Copy
               </button>
             </div>
-            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-[11px] font-mono overflow-x-auto leading-relaxed">
+            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
               {hostedSnippet}
             </pre>
           </div>

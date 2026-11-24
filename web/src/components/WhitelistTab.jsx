@@ -30,7 +30,7 @@ export function WhitelistTab({
       <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-4">
         <div>
           <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Add Allowlist Rule</h2>
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
             Bypass VPN, alt-account, and risk checks for trusted IPs, devices, or users.
           </p>
         </div>
@@ -44,7 +44,7 @@ export function WhitelistTab({
           className="space-y-3.5"
         >
           <div>
-            <span className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Rule Type</span>
+            <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Rule Type</span>
             <div className="grid grid-cols-3 gap-1 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-0.5">
               {[
                 { id: 'ip', label: 'IP Address' },
@@ -69,7 +69,7 @@ export function WhitelistTab({
           </div>
 
           <div>
-            <label htmlFor={valueId} className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+            <label htmlFor={valueId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
               {wlForm.type === 'ip' ? 'IP Address' : wlForm.type === 'device' ? 'Hardware Fingerprint' : 'User ID'}
             </label>
             <input
@@ -92,7 +92,7 @@ export function WhitelistTab({
           </div>
 
           <div>
-            <label htmlFor={noteId} className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+            <label htmlFor={noteId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
               Reason / Note (Optional)
             </label>
             <input
@@ -120,7 +120,7 @@ export function WhitelistTab({
         <div className="px-4 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Active Rules</h2>
-            <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
+            <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
               ({whitelist.length})
             </span>
           </div>
@@ -156,7 +156,7 @@ export function WhitelistTab({
             <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
               {whitelist.length === 0 ? 'No allowlist rules configured' : 'No rules match your filter'}
             </p>
-            <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1">
+            <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-1">
               {whitelist.length === 0
                 ? 'Add a trusted IP, hardware ID, or user on the left, or allowlist directly from Audit Log details.'
                 : 'Try clearing the search box or switching the type filter.'}
@@ -166,7 +166,7 @@ export function WhitelistTab({
           <div tabIndex={0} role="region" aria-label="Active allowlist rules table" className="table-wrapper">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 border-b border-zinc-200/80 dark:border-zinc-800">
+                <tr className="bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-500 dark:text-zinc-400 border-b border-zinc-200/80 dark:border-zinc-800">
                   <th className="py-2.5 px-4 font-medium">Type</th>
                   <th className="py-2.5 px-4 font-medium">Value</th>
                   <th className="py-2.5 px-4 font-medium">Note</th>
