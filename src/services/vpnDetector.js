@@ -179,8 +179,8 @@ function createVpnChecker({
     persistTimer.unref();
   }
 
-  // Mulai membaca MMDB di background tanpa menahan startup web gateway.
-  if (offlineLookup === lookupIp) warmDatabase({ logger });
+  // Warm MMDB in background on long-running servers; load lazily on serverless cold starts
+  if (offlineLookup === lookupIp && process.env.VERCEL !== '1') warmDatabase({ logger });
 
   function setCache(ip, value, ttl = cacheTtl) {
     if (cache.size >= MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);

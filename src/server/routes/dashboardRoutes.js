@@ -29,7 +29,8 @@ function createDashboardRouter({
   checkVpn,
   getBaseUrl,
   sessionSecret = crypto.randomBytes(32).toString('hex'),
-  mailer = null
+  mailer = null,
+  allowRegistration = true
 }) {
   const router = express.Router();
   const signingKey = sessionSecret || crypto.randomBytes(32).toString('hex');
@@ -96,6 +97,9 @@ function createDashboardRouter({
   // --- Auth Endpoints ---
 
   router.post('/auth/register', async (req, res) => {
+    if (!allowRegistration) {
+      return res.status(403).json({ success: false, error: 'New account registration is disabled on this instance.' });
+    }
     const { name, email, password } = req.body || {};
     const cleanName = String(name || '').trim();
     const cleanEmail = String(email || '').trim().toLowerCase();

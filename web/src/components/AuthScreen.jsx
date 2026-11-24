@@ -12,6 +12,7 @@ export function AuthScreen({
   setAuthError,
   authNotice,
   setAuthNotice,
+  authLoading,
   onSubmit
 }) {
   const [showPassword, setShowPassword] = useState(false);
@@ -193,12 +194,14 @@ export function AuthScreen({
 
           <button
             type="submit"
-            className="w-full py-2.5 rounded-lg bg-neutral-900 dark:bg-emerald-600 hover:bg-neutral-800 dark:hover:bg-emerald-500 text-white text-xs font-semibold uppercase tracking-wider shadow cursor-pointer"
+            disabled={authLoading}
+            aria-busy={authLoading}
+            className="w-full py-2.5 rounded-lg bg-neutral-900 dark:bg-emerald-600 hover:bg-neutral-800 dark:hover:bg-emerald-500 disabled:opacity-55 disabled:cursor-not-allowed text-white text-xs font-semibold uppercase tracking-wider shadow cursor-pointer"
           >
-            {authMode === 'login' && 'Sign In'}
-            {authMode === 'register' && 'Create Developer Account'}
-            {authMode === 'forgot' && 'Send Reset Link'}
-            {authMode === 'reset' && 'Update Password'}
+            {authMode === 'login' && (authLoading ? 'Signing In...' : 'Sign In')}
+            {authMode === 'register' && (authLoading ? 'Creating Account...' : 'Create Developer Account')}
+            {authMode === 'forgot' && (authLoading ? 'Sending Reset Link...' : 'Send Reset Link')}
+            {authMode === 'reset' && (authLoading ? 'Updating Password...' : 'Update Password')}
           </button>
         </form>
       </div>

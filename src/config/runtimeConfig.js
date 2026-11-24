@@ -94,7 +94,8 @@ function loadConfig() {
     turnstileSiteKey: String(process.env.TURNSTILE_SITE_KEY || '').trim(),
     turnstileSecretKey: String(process.env.TURNSTILE_SECRET_KEY || '').trim(),
     resendApiKey: String(process.env.RESEND_API_KEY || '').trim(),
-    emailFrom: String(process.env.EMAIL_FROM || '').trim()
+    emailFrom: String(process.env.EMAIL_FROM || '').trim(),
+    allowRegistration: parseBoolean('ALLOW_REGISTRATION', true)
   });
 }
 

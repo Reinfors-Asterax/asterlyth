@@ -75,6 +75,7 @@ function createDatabase(configOrPath = {}) {
 
   async function init() {
     if (isMaria) {
+      const isServerless = process.env.VERCEL === '1';
       pool = mysql.createPool({
         host: opts.dbHost,
         port: opts.dbPort,
@@ -82,135 +83,136 @@ function createDatabase(configOrPath = {}) {
         password: opts.dbPassword,
         database: opts.dbName,
         waitForConnections: true,
-        connectionLimit: opts.dbConnectionLimit,
+        connectionLimit: isServerless ? Math.min(opts.dbConnectionLimit, 4) : opts.dbConnectionLimit,
+        connectTimeout: 5000,
+        enableKeepAlive: true,
+        keepAliveInitialDelay: 10000,
         ssl: opts.dbSsl ? { rejectUnauthorized: false } : undefined
       });
 
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS developers (
-          id VARCHAR(64) PRIMARY KEY,
-          name VARCHAR(120) NOT NULL,
-          email VARCHAR(255) NOT NULL UNIQUE,
-          password_hash VARCHAR(255) NOT NULL,
-          token_version INT NOT NULL DEFAULT 1,
-          created_at VARCHAR(40) NOT NULL
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
+      // Batch 1: independent base tables in parallel (cuts cold-start round trips)
+      await Promise.all([
+        pool.query(`
+          CREATE TABLE IF NOT EXISTS developers (
+            id VARCHAR(64) PRIMARY KEY,
+            name VARCHAR(120) NOT NULL,
+            email VARCHAR(255) NOT NULL UNIQUE,
+            password_hash VARCHAR(255) NOT NULL,
+            token_version INT NOT NULL DEFAULT 1,
+            created_at VARCHAR(40) NOT NULL
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        `),
+        pool.query(`
+          CREATE TABLE IF NOT EXISTS api_keys (
+            id VARCHAR(64) PRIMARY KEY,
+            developer_id VARCHAR(64) NULL,
+            site_name VARCHAR(120) NOT NULL,
+            api_key VARCHAR(128) NOT NULL UNIQUE,
+            site_key VARCHAR(128) NULL UNIQUE,
+            webhook_url VARCHAR(500) NULL,
+            webhook_secret VARCHAR(128) NOT NULL,
+            settings_json LONGTEXT NOT NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'active',
+            created_at VARCHAR(40) NOT NULL,
+            INDEX idx_api_keys_dev (developer_id)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        `),
+        pool.query(`
+          CREATE TABLE IF NOT EXISTS verifications (
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            site_id VARCHAR(64) NOT NULL,
+            user_id VARCHAR(128) NOT NULL,
+            ip_address VARCHAR(64) NOT NULL,
+            device_fingerprint VARCHAR(128) NOT NULL,
+            gpu_model VARCHAR(255) NULL,
+            gpu_hash VARCHAR(128) NULL,
+            cpu_hash VARCHAR(128) NULL,
+            screen_res VARCHAR(32) NULL,
+            cpu_cores INT NOT NULL DEFAULT 0,
+            platform VARCHAR(128) NULL,
+            audio_hash VARCHAR(128) NULL,
+            webgl_caps VARCHAR(255) NULL,
+            environment_hash VARCHAR(128) NULL,
+            media_capabilities_hash VARCHAR(128) NULL,
+            server_device_id VARCHAR(128) NULL,
+            browser_signals_json LONGTEXT NULL,
+            is_vpn TINYINT(1) NOT NULL DEFAULT 0,
+            is_alt TINYINT(1) NOT NULL DEFAULT 0,
+            is_mobile TINYINT(1) NOT NULL DEFAULT 0,
+            matched_user_id VARCHAR(128) NULL,
+            risk_score INT NOT NULL DEFAULT 0,
+            risk_signals_json LONGTEXT NULL,
+            status VARCHAR(20) NOT NULL,
+            outcome_reason TEXT NULL,
+            verified_at VARCHAR(40) NOT NULL,
+            INDEX idx_verifications_site_user (site_id, user_id, verified_at),
+            INDEX idx_verifications_site_fp (site_id, device_fingerprint),
+            INDEX idx_verifications_site_ip (site_id, ip_address),
+            INDEX idx_verifications_site_sdid (site_id, server_device_id)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        `),
+        pool.query(`
+          CREATE TABLE IF NOT EXISTS whitelists (
+            id VARCHAR(64) PRIMARY KEY,
+            site_id VARCHAR(64) NOT NULL,
+            type VARCHAR(16) NOT NULL,
+            value VARCHAR(255) NOT NULL,
+            note VARCHAR(255) NULL,
+            created_at VARCHAR(40) NOT NULL,
+            UNIQUE KEY uq_whitelist_site_type_val (site_id, type, value)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        `)
+      ]);
 
-      try {
-        const [devCols] = await pool.query("SHOW COLUMNS FROM developers LIKE 'token_version'");
-        if (!devCols.length) {
-          await pool.query('ALTER TABLE developers ADD COLUMN token_version INT NOT NULL DEFAULT 1 AFTER password_hash');
-        }
-      } catch {
-        // Ignore migration errors
-      }
-
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS password_reset_tokens (
-          id VARCHAR(64) PRIMARY KEY,
-          developer_id VARCHAR(64) NOT NULL,
-          token_hash VARCHAR(128) NOT NULL UNIQUE,
-          expires_at BIGINT NOT NULL,
-          used_at BIGINT NULL,
-          created_at BIGINT NOT NULL,
-          INDEX idx_reset_dev (developer_id),
-          CONSTRAINT fk_reset_developer FOREIGN KEY (developer_id) REFERENCES developers(id) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS api_keys (
-          id VARCHAR(64) PRIMARY KEY,
-          developer_id VARCHAR(64) NULL,
-          site_name VARCHAR(120) NOT NULL,
-          api_key VARCHAR(128) NOT NULL UNIQUE,
-          site_key VARCHAR(128) NULL UNIQUE,
-          webhook_url VARCHAR(500) NULL,
-          webhook_secret VARCHAR(128) NOT NULL,
-          settings_json LONGTEXT NOT NULL,
-          status VARCHAR(20) NOT NULL DEFAULT 'active',
-          created_at VARCHAR(40) NOT NULL,
-          INDEX idx_api_keys_dev (developer_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-
-      try {
-        const [cols] = await pool.query("SHOW COLUMNS FROM api_keys LIKE 'site_key'");
-        if (!cols.length) {
-          await pool.query('ALTER TABLE api_keys ADD COLUMN site_key VARCHAR(128) NULL UNIQUE AFTER api_key');
-        }
-        const [missing] = await pool.query("SELECT id FROM api_keys WHERE site_key IS NULL OR site_key = ''");
-        for (const r of missing) {
-          await pool.query('UPDATE api_keys SET site_key = ? WHERE id = ?', [generateSiteKey(), r.id]);
-        }
-      } catch {
-        // Ignore migration errors
-      }
-
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS verification_sessions (
-          session_id VARCHAR(96) PRIMARY KEY,
-          api_key_id VARCHAR(64) NOT NULL,
-          external_user_id VARCHAR(128) NOT NULL,
-          redirect_url VARCHAR(500) NULL,
-          metadata_json LONGTEXT NOT NULL,
-          policy_json LONGTEXT NOT NULL,
-          status VARCHAR(20) NOT NULL DEFAULT 'pending',
-          result_json LONGTEXT NULL,
-          created_at BIGINT NOT NULL,
-          expires_at BIGINT NOT NULL,
-          INDEX idx_sessions_api_key (api_key_id, created_at),
-          CONSTRAINT fk_sessions_api_key FOREIGN KEY (api_key_id) REFERENCES api_keys(id) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS verifications (
-          id BIGINT AUTO_INCREMENT PRIMARY KEY,
-          site_id VARCHAR(64) NOT NULL,
-          user_id VARCHAR(128) NOT NULL,
-          ip_address VARCHAR(64) NOT NULL,
-          device_fingerprint VARCHAR(128) NOT NULL,
-          gpu_model VARCHAR(255) NULL,
-          gpu_hash VARCHAR(128) NULL,
-          cpu_hash VARCHAR(128) NULL,
-          screen_res VARCHAR(32) NULL,
-          cpu_cores INT NOT NULL DEFAULT 0,
-          platform VARCHAR(128) NULL,
-          audio_hash VARCHAR(128) NULL,
-          webgl_caps VARCHAR(255) NULL,
-          environment_hash VARCHAR(128) NULL,
-          media_capabilities_hash VARCHAR(128) NULL,
-          server_device_id VARCHAR(128) NULL,
-          browser_signals_json LONGTEXT NULL,
-          is_vpn TINYINT(1) NOT NULL DEFAULT 0,
-          is_alt TINYINT(1) NOT NULL DEFAULT 0,
-          is_mobile TINYINT(1) NOT NULL DEFAULT 0,
-          matched_user_id VARCHAR(128) NULL,
-          risk_score INT NOT NULL DEFAULT 0,
-          risk_signals_json LONGTEXT NULL,
-          status VARCHAR(20) NOT NULL,
-          outcome_reason TEXT NULL,
-          verified_at VARCHAR(40) NOT NULL,
-          INDEX idx_verifications_site_user (site_id, user_id, verified_at),
-          INDEX idx_verifications_site_fp (site_id, device_fingerprint),
-          INDEX idx_verifications_site_ip (site_id, ip_address),
-          INDEX idx_verifications_site_sdid (site_id, server_device_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
-
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS whitelists (
-          id VARCHAR(64) PRIMARY KEY,
-          site_id VARCHAR(64) NOT NULL,
-          type VARCHAR(16) NOT NULL,
-          value VARCHAR(255) NOT NULL,
-          note VARCHAR(255) NULL,
-          created_at VARCHAR(40) NOT NULL,
-          UNIQUE KEY uq_whitelist_site_type_val (site_id, type, value)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-      `);
+      // Batch 2: FK-dependent tables + lightweight column migrations in parallel
+      await Promise.all([
+        pool.query(`
+          CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            id VARCHAR(64) PRIMARY KEY,
+            developer_id VARCHAR(64) NOT NULL,
+            token_hash VARCHAR(128) NOT NULL UNIQUE,
+            expires_at BIGINT NOT NULL,
+            used_at BIGINT NULL,
+            created_at BIGINT NOT NULL,
+            INDEX idx_reset_dev (developer_id),
+            CONSTRAINT fk_reset_developer FOREIGN KEY (developer_id) REFERENCES developers(id) ON DELETE CASCADE
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        `),
+        pool.query(`
+          CREATE TABLE IF NOT EXISTS verification_sessions (
+            session_id VARCHAR(96) PRIMARY KEY,
+            api_key_id VARCHAR(64) NOT NULL,
+            external_user_id VARCHAR(128) NOT NULL,
+            redirect_url VARCHAR(500) NULL,
+            metadata_json LONGTEXT NOT NULL,
+            policy_json LONGTEXT NOT NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'pending',
+            result_json LONGTEXT NULL,
+            created_at BIGINT NOT NULL,
+            expires_at BIGINT NOT NULL,
+            INDEX idx_sessions_api_key (api_key_id, created_at),
+            CONSTRAINT fk_sessions_api_key FOREIGN KEY (api_key_id) REFERENCES api_keys(id) ON DELETE CASCADE
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        `),
+        pool.query("SHOW COLUMNS FROM developers LIKE 'token_version'")
+          .then(async ([devCols]) => {
+            if (!devCols.length) {
+              await pool.query('ALTER TABLE developers ADD COLUMN token_version INT NOT NULL DEFAULT 1 AFTER password_hash');
+            }
+          })
+          .catch(() => {}),
+        pool.query("SHOW COLUMNS FROM api_keys LIKE 'site_key'")
+          .then(async ([cols]) => {
+            if (!cols.length) {
+              await pool.query('ALTER TABLE api_keys ADD COLUMN site_key VARCHAR(128) NULL UNIQUE AFTER api_key');
+            }
+            const [missing] = await pool.query("SELECT id FROM api_keys WHERE site_key IS NULL OR site_key = ''");
+            for (const r of missing) {
+              await pool.query('UPDATE api_keys SET site_key = ? WHERE id = ?', [generateSiteKey(), r.id]);
+            }
+          })
+          .catch(() => {})
+      ]);
       return;
     }
 
