@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { WEIGHT_GROUPS } from '../lib/api';
 import { RangeSlider, ThresholdPreview, ToggleSwitch } from './PolicyControls';
@@ -7,13 +7,48 @@ export function ScoringTab({
   policyForm,
   setPolicyForm,
   defaultWeights,
+  hasUnsavedPolicy,
   onSavePolicy,
+  onDiscardPolicy,
   onPurgeExpired
 }) {
+  const originsId = useId();
   if (!policyForm) return null;
 
+  const originsText = Array.isArray(policyForm.allowedOrigins)
+    ? policyForm.allowedOrigins.join('\n')
+    : '';
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+    <div className="space-y-4">
+      {hasUnsavedPolicy && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg border border-amber-300/80 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/40 text-xs"
+        >
+          <span className="font-medium text-amber-900 dark:text-amber-200">
+            You have unsaved changes to your protection rules.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onDiscardPolicy}
+              className="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 hover:bg-amber-100/70 dark:hover:bg-amber-900/40 font-medium cursor-pointer"
+            >
+              Discard
+            </button>
+            <button
+              type="button"
+              onClick={onSavePolicy}
+              className="px-3 py-1 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
+            >
+              Save Changes
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
       <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-5">
         <div>
           <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Security Policies</h2>
@@ -106,6 +141,30 @@ export function ScoringTab({
             reviewThreshold={policyForm.reviewThreshold ?? 40}
             blockThreshold={policyForm.blockThreshold ?? 70}
           />
+
+          <details className="astgat-disclosure pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
+            <summary className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md py-0.5">
+              <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              <span>Allowed Domains (CORS)</span>
+            </summary>
+            <div className="mt-3 space-y-1.5">
+              <label htmlFor={originsId} className="block text-[11px] text-zinc-500 dark:text-zinc-400">
+                One domain per line (leave empty to allow any origin). Supports wildcards like <code className="font-mono">*.myapp.com</code>.
+              </label>
+              <textarea
+                id={originsId}
+                rows={3}
+                spellCheck={false}
+                value={originsText}
+                onChange={e => setPolicyForm({
+                  ...policyForm,
+                  allowedOrigins: e.target.value.split('\n').map(v => v.trim()).filter(Boolean)
+                })}
+                placeholder={'myapp.com\n*.myapp.com'}
+                className="w-full px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 rounded-md resize-y"
+              />
+            </div>
+          </details>
 
           <details className="astgat-disclosure pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
             <summary className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md py-0.5">
@@ -216,6 +275,7 @@ export function ScoringTab({
           </div>
         ))}
       </section>
+      </div>
     </div>
   );
 }

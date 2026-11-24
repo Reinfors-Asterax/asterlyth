@@ -373,3 +373,238 @@ export function AuditLogModal({
     </dialog>
   );
 }
+
+export function ProjectSettingsModal({ open, onClose, project, onSave, onDelete }) {
+  const titleId = useId();
+  const nameId = useId();
+  const dialogRef = useModalDialog(open, onClose, true);
+  const [siteName, setSiteName] = useState(project?.siteName || '');
+  const [status, setStatus] = useState(project?.status || 'active');
+
+  useEffect(() => {
+    if (project) {
+      setSiteName(project.siteName || '');
+      setStatus(project.status || 'active');
+    }
+  }, [project?.id, open]);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    const ok = await onSave({ siteName: siteName.trim(), status });
+    if (ok) closeDialogWithAnimation(dialogRef.current);
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      {...({ closedby: 'any' })}
+      className="astgat-dialog"
+      style={{ '--dialog-max-w': '28rem' }}
+    >
+      {project && (
+        <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-lg w-full p-6 space-y-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h1 id={titleId} className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                Project Settings
+              </h1>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-mono">{project.siteKey}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => closeDialogWithAnimation(dialogRef.current)}
+              aria-label="Close project settings"
+              className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label htmlFor={nameId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                Website Name
+              </label>
+              <input
+                id={nameId}
+                type="text"
+                required
+                minLength={2}
+                value={siteName}
+                onChange={e => setSiteName(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 rounded-md"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60">
+              <div>
+                <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">API Status</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {status === 'active' ? 'Accepting verification requests' : 'Paused — API keys temporarily rejected'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatus(s => (s === 'active' ? 'revoked' : 'active'))}
+                className="px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                {status === 'active' ? 'Pause Keys' : 'Resume Keys'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={onDelete}
+                className="px-3 py-1.5 rounded-md border border-red-200 dark:border-red-900/60 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+              >
+                Delete Project
+              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => closeDialogWithAnimation(dialogRef.current)}
+                  className="px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-3.5 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+export function AccountSettingsModal({ open, onClose, developer, onUpdateProfile, onChangePassword }) {
+  const titleId = useId();
+  const nameId = useId();
+  const currentPwId = useId();
+  const newPwId = useId();
+  const dialogRef = useModalDialog(open, onClose, true);
+  const [name, setName] = useState(developer?.name || '');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+
+  useEffect(() => {
+    if (developer) setName(developer.name || '');
+    setCurrentPassword('');
+    setNewPassword('');
+  }, [developer?.name, open]);
+
+  async function handleSaveName(e) {
+    e.preventDefault();
+    await onUpdateProfile(name.trim());
+  }
+
+  async function handleSavePassword(e) {
+    e.preventDefault();
+    const ok = await onChangePassword(currentPassword, newPassword);
+    if (ok) {
+      setCurrentPassword('');
+      setNewPassword('');
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      {...({ closedby: 'any' })}
+      className="astgat-dialog"
+      style={{ '--dialog-max-w': '28rem' }}
+    >
+      {developer && (
+        <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-lg w-full p-6 space-y-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h1 id={titleId} className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                Account Settings
+              </h1>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{developer.email}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => closeDialogWithAnimation(dialogRef.current)}
+              aria-label="Close account settings"
+              className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <form onSubmit={handleSaveName} className="space-y-2.5">
+            <label htmlFor={nameId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              Display / Organization Name
+            </label>
+            <div className="flex gap-2">
+              <input
+                id={nameId}
+                type="text"
+                required
+                minLength={2}
+                value={name}
+                onChange={e => setName(e.target.value)}
+                className="flex-1 px-3 py-1.5 text-xs bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 rounded-md"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
+              >
+                Save
+              </button>
+            </div>
+          </form>
+
+          <form onSubmit={handleSavePassword} className="space-y-3 pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
+            <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Change Password</div>
+            <div>
+              <label htmlFor={currentPwId} className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                Current Password
+              </label>
+              <input
+                id={currentPwId}
+                type="password"
+                autoComplete="current-password"
+                required
+                value={currentPassword}
+                onChange={e => setCurrentPassword(e.target.value)}
+                className="w-full px-3 py-1.5 text-xs bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 rounded-md"
+              />
+            </div>
+            <div>
+              <label htmlFor={newPwId} className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                New Password
+              </label>
+              <input
+                id={newPwId}
+                type="password"
+                autoComplete="new-password"
+                minLength={6}
+                required
+                value={newPassword}
+                onChange={e => setNewPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                className="w-full px-3 py-1.5 text-xs bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 rounded-md"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full py-2 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+            >
+              Update Password
+            </button>
+          </form>
+        </div>
+      )}
+    </dialog>
+  );
+}

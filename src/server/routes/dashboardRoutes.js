@@ -1,10 +1,27 @@
 const express = require('express');
 const crypto = require('node:crypto');
 const { DEFAULT_SCORING_WEIGHTS, resolveWeights } = require('../../services/browserSignalValidation');
-const { validateWebhookUrlSyntax } = require('../../services/urlSafety');
+const { assertPublicWebhookDestination, validateWebhookUrlSyntax } = require('../../services/urlSafety');
 
 const SESSION_COOKIE_NAME = 'astgat_dev_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function sanitizeAllowedOrigins(raw) {
+  if (!Array.isArray(raw)) return [];
+  const cleaned = [];
+  for (const item of raw) {
+    const val = String(item || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/\/.*$/, '');
+    if (!val || val.length > 200) continue;
+    if (!/^(\*\.)?[a-z0-9.-]+(:\d+)?$/.test(val)) continue;
+    if (!cleaned.includes(val)) cleaned.push(val);
+    if (cleaned.length >= 20) break;
+  }
+  return cleaned;
+}
 
 function sanitizeSettings(input = {}) {
   const reviewThreshold = Math.max(0, Math.min(100, Number(input.reviewThreshold ?? 40)));
@@ -21,6 +38,7 @@ function sanitizeSettings(input = {}) {
     blockThreshold,
     maskIpInLogs: Boolean(input.maskIpInLogs),
     retentionDays,
+    allowedOrigins: sanitizeAllowedOrigins(input.allowedOrigins),
     weights: resolveWeights(input.weights)
   };
 }
@@ -199,6 +217,29 @@ function createDashboardRouter({
     });
   });
 
+  router.patch('/auth/profile', requireDeveloper, async (req, res) => {
+    const cleanName = String(req.body?.name || '').trim();
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      return res.status(400).json({ success: false, error: 'Name must be between 2 and 80 characters.' });
+    }
+    const developer = await db.updateDeveloperProfile(req.developer.id, { name: cleanName });
+    return res.json({ success: true, developer });
+  });
+
+  router.post('/auth/change-password', requireDeveloper, async (req, res) => {
+    const currentPassword = String(req.body?.currentPassword || '');
+    const newPassword = String(req.body?.newPassword || '');
+    if (newPassword.length < 6) {
+      return res.status(400).json({ success: false, error: 'New password must be at least 6 characters.' });
+    }
+    const updated = await db.changeDeveloperPassword(req.developer.id, currentPassword, newPassword);
+    if (!updated) {
+      return res.status(401).json({ success: false, error: 'Current password is incorrect.' });
+    }
+    setSessionCookie(req, res, updated);
+    return res.json({ success: true, developer: updated });
+  });
+
   // --- Project & Scoring Management ---
 
   router.get('/projects', requireDeveloper, async (req, res) => {
@@ -284,18 +325,99 @@ function createDashboardRouter({
     });
   });
 
+  router.delete('/projects/:id', requireDeveloper, async (req, res) => {
+    const deleted = await db.deleteApiKeyProject(req.params.id, req.developer.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+    return res.json({ success: true });
+  });
+
+  router.get('/projects/:id/analytics', requireDeveloper, async (req, res) => {
+    const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);
+    if (!owned) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+    const days = Number(req.query.days) === 30 ? 30 : 7;
+    const series = await db.getDailyAnalytics(owned.id, days);
+    return res.json({ success: true, days, series });
+  });
+
+  router.post('/projects/:id/test-webhook', requireDeveloper, async (req, res) => {
+    const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);
+    if (!owned) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+    if (!owned.webhookUrl) {
+      return res.status(400).json({ success: false, error: 'Save a Webhook URL first before testing.' });
+    }
+
+    const check = await assertPublicWebhookDestination(owned.webhookUrl);
+    if (!check.ok) {
+      return res.status(400).json({ success: false, error: check.error });
+    }
+
+    const payload = {
+      event: 'verification.test',
+      projectId: owned.id,
+      siteName: owned.siteName,
+      timestamp: new Date().toISOString(),
+      result: { status: 'passed', riskScore: 0, flags: { isVpn: false, isAlt: false, isMobile: false } }
+    };
+    const body = JSON.stringify(payload);
+    const sig = owned.webhookSecret
+      ? `sha256=${crypto.createHmac('sha256', owned.webhookSecret).update(body).digest('hex')}`
+      : '';
+    const started = Date.now();
+    try {
+      const response = await fetch(check.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'ASTGAT-Webhook-Dispatcher/1.0',
+          'X-ASTGAT-Event': 'verification.test',
+          'X-ASTGAT-Timestamp': String(started),
+          ...(sig ? { 'X-ASTGAT-Signature': sig } : {})
+        },
+        body,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(8000)
+      });
+      return res.json({
+        success: true,
+        delivered: response.ok,
+        status: response.status,
+        latencyMs: Date.now() - started
+      });
+    } catch (err) {
+      return res.json({
+        success: true,
+        delivered: false,
+        status: 0,
+        latencyMs: Date.now() - started,
+        error: err.message
+      });
+    }
+  });
+
   router.get('/projects/:id/verifications', requireDeveloper, async (req, res) => {
     const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);
     if (!owned) {
       return res.status(404).json({ success: false, error: 'Project not found.' });
     }
     const userId = req.query.userId ? String(req.query.userId).trim() : null;
-    const limit = req.query.limit ? Number(req.query.limit) : 50;
-    const verifications = await db.listVerifications(owned.id, { userId, limit });
+    const search = req.query.search ? String(req.query.search).trim() : null;
+    const status = req.query.status && req.query.status !== 'all' ? String(req.query.status).trim() : null;
+    const limit = Math.max(1, Math.min(Number(req.query.limit) || 50, 200));
+    const offset = Math.max(0, Number(req.query.offset) || 0);
+    const rows = await db.listVerifications(owned.id, { userId, search, status, limit: limit + 1, offset });
+    const hasMore = rows.length > limit;
+    const verifications = hasMore ? rows.slice(0, limit) : rows;
     return res.json({
       success: true,
       stats: await db.getSiteStats(owned.id),
-      verifications
+      verifications,
+      hasMore
     });
   });
 

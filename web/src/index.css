@@ -400,6 +400,24 @@ input[type="range"].astgat-range::-moz-range-thumb {
   contain-intrinsic-size: auto 44px;
 }
 
+/* Accessible tablist underline indicator (non-color WCAG 1.4.1 indicator via border) */
+.landing-tab {
+  position: relative;
+}
+
+.landing-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 2px solid light-dark(#18181b, #10b981);
+}
+
+/* Below-the-fold rendering optimization */
+.landing-section-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
+
 /* Mobile sidebar drawer (<dialog>) */
 dialog.dashboard-drawer {
   inset: 0;

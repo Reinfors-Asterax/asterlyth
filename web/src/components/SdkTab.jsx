@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { ChevronDown, Copy, Eye, EyeOff } from 'lucide-react';
+import { ChevronDown, Copy, Eye, EyeOff, Send, Sparkles } from 'lucide-react';
 
 export function SdkTab({
   activeProject,
@@ -7,12 +7,16 @@ export function SdkTab({
   webhookInput,
   setWebhookInput,
   onSaveWebhook,
+  onTestWebhook,
+  webhookTesting,
+  webhookTestResult,
   onRotateKey,
   notify
 }) {
   const [showSecret, setShowSecret] = useState(false);
   const [showWebhookSecret, setShowWebhookSecret] = useState(false);
-  const [docTab, setDocTab] = useState('enterprise');
+  const [docTab, setDocTab] = useState('vibecoder');
+  const [stack, setStack] = useState('nextjs');
 
   const siteKeyId = useId();
   const apiKeyId = useId();
@@ -67,6 +71,44 @@ const session = await astgat.createSession({
 
 // 2. Check result on callback
 const result = await astgat.getSession(session.sessionId);`;
+
+  const stackGuide =
+    stack === 'nextjs'
+      ? 'My app uses Next.js / React. Load the script with next/script (strategy="afterInteractive") or in a client component, render the <div class="astgat-widget"> inside my signup/login form, read the hidden input[name="astgat-token"], and verify it inside my API route or Server Action.'
+      : stack === 'express'
+        ? 'My app uses Express / Node.js. Add the <script> and <div class="astgat-widget"> to my signup/login HTML form, then verify req.body["astgat-token"] on POST before creating the account.'
+        : 'Add the <script> and <div class="astgat-widget"> to my signup/login form, then verify the submitted astgat-token field on my backend using standard HTTP POST.';
+
+  const aiPrompt = `Integrate ASTGAT anti-alt, bot, and VPN verification into my signup and login forms.
+
+${stackGuide}
+
+1. Environment variables (add to .env, never expose ASTGAT_API_KEY to the browser):
+ASTGAT_BASE_URL=${origin}
+ASTGAT_SITE_KEY=${siteKey}
+ASTGAT_API_KEY=<paste my secret API key from ASTGAT dashboard>
+
+2. Frontend widget (renders a standalone verification box and auto-fills input[name="astgat-token"]):
+<script src="${origin}/sdk/astgat.js" defer></script>
+<div class="astgat-widget"
+  data-sitekey="${siteKey}"
+  data-baseurl="${origin}"
+  data-mode="managed"
+  data-theme="auto">
+</div>
+
+3. Backend verification before completing signup/login:
+Send POST ${origin}/api/v1/siteverify
+Headers:
+  Authorization: Bearer \${process.env.ASTGAT_API_KEY}
+  Content-Type: application/json
+Body:
+  { "token": submittedAstgatToken, "userId": userIdOrEmailHash }
+
+4. Handle the JSON response:
+- If !res.ok or !data.valid or data.status === "blocked": reject with HTTP 403.
+- If data.status === "review": require extra verification (e.g. email OTP / 2FA) or log for review.
+- If data.status === "passed": allow signup/login to proceed.`;
 
   const envBlock = `ASTGAT_BASE_URL=${origin}\nASTGAT_SITE_KEY=${siteKey}\nASTGAT_API_KEY=${activeProject.apiKey}`;
 
@@ -156,7 +198,7 @@ const result = await astgat.getSession(session.sessionId);`;
           >
             <summary className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md py-0.5">
               <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-zinc-400 shrink-0" />
-              <span>Webhooks (Optional — Hosted Redirect)</span>
+              <span>Webhooks (Optional)</span>
             </summary>
 
             <div className="mt-3 space-y-3">
@@ -218,6 +260,27 @@ const result = await astgat.getSession(session.sessionId);`;
                   </button>
                 </form>
               </div>
+
+              {activeProject.webhookUrl && (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={webhookTesting}
+                    onClick={onTestWebhook}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Send className="w-3 h-3 text-zinc-400" />
+                    {webhookTesting ? 'Sending...' : 'Send Test Event'}
+                  </button>
+                  {webhookTestResult && (
+                    <span className={`text-[11px] font-mono tabular-nums ${webhookTestResult.delivered ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                      {webhookTestResult.delivered
+                        ? `HTTP ${webhookTestResult.status} · ${webhookTestResult.latencyMs}ms`
+                        : webhookTestResult.error || `HTTP ${webhookTestResult.status}`}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </details>
         </section>
@@ -259,13 +322,14 @@ const result = await astgat.getSession(session.sessionId);`;
         </section>
       </div>
 
-      {/* Right 7/12: Tabbed SDK Integration */}
+      {/* Right 7/12: Tabbed SDK Integration (including Vibecoder AI Prompt) */}
       <section className="lg:col-span-7 bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">SDK Integration</h2>
 
-          <div className="inline-flex rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-0.5 text-xs">
+          <div className="inline-flex flex-wrap rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-0.5 text-xs">
             {[
+              { id: 'vibecoder', label: 'AI Prompt' },
               { id: 'enterprise', label: '2-Step (Form)' },
               { id: 'curl', label: 'REST / cURL' },
               { id: 'hosted', label: 'Hosted Redirect' }
@@ -275,17 +339,51 @@ const result = await astgat.getSession(session.sessionId);`;
                 type="button"
                 aria-pressed={docTab === item.id}
                 onClick={() => setDocTab(item.id)}
-                className={`px-2.5 py-1 rounded-sm font-medium cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm font-medium cursor-pointer ${
                   docTab === item.id
                     ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs'
                     : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                 }`}
               >
+                {item.id === 'vibecoder' && <Sparkles className="w-3 h-3 text-emerald-500" aria-hidden="true" />}
                 {item.label}
               </button>
             ))}
           </div>
         </div>
+
+        {docTab === 'vibecoder' && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                Paste into Cursor, Claude Code, Antigravity, Bolt, or Lovable to integrate ASTGAT automatically.
+              </p>
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="Target framework for AI prompt"
+                  value={stack}
+                  onChange={e => setStack(e.target.value)}
+                  className="px-2 py-1 text-[11px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-md"
+                >
+                  <option value="nextjs">Next.js / React</option>
+                  <option value="express">Express / Node.js</option>
+                  <option value="html">Plain HTML / Any</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => { navigator.clipboard?.writeText(aiPrompt); notify('AI integration prompt copied'); }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-semibold hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  Copy Prompt
+                </button>
+              </div>
+            </div>
+            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-[11px] font-mono overflow-x-auto leading-relaxed whitespace-pre-wrap">
+              {aiPrompt}
+            </pre>
+          </div>
+        )}
 
         {docTab === 'enterprise' && (
           <div className="space-y-4">

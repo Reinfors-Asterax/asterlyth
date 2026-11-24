@@ -491,6 +491,23 @@ function createDatabase(configOrPath = {}) {
     return await findDeveloperById(row.developer_id);
   }
 
+  async function updateDeveloperProfile(id, { name }) {
+    const cleanName = String(name || '').trim().slice(0, 80);
+    if (cleanName.length < 2) return null;
+    await execute('UPDATE developers SET name = ? WHERE id = ?', [cleanName, id]);
+    return findDeveloperById(id);
+  }
+
+  async function changeDeveloperPassword(id, currentPassword, newPassword) {
+    const row = await queryOne('SELECT * FROM developers WHERE id = ?', [id]);
+    if (!row || !verifyPassword(currentPassword, row.password_hash)) return null;
+    await execute(
+      'UPDATE developers SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1 WHERE id = ?',
+      [hashPassword(newPassword), id]
+    );
+    return findDeveloperById(id);
+  }
+
   async function createApiKey({ siteName, webhookUrl = null, settings = {}, developerId = null }) {
     const id = crypto.randomUUID();
     const apiKey = generateApiKey();
@@ -562,6 +579,58 @@ function createDatabase(configOrPath = {}) {
     const nextKey = generateApiKey();
     await execute('UPDATE api_keys SET api_key = ? WHERE id = ? AND developer_id = ?', [nextKey, id, developerId]);
     return findApiKeyById(id);
+  }
+
+  async function deleteApiKeyProject(id, developerId) {
+    const existing = await queryOne('SELECT id FROM api_keys WHERE id = ? AND developer_id = ?', [id, developerId]);
+    if (!existing) return false;
+    await execute('DELETE FROM verifications WHERE site_id = ?', [id]);
+    await execute('DELETE FROM whitelists WHERE site_id = ?', [id]);
+    const res = await execute('DELETE FROM api_keys WHERE id = ? AND developer_id = ?', [id, developerId]);
+    return res.affectedRows > 0;
+  }
+
+  async function getDailyAnalytics(siteId, days = 7) {
+    const safeDays = Math.max(1, Math.min(Number(days) || 7, 90));
+    const start = new Date();
+    start.setUTCHours(0, 0, 0, 0);
+    start.setUTCDate(start.getUTCDate() - (safeDays - 1));
+    const cutoffIso = start.toISOString();
+
+    const rows = await queryAll(`
+      SELECT
+        SUBSTR(verified_at, 1, 10) AS day,
+        COUNT(*) AS total,
+        SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END) AS passed,
+        SUM(CASE WHEN status = 'review' THEN 1 ELSE 0 END) AS review,
+        SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
+        ROUND(AVG(risk_score), 1) AS avgRiskScore
+      FROM verifications
+      WHERE site_id = ? AND verified_at >= ?
+      GROUP BY SUBSTR(verified_at, 1, 10)
+      ORDER BY day ASC
+    `, [siteId, cutoffIso]);
+
+    const byDay = new Map(rows.map(r => [String(r.day), r]));
+    const series = [];
+    for (let i = 0; i < safeDays; i += 1) {
+      const d = new Date(start);
+      d.setUTCDate(start.getUTCDate() + i);
+      const isoDay = d.toISOString().slice(0, 10);
+      const hit = byDay.get(isoDay);
+      series.push({
+        date: isoDay,
+        label: safeDays <= 7
+          ? d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }).slice(0, 2)
+          : isoDay.slice(5),
+        total: Number(hit?.total || 0),
+        passed: Number(hit?.passed || 0),
+        review: Number(hit?.review || 0),
+        blocked: Number(hit?.blocked || 0),
+        avgRiskScore: Number(hit?.avgRiskScore || 0)
+      });
+    }
+    return series;
   }
 
   async function getSiteStats(siteId) {
@@ -715,25 +784,35 @@ function createDatabase(configOrPath = {}) {
     return { id: info.insertId, verifiedAt };
   }
 
-  async function listVerifications(siteId, { userId = null, limit = 50 } = {}) {
+  async function listVerifications(siteId, { userId = null, search = null, status = null, limit = 50, offset = 0 } = {}) {
     const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+    const safeOffset = Math.max(0, Number(offset) || 0);
     const cols = `id, site_id, user_id, ip_address, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at`;
+    const conditions = ['site_id = ?'];
+    const params = [siteId];
+
     if (userId) {
-      return queryAll(`
-        SELECT ${cols}
-        FROM verifications
-        WHERE site_id = ? AND user_id = ?
-        ORDER BY id DESC
-        LIMIT ?
-      `, [siteId, String(userId), safeLimit]);
+      conditions.push('user_id = ?');
+      params.push(String(userId));
     }
+    if (search) {
+      const like = `%${String(search).trim()}%`;
+      conditions.push('(user_id LIKE ? OR ip_address LIKE ? OR device_fingerprint LIKE ?)');
+      params.push(like, like, like);
+    }
+    if (status && ['passed', 'review', 'blocked'].includes(String(status))) {
+      conditions.push('status = ?');
+      params.push(String(status));
+    }
+
+    params.push(safeLimit, safeOffset);
     return queryAll(`
       SELECT ${cols}
       FROM verifications
-      WHERE site_id = ?
+      WHERE ${conditions.join(' AND ')}
       ORDER BY id DESC
-      LIMIT ?
-    `, [siteId, safeLimit]);
+      LIMIT ? OFFSET ?
+    `, params);
   }
 
   async function addWhitelistEntry({ siteId, type, value, note = '' }) {
@@ -826,6 +905,8 @@ function createDatabase(configOrPath = {}) {
     findDeveloperByEmail,
     createPasswordResetToken,
     consumePasswordResetToken,
+    updateDeveloperProfile,
+    changeDeveloperPassword,
     createApiKey,
     findApiKey,
     findApiKeyBySiteKey,
@@ -833,7 +914,9 @@ function createDatabase(configOrPath = {}) {
     listApiKeysByDeveloper,
     updateApiKeyProject,
     rotateApiKey,
+    deleteApiKeyProject,
     getSiteStats,
+    getDailyAnalytics,
     createSession,
     getSession,
     updateSessionResult,
