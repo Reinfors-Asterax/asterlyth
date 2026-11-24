@@ -34,7 +34,9 @@ function getRuntime() {
     trustProxy: config.trustProxy,
     webUrl: config.webUrl,
     adminSecret: config.adminSecret,
-    sessionSecret: config.sessionSecret
+    sessionSecret: config.sessionSecret,
+    resendApiKey: config.resendApiKey,
+    emailFrom: config.emailFrom
   });
 
   cachedApp = app;

@@ -23,9 +23,15 @@ export default function App() {
   const { theme, toggleTheme } = useColorScheme();
 
   // Auth state
-  const [authMode, setAuthMode] = useState('login');
+  const [resetToken, setResetToken] = useState(() => (
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('reset') || '' : ''
+  ));
+  const [authMode, setAuthMode] = useState(() => (
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('reset') ? 'reset' : 'login'
+  ));
   const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' });
   const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
 
   // Modals
   const [showNewModal, setShowNewModal] = useState(false);
@@ -162,7 +168,32 @@ export default function App() {
   async function handleAuthSubmit(e) {
     e.preventDefault();
     setAuthError('');
+    setAuthNotice('');
     try {
+      if (authMode === 'forgot') {
+        const res = await api('/api/dashboard/auth/forgot-password', {
+          method: 'POST',
+          body: JSON.stringify({ email: authForm.email })
+        });
+        setAuthNotice(res.message || 'If an account exists for that email, a reset link has been sent.');
+        return;
+      }
+
+      if (authMode === 'reset') {
+        await api('/api/dashboard/auth/reset-password', {
+          method: 'POST',
+          body: JSON.stringify({ token: resetToken, password: authForm.password })
+        });
+        setResetToken('');
+        setAuthForm({ name: '', email: '', password: '' });
+        if (typeof window !== 'undefined') {
+          window.history.replaceState({}, '', '/dashboard');
+        }
+        await loadDashboard();
+        notify('Password updated');
+        return;
+      }
+
       const endpoint = authMode === 'login' ? '/api/dashboard/auth/login' : '/api/dashboard/auth/register';
       await api(endpoint, {
         method: 'POST',
@@ -318,6 +349,8 @@ export default function App() {
         setAuthForm={setAuthForm}
         authError={authError}
         setAuthError={setAuthError}
+        authNotice={authNotice}
+        setAuthNotice={setAuthNotice}
         onSubmit={handleAuthSubmit}
       />
     );

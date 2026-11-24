@@ -209,3 +209,112 @@ test('Developer Auth, SecaaS Dashboard, and Custom Scoring Weights', async () =>
     db.close();
   }
 });
+
+test('Forgot & Reset Password flow invalidates old sessions and prevents token reuse', async () => {
+  const db = createDatabase(':memory:');
+  const checkVpn = async () => false;
+  checkVpn.inspect = async ip => ({ ip, blocked: false });
+
+  const sentEmails = [];
+  const mailer = {
+    async sendPasswordReset(payload) {
+      sentEmails.push(payload);
+      return { delivered: true, mode: 'test' };
+    }
+  };
+
+  const verificationService = createVerificationService({
+    db,
+    checkVpn,
+    sessionSecret: 'test-reset-secret',
+    powDifficulty: 2
+  });
+
+  const app = createApp({
+    db,
+    verificationService,
+    checkVpn,
+    sessionSecret: 'test-reset-secret',
+    mailer
+  });
+
+  const server = await new Promise(resolve => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+
+  try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+    // Register developer
+    const regRes = await fetch(`${baseUrl}/api/dashboard/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Bob Dev', email: 'bob@example.com', password: 'oldpassword' })
+    });
+    assert.equal(regRes.status, 201);
+    const oldCookie = regRes.headers.get('set-cookie').split(';')[0];
+
+    // Unknown email still returns generic 200 (anti-enumeration)
+    const unknownRes = await fetch(`${baseUrl}/api/dashboard/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'nobody@example.com' })
+    });
+    assert.equal(unknownRes.status, 200);
+    assert.equal(sentEmails.length, 0);
+
+    // Known email triggers mailer with reset link
+    const forgotRes = await fetch(`${baseUrl}/api/dashboard/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'bob@example.com' })
+    });
+    assert.equal(forgotRes.status, 200);
+    assert.equal(sentEmails.length, 1);
+    const resetToken = new URL(sentEmails[0].resetUrl).searchParams.get('reset');
+    assert.ok(resetToken);
+
+    // Reset password using token
+    const resetRes = await fetch(`${baseUrl}/api/dashboard/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: resetToken, password: 'newpassword123' })
+    });
+    assert.equal(resetRes.status, 200);
+    const newCookie = resetRes.headers.get('set-cookie').split(';')[0];
+
+    // Old session cookie is invalidated (token_version incremented)
+    const oldMe = await fetch(`${baseUrl}/api/dashboard/auth/me`, { headers: { Cookie: oldCookie } });
+    assert.equal(oldMe.status, 401);
+
+    // New session cookie works
+    const newMe = await fetch(`${baseUrl}/api/dashboard/auth/me`, { headers: { Cookie: newCookie } });
+    assert.equal(newMe.status, 200);
+
+    // Reusing the same reset token fails
+    const reuseRes = await fetch(`${baseUrl}/api/dashboard/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: resetToken, password: 'anotherpassword' })
+    });
+    assert.equal(reuseRes.status, 400);
+
+    // Login works with new password and fails with old password
+    const badLogin = await fetch(`${baseUrl}/api/dashboard/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'bob@example.com', password: 'oldpassword' })
+    });
+    assert.equal(badLogin.status, 401);
+
+    const goodLogin = await fetch(`${baseUrl}/api/dashboard/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'bob@example.com', password: 'newpassword123' })
+    });
+    assert.equal(goodLogin.status, 200);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    db.close();
+  }
+});

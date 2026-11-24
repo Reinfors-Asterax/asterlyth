@@ -24,13 +24,21 @@ function sanitizeSettings(input = {}) {
   };
 }
 
-function createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret = crypto.randomBytes(32).toString('hex') }) {
+function createDashboardRouter({
+  db,
+  checkVpn,
+  getBaseUrl,
+  sessionSecret = crypto.randomBytes(32).toString('hex'),
+  mailer = null
+}) {
   const router = express.Router();
   const signingKey = sessionSecret || crypto.randomBytes(32).toString('hex');
 
-  function signSession(developerId) {
+  function signSession(developer) {
+    const developerId = typeof developer === 'string' ? developer : developer.id;
+    const tv = typeof developer === 'object' && developer?.tokenVersion ? Number(developer.tokenVersion) : 1;
     const exp = Date.now() + SESSION_TTL_MS;
-    const payload = Buffer.from(JSON.stringify({ id: developerId, exp })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ id: developerId, tv, exp })).toString('base64url');
     const sig = crypto.createHmac('sha256', signingKey).update(payload).digest('base64url');
     return `${payload}.${sig}`;
   }
@@ -46,14 +54,14 @@ function createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret = crypt
     try {
       const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
       if (!data.id || !data.exp || Date.now() > data.exp) return null;
-      return data.id;
+      return { id: data.id, tv: Number(data.tv || 1) };
     } catch {
       return null;
     }
   }
 
-  function setSessionCookie(req, res, developerId) {
-    res.cookie(SESSION_COOKIE_NAME, signSession(developerId), {
+  function setSessionCookie(req, res, developer) {
+    res.cookie(SESSION_COOKIE_NAME, signSession(developer), {
       httpOnly: true,
       sameSite: 'lax',
       secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
@@ -69,8 +77,11 @@ function createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret = crypt
       .map(v => v.trim())
       .find(v => v.startsWith(`${SESSION_COOKIE_NAME}=`))
       ?.slice(SESSION_COOKIE_NAME.length + 1);
-    const devId = verifySessionCookie(raw);
-    return devId ? await db.findDeveloperById(devId) : null;
+    const parsed = verifySessionCookie(raw);
+    if (!parsed) return null;
+    const dev = await db.findDeveloperById(parsed.id);
+    if (!dev || Number(dev.tokenVersion || 1) !== parsed.tv) return null;
+    return dev;
   }
 
   async function requireDeveloper(req, res, next) {
@@ -102,7 +113,7 @@ function createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret = crypt
 
     try {
       const developer = await db.createDeveloper({ name: cleanName, email: cleanEmail, password: cleanPassword });
-      setSessionCookie(req, res, developer.id);
+      setSessionCookie(req, res, developer);
       return res.status(201).json({ success: true, developer });
     } catch (err) {
       if (err.code === 'EMAIL_EXISTS') {
@@ -118,7 +129,55 @@ function createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret = crypt
     if (!developer) {
       return res.status(401).json({ success: false, error: 'Invalid email or password.' });
     }
-    setSessionCookie(req, res, developer.id);
+    setSessionCookie(req, res, developer);
+    return res.json({ success: true, developer });
+  });
+
+  router.post('/auth/forgot-password', async (req, res) => {
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ success: false, error: 'Valid email address is required.' });
+    }
+
+    const genericMessage = 'If an account exists for that email, a password reset link has been sent.';
+    try {
+      const developer = await db.findDeveloperByEmail(cleanEmail);
+      if (developer) {
+        const { token } = await db.createPasswordResetToken(developer.id);
+        const baseUrl = getBaseUrl(req).replace(/\/+$/, '');
+        const resetUrl = `${baseUrl}/dashboard?reset=${encodeURIComponent(token)}`;
+        if (mailer?.sendPasswordReset) {
+          await mailer.sendPasswordReset({
+            to: developer.email,
+            name: developer.name,
+            resetUrl
+          });
+        }
+      }
+    } catch (err) {
+      console.error('[ASTGAT] Forgot password error:', err.message);
+    }
+
+    return res.json({ success: true, message: genericMessage });
+  });
+
+  router.post('/auth/reset-password', async (req, res) => {
+    const token = String(req.body?.token || '').trim();
+    const password = String(req.body?.password || '');
+
+    if (!token) {
+      return res.status(400).json({ success: false, error: 'Reset token is required.' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
+    }
+
+    const developer = await db.consumePasswordResetToken(token, password);
+    if (!developer) {
+      return res.status(400).json({ success: false, error: 'Reset link is invalid or has expired.' });
+    }
+
+    setSessionCookie(req, res, developer);
     return res.json({ success: true, developer });
   });
 
