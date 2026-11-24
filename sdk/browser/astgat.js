@@ -19,10 +19,12 @@
       .join('');
   }
 
-  async function solvePoW(challenge, difficulty = 4, signal = { isCancelled: false }) {
+  async function solvePoWMainThread(challenge, difficulty = 4, signal = { isCancelled: false }) {
     const encoder = new TextEncoder();
     let counter = 0;
     const chunkSize = 1000;
+    const fullBytes = Math.floor(difficulty / 2);
+    const hasOddNibble = difficulty % 2 === 1;
 
     while (!signal.isCancelled) {
       for (let i = 0; i < chunkSize; i++) {
@@ -31,16 +33,14 @@
         const u8 = new Uint8Array(buf);
 
         let match = true;
-        let zeroesNeeded = difficulty;
-        for (let b = 0; b < Math.floor(difficulty / 2); b++) {
+        for (let b = 0; b < fullBytes; b++) {
           if (u8[b] !== 0) {
             match = false;
             break;
           }
-          zeroesNeeded -= 2;
         }
-        if (match && zeroesNeeded === 1) {
-          if ((u8[Math.floor(difficulty / 2)] & 0xF0) !== 0) match = false;
+        if (match && hasOddNibble && (u8[fullBytes] & 0xF0) !== 0) {
+          match = false;
         }
         if (match) return String(counter);
         counter++;
@@ -48,6 +48,62 @@
       await new Promise(r => setTimeout(r, 0));
     }
     return null;
+  }
+
+  function solvePoW(challenge, difficulty = 4, signal = { isCancelled: false }) {
+    // Prefer off-main-thread WebWorker so host page UI stays 60fps responsive
+    if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof crypto?.subtle?.digest === 'function') {
+      return new Promise(resolve => {
+        let settled = false;
+        let workerUrl = '';
+        let worker = null;
+
+        const finish = value => {
+          if (settled) return;
+          settled = true;
+          try { worker?.terminate(); } catch {}
+          if (workerUrl) {
+            try { URL.revokeObjectURL(workerUrl); } catch {}
+          }
+          resolve(value);
+        };
+
+        try {
+          const workerSource = `
+            self.onmessage = async (e) => {
+              const { challenge, difficulty } = e.data;
+              const encoder = new TextEncoder();
+              const fullBytes = Math.floor(difficulty / 2);
+              const hasOddNibble = difficulty % 2 === 1;
+              let counter = 0;
+              while (true) {
+                const data = encoder.encode(challenge + ':' + counter);
+                const buf = await crypto.subtle.digest('SHA-256', data);
+                const u8 = new Uint8Array(buf);
+                let match = true;
+                for (let b = 0; b < fullBytes; b++) {
+                  if (u8[b] !== 0) { match = false; break; }
+                }
+                if (match && hasOddNibble && (u8[fullBytes] & 0xF0) !== 0) match = false;
+                if (match) { self.postMessage({ solution: String(counter) }); return; }
+                counter++;
+              }
+            };
+          `;
+          workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }));
+          worker = new Worker(workerUrl);
+          worker.onmessage = e => finish(e.data?.solution ?? null);
+          worker.onerror = () => {
+            finish(solvePoWMainThread(challenge, difficulty, signal));
+          };
+          worker.postMessage({ challenge, difficulty });
+        } catch {
+          // CSP may block blob: workers — fall back cleanly to chunked main-thread solver
+          finish(solvePoWMainThread(challenge, difficulty, signal));
+        }
+      });
+    }
+    return solvePoWMainThread(challenge, difficulty, signal);
   }
 
   function getGpu() {
@@ -184,6 +240,16 @@
 
   function inspectApiIntegrity() {
     const reasons = [];
+    // Detect headless / browser automation frameworks
+    try {
+      if (navigator.webdriver) reasons.push('webdriver');
+      if (window.__playwright || window.__pw_manual || window.__puppeteer_evaluation_script__) reasons.push('automation_runtime');
+      if (window._phantom || window.callPhantom || window.__nightmare) reasons.push('headless_runtime');
+      if (Object.keys(window).some(k => /^cdc_[a-z0-9]+/i.test(k))) reasons.push('chromedriver_cdc');
+    } catch {
+      // Optional
+    }
+
     let frame;
     try {
       frame = document.createElement('iframe');
@@ -261,7 +327,7 @@
     };
   }
 
-  async function verify({ baseUrl = '', sessionId = null, siteKey = null, turnstileToken = '', onProgress = null } = {}) {
+  async function verify({ baseUrl = '', sessionId = null, siteKey = null, onProgress = null } = {}) {
     const cleanBase = String(baseUrl || '').replace(/\/+$/, '');
     const progress = step => { if (typeof onProgress === 'function') onProgress(step); };
 
@@ -294,8 +360,7 @@
         siteKey: siteKey || undefined,
         csrf_nonce: ctx.nonce,
         pow_solution: powSolution,
-        device_token: ctx.deviceToken,
-        'cf-turnstile-response': turnstileToken || ''
+        device_token: ctx.deviceToken
       })
     });
 
@@ -308,46 +373,225 @@
     return data;
   }
 
+  // Standalone Turnstile-style Shadow DOM widget
   function render(target, options = {}) {
     const el = typeof target === 'string' ? document.querySelector(target) : target;
     if (!el) throw new Error('ASTGAT widget container not found.');
     const siteKey = options.siteKey || el.getAttribute('data-sitekey');
     if (!siteKey) throw new Error('siteKey is required to render ASTGAT widget.');
-    const baseUrl = options.baseUrl || el.getAttribute('data-baseurl') || '';
+    const baseUrl = (options.baseUrl || el.getAttribute('data-baseurl') || '').replace(/\/+$/, '');
     const inputName = options.inputName || el.getAttribute('data-input-name') || 'astgat-token';
+    const mode = (options.mode || el.getAttribute('data-mode') || 'managed').toLowerCase(); // managed | interactive
+    const theme = (options.theme || el.getAttribute('data-theme') || 'auto').toLowerCase(); // auto | light | dark
 
     el.innerHTML = '';
-    const box = document.createElement('div');
-    box.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:8px;border:1px solid #262626;background:#171717;color:#f5f5f5;font-family:system-ui,-apple-system,sans-serif;font-size:12px;';
-    const statusText = document.createElement('span');
-    statusText.textContent = 'Verifying browser integrity...';
-    const badge = document.createElement('span');
-    badge.textContent = 'ASTGAT';
-    badge.style.cssText = 'font-size:10px;font-weight:700;letter-spacing:.06em;color:#a3a3a3;';
-    box.appendChild(statusText);
-    box.appendChild(badge);
 
     const hidden = document.createElement('input');
     hidden.type = 'hidden';
     hidden.name = inputName;
-    el.appendChild(box);
+
+    const host = document.createElement('div');
+    const shadow = host.attachShadow({ mode: 'open' });
+
+    const privacyHref = baseUrl ? `${baseUrl}/privacy` : '/privacy';
+    const termsHref = baseUrl ? `${baseUrl}/terms` : '/terms';
+
+    shadow.innerHTML = `
+      <style>
+        :host {
+          display: block;
+          max-width: 320px;
+          width: 100%;
+          font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+          color-scheme: ${theme === 'dark' ? 'dark' : theme === 'light' ? 'light' : 'light dark'};
+        }
+        .card {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          min-height: 62px;
+          padding: 10px 14px;
+          border-radius: 8px;
+          border: 1px solid ${theme === 'dark' ? '#27272a' : theme === 'light' ? '#e4e4e7' : 'light-dark(#e4e4e7, #27272a)'};
+          background: ${theme === 'dark' ? '#111113' : theme === 'light' ? '#ffffff' : 'light-dark(#ffffff, #111113)'};
+          color: ${theme === 'dark' ? '#f4f4f5' : theme === 'light' ? '#18181b' : 'light-dark(#18181b, #f4f4f5)'};
+          box-sizing: border-box;
+        }
+        .left {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          min-width: 0;
+        }
+        .trigger {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          padding: 0;
+          border-radius: 6px;
+          border: 1.5px solid ${theme === 'dark' ? '#52525b' : theme === 'light' ? '#d4d4d8' : 'light-dark(#d4d4d8, #52525b)'};
+          background: transparent;
+          color: inherit;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+        .trigger:focus-visible {
+          outline: 2px solid currentColor;
+          outline-offset: 2px;
+        }
+        .trigger[data-state="verifying"] {
+          border-color: transparent;
+          cursor: wait;
+        }
+        .trigger[data-state="passed"] {
+          border-color: #10b981;
+          background: #10b981;
+          color: #ffffff;
+          cursor: default;
+        }
+        .trigger[data-state="blocked"],
+        .trigger[data-state="error"] {
+          border-color: #ef4444;
+          background: rgba(239, 68, 68, 0.12);
+          color: #ef4444;
+        }
+        .spinner {
+          width: 18px;
+          height: 18px;
+          border: 2px solid currentColor;
+          border-right-color: transparent;
+          border-radius: 50%;
+          opacity: 0.7;
+          animation: spin 0.75s linear infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .spinner { animation: none; }
+        }
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+        .label {
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.3;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .brand {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-end;
+          gap: 2px;
+          flex-shrink: 0;
+          text-align: right;
+        }
+        .brand-row {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          font-size: 10px;
+          font-weight: 700;
+          letter-spacing: 0.06em;
+          opacity: 0.85;
+        }
+        .links {
+          font-size: 9px;
+          opacity: 0.6;
+        }
+        .links a {
+          color: inherit;
+          text-decoration: none;
+        }
+        .links a:hover {
+          text-decoration: underline;
+        }
+      </style>
+      <div class="card" role="group" aria-label="ASTGAT Security Verification">
+        <div class="left">
+          <button type="button" class="trigger" data-state="idle" aria-label="Verify you are human"></button>
+          <span class="label" role="status" aria-live="polite">Verify you are human</span>
+        </div>
+        <div class="brand">
+          <span class="brand-row">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            ASTGAT
+          </span>
+          <span class="links">
+            <a href="${privacyHref}" target="_blank" rel="noopener">Privacy</a> &middot;
+            <a href="${termsHref}" target="_blank" rel="noopener">Terms</a>
+          </span>
+        </div>
+      </div>
+    `;
+
+    const trigger = shadow.querySelector('.trigger');
+    const label = shadow.querySelector('.label');
+    let running = false;
+
+    const CHECK_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+    const FAIL_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+    function setState(state, text) {
+      trigger.setAttribute('data-state', state);
+      label.textContent = text;
+      if (state === 'verifying') {
+        trigger.innerHTML = '<span class="spinner" aria-hidden="true"></span>';
+        trigger.disabled = true;
+      } else if (state === 'passed') {
+        trigger.innerHTML = CHECK_SVG;
+        trigger.disabled = true;
+      } else if (state === 'blocked' || state === 'error') {
+        trigger.innerHTML = FAIL_SVG;
+        trigger.disabled = false;
+        trigger.setAttribute('aria-label', 'Retry verification');
+      } else {
+        trigger.innerHTML = '';
+        trigger.disabled = false;
+      }
+    }
+
+    function runCheck() {
+      if (running) return;
+      running = true;
+      hidden.value = '';
+      setState('verifying', 'Verifying...');
+
+      verify({ baseUrl, siteKey })
+        .then(data => {
+          if (data.verificationToken) {
+            hidden.value = data.verificationToken;
+          }
+          const ok = data.result?.status !== 'blocked';
+          setState(ok ? 'passed' : 'blocked', ok ? 'Success!' : 'Verification blocked');
+          if (typeof options.onVerify === 'function') options.onVerify(data.verificationToken, data);
+        })
+        .catch(err => {
+          setState('error', 'Failed. Click to retry');
+          if (typeof options.onError === 'function') options.onError(err);
+        })
+        .finally(() => {
+          running = false;
+        });
+    }
+
+    trigger.addEventListener('click', event => {
+      if (!event.isTrusted) return;
+      runCheck();
+    });
+
+    el.appendChild(host);
     el.appendChild(hidden);
 
-    verify({ baseUrl, siteKey })
-      .then(data => {
-        if (data.verificationToken) {
-          hidden.value = data.verificationToken;
-        }
-        const ok = data.result?.status !== 'blocked';
-        statusText.textContent = ok ? '✓ Verified by ASTGAT' : '✕ Verification blocked';
-        statusText.style.color = ok ? '#34d399' : '#f87171';
-        if (typeof options.onVerify === 'function') options.onVerify(data.verificationToken, data);
-      })
-      .catch(err => {
-        statusText.textContent = '✕ Verification failed';
-        statusText.style.color = '#f87171';
-        if (typeof options.onError === 'function') options.onError(err);
-      });
+    if (mode !== 'interactive') {
+      runCheck();
+    }
 
     return el;
   }

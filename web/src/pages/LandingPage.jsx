@@ -29,6 +29,10 @@ if (check.status === 'blocked') {
   return res.status(403).json({ error: 'Blocked' });
 }`;
 
+const preloadDashboard = () => {
+  void import('../App.jsx');
+};
+
 export default function LandingPage() {
   const { theme, toggleTheme } = useColorScheme();
   const { lang, setLang, t } = useLanguage();
@@ -144,6 +148,8 @@ export default function LandingPage() {
             </button>
             <a
               href="/dashboard"
+              onMouseEnter={preloadDashboard}
+              onFocus={preloadDashboard}
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold transition-colors"
             >
               {t.nav.dashboard}
@@ -169,6 +175,8 @@ export default function LandingPage() {
               <div className="flex flex-wrap items-center gap-2.5 pt-2">
                 <a
                   href="/dashboard"
+                  onMouseEnter={preloadDashboard}
+                  onFocus={preloadDashboard}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold transition-colors"
                 >
                   {t.hero.primaryCta}

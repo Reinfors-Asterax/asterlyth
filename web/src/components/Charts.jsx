@@ -1,6 +1,6 @@
-import React, { useId } from 'react';
+import React, { memo, useId } from 'react';
 
-export function GreenBarChart({ title, subtitle, data = [], labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] }) {
+export const GreenBarChart = memo(function GreenBarChart({ title, subtitle, data = [], labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] }) {
   const max = Math.max(10, ...data);
   const steps = [max, Math.round(max / 2), 0];
 
@@ -49,9 +49,9 @@ export function GreenBarChart({ title, subtitle, data = [], labels = ['M', 'T', 
       </div>
     </section>
   );
-}
+});
 
-export function GreenLineChart({ title, subtitle, data = [], labels = [], tone = 'emerald' }) {
+export const GreenLineChart = memo(function GreenLineChart({ title, subtitle, data = [], labels = [], tone = 'emerald' }) {
   const gradId = useId();
   const max = Math.max(10, ...data);
   const w = 320;
@@ -131,4 +131,4 @@ export function GreenLineChart({ title, subtitle, data = [], labels = [], tone =
       </div>
     </section>
   );
-}
+});

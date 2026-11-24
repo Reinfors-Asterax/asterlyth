@@ -46,9 +46,7 @@ function createVerificationService({
   db,
   checkVpn,
   sessionSecret = crypto.randomBytes(32).toString('hex'),
-  powDifficulty = 4,
-  turnstileSiteKey = '',
-  turnstileSecretKey = ''
+  powDifficulty = 4
 }) {
   const activeNonces = new Map();
   const issuedTokens = new Map();
@@ -129,32 +127,8 @@ function createVerificationService({
       powChallenge,
       powDifficulty: effectiveDifficulty,
       serverDeviceId,
-      signedDeviceToken: signDeviceId(serverDeviceId),
-      turnstileSiteKey: turnstileSiteKey || null
+      signedDeviceToken: signDeviceId(serverDeviceId)
     };
-  }
-
-  async function verifyTurnstile(token, clientIp) {
-    if (!turnstileSecretKey) return { ok: true };
-    const cleanToken = String(token || '').trim();
-    if (!cleanToken) {
-      return { ok: false, error: 'Turnstile verification required.' };
-    }
-    const payload = { secret: turnstileSecretKey, response: cleanToken };
-    if (clientIp && !['127.0.0.1', '::1', 'unknown'].includes(clientIp) && !clientIp.startsWith('192.168.') && !clientIp.startsWith('10.')) {
-      payload.remoteip = clientIp;
-    }
-    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(6000)
-    });
-    const data = await res.json();
-    if (!data.success) {
-      return { ok: false, error: 'Turnstile validation failed or expired.' };
-    }
-    return { ok: true };
   }
 
   async function dispatchWebhook(webhookUrl, webhookSecret, eventPayload) {
@@ -266,15 +240,7 @@ function createVerificationService({
     usedNonceIds.add(nonceData.jti);
     if (usedNonceIds.size > 50_000) usedNonceIds.clear();
 
-    // 1. Turnstile verification (if configured)
-    if (turnstileSecretKey) {
-      const turnstile = await verifyTurnstile(params['cf-turnstile-response'], ipAddress);
-      if (!turnstile.ok) {
-        return { httpStatus: 403, success: false, code: 'TURNSTILE_FAILED', error: turnstile.error };
-      }
-    }
-
-    // 2. Proof-of-Work validation
+    // 1. Proof-of-Work validation
     if (nonceData.powChallenge) {
       const powSolution = cleanSignal(params.pow_solution, 64);
       if (!powSolution) {

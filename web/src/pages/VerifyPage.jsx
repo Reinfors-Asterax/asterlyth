@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, Lock, ShieldCheck, XCircle } from 'lucide-react';
-import { getEffectiveTheme } from '../lib/theme';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Globe, Lock, ShieldCheck, XCircle } from 'lucide-react';
+import { LANGUAGES, useLanguage } from '../lib/i18n';
 import '../../../sdk/browser/astgat.js';
 
 export default function VerifyPage() {
@@ -8,16 +8,16 @@ export default function VerifyPage() {
   const sessionId = params.get('session') || '';
   const isPopup = params.get('embed') === 'popup';
 
+  const { lang, setLang, t } = useLanguage();
+  const v = t.verify;
+
   const [context, setContext] = useState(null);
   const [signals, setSignals] = useState(null);
   const [powSolution, setPowSolution] = useState('');
-  const [turnstileToken, setTurnstileToken] = useState('');
   const [consent, setConsent] = useState(false);
   const [stage, setStage] = useState('init'); // init | ready | submitting | done | error
   const [errorMsg, setErrorMsg] = useState('');
   const [resultData, setResultData] = useState(null);
-
-  const turnstileRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -28,26 +28,10 @@ export default function VerifyPage() {
         const res = await fetch(ctxUrl, { credentials: 'include' });
         const ctx = await res.json();
         if (!res.ok || !ctx.success) {
-          throw new Error(ctx.error || 'Verification session is invalid or expired.');
+          throw new Error(ctx.error || v.errInvalidSession);
         }
         if (cancelled) return;
         setContext(ctx);
-
-        if (ctx.turnstileSiteKey) {
-          const script = document.createElement('script');
-          script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-          script.async = true;
-          script.onload = () => {
-            if (!turnstileRef.current || !window.turnstile) return;
-            window.turnstile.render(turnstileRef.current, {
-              sitekey: ctx.turnstileSiteKey,
-              theme: getEffectiveTheme(),
-              callback: token => setTurnstileToken(token),
-              'expired-callback': () => setTurnstileToken('')
-            });
-          };
-          document.head.appendChild(script);
-        }
 
         const [collected, solved] = await Promise.all([
           window.AstgatVerify.collectSignals(ctx.nonce),
@@ -62,7 +46,7 @@ export default function VerifyPage() {
         setStage('ready');
       } catch (err) {
         if (cancelled) return;
-        setErrorMsg(err.message || 'Could not initialize verification.');
+        setErrorMsg(err.message || v.errInit);
         setStage('error');
       }
     }
@@ -71,8 +55,7 @@ export default function VerifyPage() {
     return () => { cancelled = true; };
   }, [sessionId]);
 
-  const turnstileReady = !context?.turnstileSiteKey || Boolean(turnstileToken);
-  const canSubmit = stage === 'ready' && Boolean(signals) && consent && turnstileReady;
+  const canSubmit = stage === 'ready' && Boolean(signals) && consent;
 
   async function handleVerify() {
     if (!canSubmit) return;
@@ -88,13 +71,12 @@ export default function VerifyPage() {
           ...signals,
           csrf_nonce: context.nonce,
           pow_solution: powSolution,
-          device_token: context.deviceToken,
-          'cf-turnstile-response': turnstileToken
+          device_token: context.deviceToken
         })
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Verification rejected.');
+        throw new Error(data.error || v.errRejected);
       }
 
       setResultData(data);
@@ -122,7 +104,7 @@ export default function VerifyPage() {
         }
       }
     } catch (err) {
-      setErrorMsg(err.message || 'Network error during verification.');
+      setErrorMsg(err.message || v.errNetwork);
       setStage('error');
     }
   }
@@ -130,59 +112,74 @@ export default function VerifyPage() {
   const resultStatus = resultData?.result?.status;
 
   return (
-    <main className="min-h-screen bg-neutral-100 dark:bg-neutral-950 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200/80 dark:border-neutral-800 shadow-md p-7">
-        <div className="flex items-center gap-3 mb-5">
-          <div className="w-10 h-10 rounded-lg bg-neutral-900 dark:bg-emerald-500 text-white flex items-center justify-center shadow">
-            <ShieldCheck className="w-5 h-5" />
+    <main className="min-h-screen bg-zinc-50 dark:bg-[#09090b] flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm p-6 sm:p-7">
+        <div className="flex items-start justify-between gap-3 mb-5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <span className="inline-block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
+                {context?.siteName || 'ASTGAT Security'}
+              </span>
+              <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 leading-tight">
+                {v.title}
+              </h1>
+            </div>
           </div>
-          <div>
-            <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-              {context?.siteName || 'ASTGAT Security'}
-            </span>
-            <h1 className="text-lg font-bold text-neutral-900 dark:text-neutral-100 leading-tight">
-              Device &amp; Network Verification
-            </h1>
-          </div>
+
+          <label className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300 text-[11px] shrink-0">
+            <Globe className="w-3 h-3 text-zinc-400" aria-hidden="true" />
+            <span className="sr-only">{t.footer.languageLabel}</span>
+            <select
+              aria-label={t.footer.languageLabel}
+              value={lang}
+              onChange={e => setLang(e.target.value)}
+              className="bg-transparent text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer focus:outline-none"
+            >
+              {LANGUAGES.map(item => (
+                <option key={item.code} value={item.code} className="bg-white dark:bg-zinc-900">
+                  {item.code.toUpperCase()}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
-        <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed mb-4">
-          We perform an automated browser integrity, anti-bot Proof-of-Work, and VPN/Proxy check before granting access.
+        <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed mb-4">
+          {v.subtitle}
         </p>
 
-        <div className="rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 p-3.5 text-xs text-neutral-600 dark:text-neutral-300 mb-4 space-y-1">
-          <div className="font-semibold text-neutral-800 dark:text-neutral-100">Checks performed:</div>
-          <div>• SHA-256 Proof-of-Work &amp; browser API integrity</div>
-          <div>• Hardware consistency &amp; VPN / Proxy detection</div>
+        <div className="rounded-lg bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/80 dark:border-zinc-800 p-3.5 text-xs text-zinc-600 dark:text-zinc-300 mb-4 space-y-1">
+          <div className="font-semibold text-zinc-800 dark:text-zinc-100">{v.checksHeading}</div>
+          <div>• {v.check1}</div>
+          <div>• {v.check2}</div>
         </div>
-
-        {context?.turnstileSiteKey && (
-          <div ref={turnstileRef} className="flex justify-center mb-4" />
-        )}
 
         {stage !== 'done' && (
           <>
-            <label className="flex items-start gap-2.5 text-xs text-neutral-600 dark:text-neutral-300 mb-5 cursor-pointer">
+            <label className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-300 mb-5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={consent}
                 onChange={e => setConsent(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-neutral-900 dark:accent-emerald-500"
+                className="mt-0.5 w-4 h-4 accent-zinc-900 dark:accent-emerald-500"
               />
-              <span>I consent to automated device integrity and network security verification for this session.</span>
+              <span>{v.consent}</span>
             </label>
 
             <button
               type="button"
               disabled={!canSubmit}
               onClick={handleVerify}
-              className="w-full py-2.5 px-4 rounded-lg bg-neutral-900 dark:bg-emerald-500 hover:bg-neutral-800 dark:hover:bg-emerald-400 disabled:opacity-45 disabled:cursor-not-allowed text-white dark:text-neutral-950 text-xs font-semibold uppercase tracking-wider shadow cursor-pointer flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 rounded-lg bg-zinc-900 dark:bg-emerald-500 hover:bg-zinc-800 dark:hover:bg-emerald-400 disabled:opacity-45 disabled:cursor-not-allowed text-white dark:text-zinc-950 text-xs font-semibold tracking-wide cursor-pointer flex items-center justify-center gap-2"
             >
-              <Lock className="w-3.5 h-3.5" />
-              {stage === 'init' && 'Solving Security Challenge...'}
-              {stage === 'ready' && 'Verify Device'}
-              {stage === 'submitting' && 'Verifying...'}
-              {stage === 'error' && 'Verification Unavailable'}
+              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+              {stage === 'init' && v.btnInit}
+              {stage === 'ready' && v.btnReady}
+              {stage === 'submitting' && v.btnSubmitting}
+              {stage === 'error' && v.btnError}
             </button>
           </>
         )}
@@ -190,9 +187,9 @@ export default function VerifyPage() {
         {errorMsg && (
           <div
             role="alert"
-            className="mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300 flex items-start gap-2"
+            className="mt-4 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300 flex items-start gap-2"
           >
-            <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <XCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -200,7 +197,7 @@ export default function VerifyPage() {
         {stage === 'done' && resultData?.result && (
           <div
             role="status"
-            className={`mt-4 p-4 rounded-xl border text-xs flex items-start gap-2.5 ${
+            className={`mt-4 p-4 rounded-lg border text-xs flex items-start gap-2.5 ${
               resultStatus === 'passed'
                 ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-200'
                 : resultStatus === 'review'
@@ -209,39 +206,39 @@ export default function VerifyPage() {
             }`}
           >
             {resultStatus === 'passed' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             ) : resultStatus === 'review' ? (
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             ) : (
-              <XCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+              <XCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" aria-hidden="true" />
             )}
             <div>
               <div className="font-bold uppercase tracking-wide tabular-nums">
-                {resultStatus} (Risk Score: {resultData.result.riskScore}/100)
+                {resultStatus} ({v.riskScore}: {resultData.result.riskScore}/100)
               </div>
               <div className="mt-1">{resultData.result.reason}</div>
             </div>
           </div>
         )}
 
-        <details className="astgat-disclosure mt-5 pt-4 border-t border-neutral-100 dark:border-neutral-800">
-          <summary className="flex items-center justify-between text-[11px] text-neutral-400 rounded-md py-0.5">
-            <span>Data Minimized • Zero Ad Tracking</span>
-            <span className="inline-flex items-center gap-1 text-neutral-600 dark:text-neutral-300 font-semibold hover:underline">
-              <ChevronDown className="disclosure-chevron w-3.5 h-3.5" />
-              Privacy &amp; Data Policy
+        <details className="astgat-disclosure mt-5 pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
+          <summary className="flex items-center justify-between text-[11px] text-zinc-400 rounded-md py-0.5">
+            <span>{v.footerNote}</span>
+            <span className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-300 font-medium hover:underline">
+              <ChevronDown className="disclosure-chevron w-3.5 h-3.5" aria-hidden="true" />
+              {v.privacySummary}
             </span>
           </summary>
 
-          <div className="mt-3 p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 text-[11px] text-neutral-600 dark:text-neutral-300 space-y-2 leading-relaxed">
+          <div className="mt-3 p-3.5 rounded-lg bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/80 dark:border-zinc-800 text-[11px] text-zinc-600 dark:text-zinc-300 space-y-2 leading-relaxed">
             <div>
-              <strong className="text-neutral-800 dark:text-neutral-100">What we process:</strong> One-way cryptographic hashes of browser/hardware capabilities (WebGL, Canvas, Audio, CPU count) and your IP address solely to detect automated bots, VPNs/proxies, and duplicate accounts.
+              <strong className="text-zinc-800 dark:text-zinc-100">{v.privacyProcessedLabel}</strong> {v.privacyProcessed}
             </div>
             <div>
-              <strong className="text-neutral-800 dark:text-neutral-100">Never collected:</strong> Passwords, personal files, browsing history, contacts, or cross-site advertising identifiers.
+              <strong className="text-zinc-800 dark:text-zinc-100">{v.privacyNeverLabel}</strong> {v.privacyNever}
             </div>
             <div>
-              <strong className="text-neutral-800 dark:text-neutral-100">Retention &amp; Rights (GDPR/CCPA):</strong> Verification records are retained only per the site owner&apos;s retention policy and can be erased upon request through the website administrator.
+              <strong className="text-zinc-800 dark:text-zinc-100">{v.privacyRetentionLabel}</strong> {v.privacyRetention}
             </div>
           </div>
         </details>

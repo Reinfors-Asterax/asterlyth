@@ -102,7 +102,6 @@ function createGatewayRouter({ db, verificationService }) {
       nonce: challenge.nonce,
       powChallenge: challenge.powChallenge,
       powDifficulty: challenge.powDifficulty,
-      turnstileSiteKey: challenge.turnstileSiteKey,
       deviceToken: challenge.signedDeviceToken,
       requireDesktop
     });

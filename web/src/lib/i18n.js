@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 
 const STORAGE_KEY = 'astgat_lang';
+const INDONESIA_TIMEZONES = new Set([
+  'asia/jakarta',
+  'asia/pontianak',
+  'asia/makassar',
+  'asia/ujung_pandang',
+  'asia/jayapura'
+]);
 
 export const LANGUAGES = [
   { code: 'en', label: 'English' },
@@ -9,12 +16,27 @@ export const LANGUAGES = [
 
 export function getInitialLang() {
   if (typeof window === 'undefined') return 'en';
+
+  const queryLang = new URLSearchParams(window.location.search).get('lang')?.toLowerCase();
+  if (queryLang === 'id' || queryLang === 'en') return queryLang;
+
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === 'en' || saved === 'id') return saved;
   } catch {}
-  const nav = String(navigator.language || '').toLowerCase();
-  return nav.startsWith('id') ? 'id' : 'en';
+
+  const locales = [
+    ...(Array.isArray(navigator.languages) ? navigator.languages : []),
+    navigator.language || ''
+  ].map(v => String(v).toLowerCase());
+  if (locales.some(l => l === 'id' || l.startsWith('id-'))) return 'id';
+
+  try {
+    const tz = String(Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
+    if (INDONESIA_TIMEZONES.has(tz)) return 'id';
+  } catch {}
+
+  return 'en';
 }
 
 export function useLanguage() {
@@ -84,7 +106,7 @@ export const TRANSLATIONS = {
         {
           title: 'Proof-of-Work',
           description:
-            'Runs a SHA-256 CPU challenge in the browser, with optional Cloudflare Turnstile support to slow down signup bots.'
+            'Runs a SHA-256 CPU challenge in a background WebWorker to slow down automated signup bots without blocking the page.'
         },
         {
           title: 'Alt Account Detection',
@@ -205,6 +227,31 @@ export const TRANSLATIONS = {
           }
         ]
       }
+    },
+    verify: {
+      title: 'Device and Network Verification',
+      subtitle: 'We check browser integrity, run a short Proof-of-Work challenge, and check for VPN or proxy traffic before granting access.',
+      checksHeading: 'What gets checked',
+      check1: 'SHA-256 Proof-of-Work and browser API integrity',
+      check2: 'Hardware signals and VPN or proxy detection',
+      consent: 'I consent to automated device and network verification for this session.',
+      btnInit: 'Solving Security Challenge...',
+      btnReady: 'Verify Device',
+      btnSubmitting: 'Verifying...',
+      btnError: 'Verification Unavailable',
+      errInit: 'Could not start verification.',
+      errInvalidSession: 'Verification session is invalid or expired.',
+      errRejected: 'Verification was rejected.',
+      errNetwork: 'Network error during verification.',
+      riskScore: 'Risk Score',
+      footerNote: 'No ad tracking',
+      privacySummary: 'Privacy & Data',
+      privacyProcessedLabel: 'What we process:',
+      privacyProcessed: 'One-way hashes of browser and hardware capabilities (WebGL, Canvas, Audio, CPU count) and your IP address to detect bots, VPNs, and duplicate accounts.',
+      privacyNeverLabel: 'Never collected:',
+      privacyNever: 'Passwords, personal files, browsing history on other sites, contacts, or ad IDs.',
+      privacyRetentionLabel: 'Retention and rights:',
+      privacyRetention: 'Records are kept according to the site owner policy and can be deleted upon request through the site administrator.'
     }
   },
   id: {
@@ -240,7 +287,7 @@ export const TRANSLATIONS = {
         {
           title: 'Proof-of-Work',
           description:
-            'Menjalankan tantangan SHA-256 di browser, bisa dipadukan dengan Cloudflare Turnstile untuk menghambat bot pendaftaran.'
+            'Menjalankan tantangan SHA-256 di WebWorker latar belakang untuk menghambat bot pendaftaran tanpa membuat halaman macet.'
         },
         {
           title: 'Deteksi Akun Ganda',
@@ -361,6 +408,31 @@ export const TRANSLATIONS = {
           }
         ]
       }
+    },
+    verify: {
+      title: 'Verifikasi Perangkat dan Jaringan',
+      subtitle: 'Kami memeriksa keaslian browser, menjalankan tantangan Proof-of-Work singkat, dan mengecek koneksi VPN atau proxy sebelum memberi akses.',
+      checksHeading: 'Yang diperiksa',
+      check1: 'Proof-of-Work SHA-256 dan keaslian API browser',
+      check2: 'Sinyal perangkat keras serta deteksi VPN atau proxy',
+      consent: 'Saya menyetujui verifikasi perangkat dan jaringan otomatis untuk sesi ini.',
+      btnInit: 'Menyelesaikan Tantangan Keamanan...',
+      btnReady: 'Verifikasi Perangkat',
+      btnSubmitting: 'Memverifikasi...',
+      btnError: 'Verifikasi Tidak Tersedia',
+      errInit: 'Gagal memulai verifikasi.',
+      errInvalidSession: 'Sesi verifikasi tidak valid atau sudah kedaluwarsa.',
+      errRejected: 'Verifikasi ditolak.',
+      errNetwork: 'Gangguan jaringan saat memverifikasi.',
+      riskScore: 'Skor Risiko',
+      footerNote: 'Tanpa pelacakan iklan',
+      privacySummary: 'Privasi & Data',
+      privacyProcessedLabel: 'Data yang diproses:',
+      privacyProcessed: 'Hash satu arah dari kapabilitas browser dan perangkat keras (WebGL, Canvas, Audio, jumlah CPU) serta alamat IP untuk mendeteksi bot, VPN, dan akun ganda.',
+      privacyNeverLabel: 'Tidak pernah diambil:',
+      privacyNever: 'Kata sandi, file pribadi, riwayat situs lain, kontak, atau ID iklan.',
+      privacyRetentionLabel: 'Masa simpan dan hak:',
+      privacyRetention: 'Catatan disimpan sesuai kebijakan pemilik situs dan dapat dihapus atas permintaan melalui pengelola situs.'
     }
   }
 };

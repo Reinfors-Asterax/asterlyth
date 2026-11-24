@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useDeferredValue, useId, useMemo, useState } from 'react';
 import { Search, Trash2 } from 'lucide-react';
 
 export function WhitelistTab({
@@ -10,18 +10,19 @@ export function WhitelistTab({
 }) {
   const [typeFilter, setTypeFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const valueId = useId();
   const noteId = useId();
 
-  const filtered = whitelist.filter(entry => {
+  const filtered = useMemo(() => whitelist.filter(entry => {
     if (typeFilter !== 'all' && entry.type !== typeFilter) return false;
-    if (!search.trim()) return true;
-    const q = search.trim().toLowerCase();
+    if (!deferredSearch.trim()) return true;
+    const q = deferredSearch.trim().toLowerCase();
     return (
       String(entry.value || '').toLowerCase().includes(q) ||
       String(entry.note || '').toLowerCase().includes(q)
     );
-  });
+  }), [whitelist, typeFilter, deferredSearch]);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">

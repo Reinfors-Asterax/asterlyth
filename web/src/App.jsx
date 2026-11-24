@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ExternalLink, Menu, Plus, Shield } from 'lucide-react';
 import { useColorScheme } from './lib/theme';
 import { useDashboard } from './hooks/useDashboard';
@@ -50,17 +50,21 @@ export default function App() {
   const total = stats.total || 0;
   const passRate = total > 0 ? Math.round(((stats.passed || 0) / total) * 100) : 100;
 
-  const recentLogs = d.logs.slice(0, 7).reverse();
-  const barSeries = recentLogs.length
-    ? recentLogs.map((_, idx) => Math.max(1, d.logs.filter((__, j) => j % 7 === idx).length))
-    : [0, 0, 0, 0, 0, 0, 0];
-  const riskSeries = recentLogs.length ? recentLogs.map(l => l.risk_score || 0) : [0, 0, 0, 0, 0, 0, 0];
-  const riskLabels = recentLogs.length
-    ? recentLogs.map((_, i) => `#${i + 1}`)
-    : ['1', '2', '3', '4', '5', '6', '7'];
-  const threatSeries = recentLogs.length
-    ? recentLogs.map(l => (l.status === 'blocked' ? 100 : l.status === 'review' ? 50 : 10))
-    : [0, 0, 0, 0, 0, 0, 0];
+  const { barSeries, riskSeries, riskLabels, threatSeries } = useMemo(() => {
+    const recentLogs = d.logs.slice(0, 7).reverse();
+    return {
+      barSeries: recentLogs.length
+        ? recentLogs.map((_, idx) => Math.max(1, d.logs.filter((__, j) => j % 7 === idx).length))
+        : [0, 0, 0, 0, 0, 0, 0],
+      riskSeries: recentLogs.length ? recentLogs.map(l => l.risk_score || 0) : [0, 0, 0, 0, 0, 0, 0],
+      riskLabels: recentLogs.length
+        ? recentLogs.map((_, i) => `#${i + 1}`)
+        : ['1', '2', '3', '4', '5', '6', '7'],
+      threatSeries: recentLogs.length
+        ? recentLogs.map(l => (l.status === 'blocked' ? 100 : l.status === 'review' ? 50 : 10))
+        : [0, 0, 0, 0, 0, 0, 0]
+    };
+  }, [d.logs]);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
 

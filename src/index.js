@@ -21,9 +21,7 @@ const verificationService = createVerificationService({
   db,
   checkVpn,
   sessionSecret: config.sessionSecret,
-  powDifficulty: config.powDifficulty,
-  turnstileSiteKey: config.turnstileSiteKey,
-  turnstileSecretKey: config.turnstileSecretKey
+  powDifficulty: config.powDifficulty
 });
 
 const app = createApp({
