@@ -395,6 +395,11 @@ input[type="range"].astgat-range::-moz-range-thumb {
   z-index: 1;
 }
 
+.table-wrapper tbody tr {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
+
 /* Mobile sidebar drawer (<dialog>) */
 dialog.dashboard-drawer {
   inset: 0;

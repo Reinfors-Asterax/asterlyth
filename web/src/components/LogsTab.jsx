@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { ChevronDown, Download, Eye, EyeOff, RefreshCw } from 'lucide-react';
 
 export function LogsTab({
@@ -17,7 +17,11 @@ export function LogsTab({
   onSelectLog
 }) {
   const [revealIps, setRevealIps] = useState(false);
-  const filteredLogs = logs.filter(r => statusFilter === 'all' || r.status === statusFilter);
+  const deferredStatus = useDeferredValue(statusFilter);
+  const filteredLogs = useMemo(
+    () => logs.filter(r => deferredStatus === 'all' || r.status === deferredStatus),
+    [logs, deferredStatus]
+  );
 
   return (
     <div className="space-y-5">

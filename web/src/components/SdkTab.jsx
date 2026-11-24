@@ -22,11 +22,13 @@ export function SdkTab({
   const siteKey = activeProject.siteKey || 'astgat_pk_...';
   const displayedApiKey = showSecret ? activeProject.apiKey : 'astgat_live_••••••••••••••••••••••••';
 
-  const browserSnippet = `<script src="${origin}/sdk/astgat.js"></script>
+  const browserSnippet = `<script src="${origin}/sdk/astgat.js" defer></script>
 <!-- Drop inside your <form> (auto-fills input[name="astgat-token"]) -->
 <div class="astgat-widget"
   data-sitekey="${siteKey}"
-  data-baseurl="${origin}">
+  data-baseurl="${origin}"
+  data-mode="managed"
+  data-theme="auto">
 </div>`;
 
   const nodeSnippet = `const { AstgatClient } = require('./sdk/node');

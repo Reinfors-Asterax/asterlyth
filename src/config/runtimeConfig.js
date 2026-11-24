@@ -91,8 +91,6 @@ function loadConfig() {
     trustProxy: parseTrustProxy(),
     sessionSecret: process.env.SESSION_SECRET || '',
     adminSecret: process.env.ADMIN_SECRET || '',
-    turnstileSiteKey: String(process.env.TURNSTILE_SITE_KEY || '').trim(),
-    turnstileSecretKey: String(process.env.TURNSTILE_SECRET_KEY || '').trim(),
     resendApiKey: String(process.env.RESEND_API_KEY || '').trim(),
     emailFrom: String(process.env.EMAIL_FROM || '').trim(),
     allowRegistration: parseBoolean('ALLOW_REGISTRATION', true)
