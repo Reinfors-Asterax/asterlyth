@@ -1,6 +1,7 @@
 const express = require('express');
 const crypto = require('node:crypto');
 const { DEFAULT_SCORING_WEIGHTS, resolveWeights } = require('../../services/browserSignalValidation');
+const { validateWebhookUrlSyntax } = require('../../services/urlSafety');
 
 const SESSION_COOKIE_NAME = 'astgat_dev_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -216,8 +217,9 @@ function createDashboardRouter({
     if (cleanName.length < 2 || cleanName.length > 100) {
       return res.status(400).json({ success: false, error: 'Site name must be between 2 and 100 characters.' });
     }
-    if (webhookUrl && !/^https?:\/\//i.test(String(webhookUrl))) {
-      return res.status(400).json({ success: false, error: 'Webhook URL must start with http:// or https://.' });
+    if (webhookUrl) {
+      const check = validateWebhookUrlSyntax(webhookUrl);
+      if (!check.ok) return res.status(400).json({ success: false, error: check.error });
     }
 
     const created = await db.createApiKey({
@@ -241,8 +243,9 @@ function createDashboardRouter({
     if (siteName !== undefined && String(siteName).trim().length < 2) {
       return res.status(400).json({ success: false, error: 'Site name must be at least 2 characters.' });
     }
-    if (webhookUrl && !/^https?:\/\//i.test(String(webhookUrl))) {
-      return res.status(400).json({ success: false, error: 'Webhook URL must start with http:// or https://.' });
+    if (webhookUrl) {
+      const check = validateWebhookUrlSyntax(webhookUrl);
+      if (!check.ok) return res.status(400).json({ success: false, error: check.error });
     }
 
     const updated = await db.updateApiKeyProject(req.params.id, req.developer.id, {

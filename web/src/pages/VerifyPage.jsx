@@ -101,14 +101,25 @@ export default function VerifyPage() {
       setStage('done');
 
       if (isPopup && window.opener) {
-        window.opener.postMessage({ type: 'astgat:verified', payload: data }, '*');
+        let targetOrigin = window.location.origin;
+        if (data.redirectUrl) {
+          try {
+            const parsed = new URL(data.redirectUrl);
+            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+              targetOrigin = parsed.origin;
+            }
+          } catch {}
+        }
+        window.opener.postMessage({ type: 'astgat:verified', payload: data }, targetOrigin);
         setTimeout(() => window.close(), 900);
       } else if (data.redirectUrl) {
         const target = new URL(data.redirectUrl);
-        if (data.verificationToken) target.searchParams.set('verification_token', data.verificationToken);
-        if (data.result?.sessionId) target.searchParams.set('session_id', data.result.sessionId);
-        target.searchParams.set('status', data.result?.status || '');
-        setTimeout(() => { window.location.href = target.toString(); }, 900);
+        if (target.protocol === 'http:' || target.protocol === 'https:') {
+          if (data.verificationToken) target.searchParams.set('verification_token', data.verificationToken);
+          if (data.result?.sessionId) target.searchParams.set('session_id', data.result.sessionId);
+          target.searchParams.set('status', data.result?.status || '');
+          setTimeout(() => { window.location.href = target.toString(); }, 900);
+        }
       }
     } catch (err) {
       setErrorMsg(err.message || 'Network error during verification.');

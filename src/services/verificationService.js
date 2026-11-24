@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const { validateBrowserSignals, findHighestRisk } = require('./browserSignalValidation');
+const { assertPublicWebhookDestination } = require('./urlSafety');
 
 const NONCE_TTL_MS = 5 * 60 * 1000;
 const TOKEN_TTL_MS = 10 * 60 * 1000;
@@ -159,6 +160,11 @@ function createVerificationService({
   async function dispatchWebhook(webhookUrl, webhookSecret, eventPayload) {
     if (!webhookUrl || typeof webhookUrl !== 'string') return { sent: false, reason: 'no_webhook_url' };
     try {
+      const check = await assertPublicWebhookDestination(webhookUrl);
+      if (!check.ok) {
+        return { sent: false, reason: 'blocked_destination', error: check.error };
+      }
+
       const payloadString = JSON.stringify(eventPayload);
       const signature = webhookSecret
         ? `sha256=${crypto.createHmac('sha256', webhookSecret).update(payloadString).digest('hex')}`
@@ -172,10 +178,11 @@ function createVerificationService({
       };
       if (signature) headers['X-ASTGAT-Signature'] = signature;
 
-      const res = await fetch(webhookUrl, {
+      const res = await fetch(check.url, {
         method: 'POST',
         headers,
         body: payloadString,
+        redirect: 'manual',
         signal: AbortSignal.timeout(8000)
       });
       return { sent: true, status: res.status, ok: res.ok };
@@ -210,6 +217,10 @@ function createVerificationService({
       return { valid: false, error: 'Verification token has expired.' };
     }
 
+    if (typeof db.claimOneTimeToken === 'function') {
+      const claimed = await db.claimOneTimeToken(`vtk:${entry.jti}`, entry.exp);
+      if (!claimed) return { valid: false, error: 'Verification token has already been used.' };
+    }
     consumedTokenIds.add(entry.jti);
     if (consumedTokenIds.size > 50_000) consumedTokenIds.clear();
 
@@ -243,12 +254,17 @@ function createVerificationService({
     if (!nonceData || usedNonceIds.has(nonceData.jti)) {
       return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is invalid or expired.' };
     }
-    usedNonceIds.add(nonceData.jti);
-    if (usedNonceIds.size > 50_000) usedNonceIds.clear();
-
     if (Date.now() > nonceData.exp) {
       return { httpStatus: 403, success: false, code: 'EXPIRED_NONCE', error: 'Verification challenge has expired.' };
     }
+    if (typeof db.claimOneTimeToken === 'function') {
+      const claimed = await db.claimOneTimeToken(`nonce:${nonceData.jti}`, nonceData.exp);
+      if (!claimed) {
+        return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is invalid or expired.' };
+      }
+    }
+    usedNonceIds.add(nonceData.jti);
+    if (usedNonceIds.size > 50_000) usedNonceIds.clear();
 
     // 1. Turnstile verification (if configured)
     if (turnstileSecretKey) {

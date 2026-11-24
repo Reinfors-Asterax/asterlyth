@@ -16,7 +16,7 @@
       ]
     },
     {
-      "source": "/(index.html|dashboard|verify)?",
+      "source": "/(index.html|dashboard|verify|privacy|terms)?",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, must-revalidate" }
       ]

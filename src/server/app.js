@@ -111,8 +111,10 @@ function createApp({
     return res.status(503).send('Frontend not built. Run "npm run build:web".');
   };
 
-  // Hosted landing page, verification UI & Security-as-a-Service Developer Dashboard (React + Tailwind)
+  // Hosted landing page, legal pages, verification UI & Developer Dashboard (React + Tailwind)
   app.get('/', serveReactApp);
+  app.get('/privacy', serveReactApp);
+  app.get('/terms', serveReactApp);
   app.get('/verify', serveReactApp);
   app.get('/dashboard', serveReactApp);
 
@@ -121,6 +123,8 @@ function createApp({
   // Rate-limited API routes
   app.use('/api/gateway', createRateLimiter({ windowMs: 60_000, max: 90, prefix: 'gateway' }));
   app.use('/api/v1', createRateLimiter({ windowMs: 60_000, max: 180, prefix: 'apiv1' }));
+  app.use('/api/dashboard/auth/login', createRateLimiter({ windowMs: 15 * 60_000, max: 20, prefix: 'auth_login' }));
+  app.use('/api/dashboard/auth/register', createRateLimiter({ windowMs: 15 * 60_000, max: 10, prefix: 'auth_register' }));
   app.use('/api/dashboard/auth/forgot-password', createRateLimiter({ windowMs: 15 * 60_000, max: 10, prefix: 'forgot_pw' }));
   app.use('/api/dashboard/auth/reset-password', createRateLimiter({ windowMs: 15 * 60_000, max: 10, prefix: 'reset_pw' }));
   app.use('/api/dashboard', createRateLimiter({ windowMs: 60_000, max: 180, prefix: 'dashboard' }));

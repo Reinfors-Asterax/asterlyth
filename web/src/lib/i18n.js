@@ -1,0 +1,366 @@
+import { useEffect, useState } from 'react';
+
+const STORAGE_KEY = 'astgat_lang';
+
+export const LANGUAGES = [
+  { code: 'en', label: 'English' },
+  { code: 'id', label: 'Bahasa Indonesia' }
+];
+
+export function getInitialLang() {
+  if (typeof window === 'undefined') return 'en';
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'en' || saved === 'id') return saved;
+  } catch {}
+  const nav = String(navigator.language || '').toLowerCase();
+  return nav.startsWith('id') ? 'id' : 'en';
+}
+
+export function useLanguage() {
+  const [lang, setLangState] = useState(getInitialLang);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
+  }, [lang]);
+
+  useEffect(() => {
+    const onStorage = e => {
+      if (e.key === STORAGE_KEY && (e.newValue === 'en' || e.newValue === 'id')) {
+        setLangState(e.newValue);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  function setLang(next) {
+    const code = next === 'id' ? 'id' : 'en';
+    setLangState(code);
+    try {
+      localStorage.setItem(STORAGE_KEY, code);
+    } catch {}
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = code;
+    }
+  }
+
+  return { lang, setLang, t: TRANSLATIONS[lang] || TRANSLATIONS.en };
+}
+
+export const TRANSLATIONS = {
+  en: {
+    nav: {
+      features: 'Features',
+      howItWorks: 'How it works',
+      sdk: 'SDK',
+      dashboard: 'Dashboard',
+      openDashboard: 'Open Dashboard',
+      menu: 'Menu',
+      backHome: 'Back to Home'
+    },
+    hero: {
+      title: 'Stop alt accounts and VPN abuse at signup.',
+      subtitle:
+        'ASTGAT checks browser integrity, device fingerprints, and VPN traffic through one small SDK and REST API.',
+      primaryCta: 'Open Dashboard',
+      secondaryCta: 'Quick Start',
+      copy: 'Copy',
+      copied: 'Copied',
+      outcomes: 'Outcomes'
+    },
+    features: {
+      heading: 'Four checks, tuned per website',
+      subheading:
+        'Each website project has its own risk weights and thresholds, so you decide when to allow, review, or block.',
+      items: [
+        {
+          title: 'Browser Integrity',
+          description:
+            'Catches headless browsers, modified browser APIs, and mismatched GPU or OS signals before the form submits.'
+        },
+        {
+          title: 'Proof-of-Work',
+          description:
+            'Runs a SHA-256 CPU challenge in the browser, with optional Cloudflare Turnstile support to slow down signup bots.'
+        },
+        {
+          title: 'Alt Account Detection',
+          description:
+            'Matches repeat signups on the same device using hardware hashes, signed device cookies, and per-site IP history.'
+        },
+        {
+          title: 'VPN and Proxy Blocking',
+          description:
+            'Checks IPs locally against an offline database for VPNs, Tor exits, and datacenter ranges with no external lookup delay.'
+        }
+      ]
+    },
+    steps: {
+      heading: 'Integrate in three steps',
+      subheading: 'Works with standard HTML forms or hosted redirect flows.',
+      items: [
+        {
+          step: '01',
+          title: 'Create a project',
+          description:
+            'Add your website in the dashboard to get a Site Key, an API Key, and default risk rules.'
+        },
+        {
+          step: '02',
+          title: 'Add the widget',
+          description:
+            'Put one script tag inside your login or signup form. It collects signals and fills a hidden token field.'
+        },
+        {
+          step: '03',
+          title: 'Verify on submit',
+          description:
+            'Call siteVerify from your backend and allow the request, ask for 2FA, or reject it based on the returned status.'
+        }
+      ],
+      ctaTitle: 'Ready to protect your forms?',
+      ctaSubtitle: 'Open the dashboard to create a project and get your API keys.'
+    },
+    footer: {
+      dashboard: 'Dashboard',
+      columns: {
+        gettingStarted: 'Getting started',
+        developers: 'Developers',
+        legal: 'Legal',
+        resources: 'Resources'
+      },
+      links: {
+        createAccount: 'Create Account',
+        signIn: 'Sign In',
+        features: 'Features',
+        howItWorks: 'How it works',
+        sdkIntegration: 'SDK Integration',
+        restApi: 'REST API',
+        hostedVerify: 'Hosted Verify',
+        status: 'System Status',
+        privacyPolicy: 'Privacy Policy',
+        termsOfService: 'Terms of Service',
+        dataProtection: 'Data Retention',
+        quickStart: 'Quick Start'
+      },
+      languageLabel: 'Language',
+      copyright: 'ASTGAT Security Cloud.'
+    },
+    legal: {
+      lastUpdated: 'Last updated: November 24, 2026',
+      privacy: {
+        title: 'Privacy Policy',
+        intro:
+          'ASTGAT Security Cloud ("ASTGAT") helps website operators detect bots, VPN abuse, and duplicate accounts. This page explains what data ASTGAT collects, why it is collected, and how operators can delete it.',
+        sections: [
+          {
+            heading: '1. Data we collect',
+            body: 'When a user completes a check on a protected site, ASTGAT hashes browser and hardware attributes (such as WebGL renderer, Canvas output, AudioContext, screen size, and CPU count) and records the connection IP address and a signed device cookie. For developer accounts, we store your name, email address, and a salted scrypt password hash.'
+          },
+          {
+            heading: '2. Data we do not collect',
+            body: 'ASTGAT does not collect end-user passwords, local files, contacts, browsing history on other websites, or advertising IDs. We do not sell verification records to third parties.'
+          },
+          {
+            heading: '3. How data is used',
+            body: 'We process verification records on behalf of the website operator to flag bots, VPN or Tor connections, tampered browsers, and repeat signups from the same device.'
+          },
+          {
+            heading: '4. Retention and IP masking',
+            body: 'Each website operator sets their own log retention period (90 days by default) and can turn on IP masking so the last octet is truncated before storage. Operators can purge expired logs from the dashboard at any time.'
+          },
+          {
+            heading: '5. Erasure requests (GDPR and CCPA)',
+            body: 'End users can ask the website operator to delete their verification history. Operators can remove all records for a specific User ID directly from the ASTGAT dashboard.'
+          }
+        ]
+      },
+      terms: {
+        title: 'Terms of Service',
+        intro:
+          'By using ASTGAT Security Cloud, its APIs, SDKs, or Developer Dashboard, you agree to these terms.',
+        sections: [
+          {
+            heading: '1. Allowed use',
+            body: 'You may use ASTGAT for bot mitigation, fraud prevention, and multi-account detection on websites and apps that you own or have permission to protect.'
+          },
+          {
+            heading: '2. Credentials and API keys',
+            body: 'Keep your developer login, API keys, and webhook secrets private. If an API key leaks, rotate it in the dashboard right away.'
+          },
+          {
+            heading: '3. Prohibited use',
+            body: 'Do not use ASTGAT for ad tracking, do not violate local privacy laws, and do not attempt to overload or disrupt the service.'
+          },
+          {
+            heading: '4. No warranty',
+            body: 'ASTGAT is provided "as is". Risk scores and IP lookups are signals to help your backend decide what to do; you remain responsible for your own access and moderation decisions.'
+          },
+          {
+            heading: '5. Suspension and updates',
+            body: 'We may suspend accounts that abuse service limits or break these terms. If we update these terms, continuing to use ASTGAT means you accept the updated version.'
+          }
+        ]
+      }
+    }
+  },
+  id: {
+    nav: {
+      features: 'Fitur',
+      howItWorks: 'Cara Kerja',
+      sdk: 'SDK',
+      dashboard: 'Dasbor',
+      openDashboard: 'Buka Dasbor',
+      menu: 'Menu',
+      backHome: 'Kembali ke Beranda'
+    },
+    hero: {
+      title: 'Cegah akun ganda dan penyalahgunaan VPN saat pendaftaran.',
+      subtitle:
+        'ASTGAT memeriksa keaslian browser, sidik jari perangkat, dan trafik VPN lewat satu SDK ringan dan REST API.',
+      primaryCta: 'Buka Dasbor',
+      secondaryCta: 'Mulai Cepat',
+      copy: 'Salin',
+      copied: 'Disalin',
+      outcomes: 'Status'
+    },
+    features: {
+      heading: 'Empat pemeriksaan, bisa diatur per situs',
+      subheading:
+        'Setiap proyek situs punya bobot risiko dan batas sendiri, jadi Anda yang menentukan kapan mengizinkan, meninjau, atau memblokir.',
+      items: [
+        {
+          title: 'Keaslian Browser',
+          description:
+            'Mendeteksi headless browser, API browser yang dimodifikasi, dan sinyal GPU atau OS yang tidak cocok sebelum formulir dikirim.'
+        },
+        {
+          title: 'Proof-of-Work',
+          description:
+            'Menjalankan tantangan SHA-256 di browser, bisa dipadukan dengan Cloudflare Turnstile untuk menghambat bot pendaftaran.'
+        },
+        {
+          title: 'Deteksi Akun Ganda',
+          description:
+            'Mencocokkan pendaftaran berulang dari perangkat yang sama lewat hash perangkat keras, cookie perangkat, dan riwayat IP per situs.'
+        },
+        {
+          title: 'Blokir VPN dan Proxy',
+          description:
+            'Mengecek IP secara lokal menggunakan database offline untuk VPN, Tor, dan IP datacenter tanpa jeda ke layanan luar.'
+        }
+      ]
+    },
+    steps: {
+      heading: 'Pasang dalam tiga langkah',
+      subheading: 'Cocok untuk formulir HTML biasa maupun alur login redirect.',
+      items: [
+        {
+          step: '01',
+          title: 'Buat proyek situs',
+          description:
+            'Daftarkan situs Anda di dasbor untuk mendapatkan Site Key, API Key, dan aturan risiko bawaan.'
+        },
+        {
+          step: '02',
+          title: 'Sisipkan widget',
+          description:
+            'Tambahkan satu tag script di dalam form login atau daftar. Sinyal akan dikumpulkan otomatis ke input token.'
+        },
+        {
+          step: '03',
+          title: 'Cek di backend',
+          description:
+            'Panggil siteVerify dari server Anda lalu izinkan, minta 2FA, atau tolak permintaan sesuai status yang dikembalikan.'
+        }
+      ],
+      ctaTitle: 'Siap melindungi form Anda?',
+      ctaSubtitle: 'Buka dasbor untuk membuat proyek baru dan mengambil API key.'
+    },
+    footer: {
+      dashboard: 'Dasbor',
+      columns: {
+        gettingStarted: 'Mulai',
+        developers: 'Pengembang',
+        legal: 'Hukum',
+        resources: 'Lainnya'
+      },
+      links: {
+        createAccount: 'Buat Akun',
+        signIn: 'Masuk',
+        features: 'Fitur',
+        howItWorks: 'Cara Kerja',
+        sdkIntegration: 'Integrasi SDK',
+        restApi: 'REST API',
+        hostedVerify: 'Halaman Verifikasi',
+        status: 'Status Layanan',
+        privacyPolicy: 'Kebijakan Privasi',
+        termsOfService: 'Ketentuan Layanan',
+        dataProtection: 'Penyimpanan Data',
+        quickStart: 'Mulai Cepat'
+      },
+      languageLabel: 'Bahasa',
+      copyright: 'ASTGAT Security Cloud.'
+    },
+    legal: {
+      lastUpdated: 'Terakhir diperbarui: 24 November 2026',
+      privacy: {
+        title: 'Kebijakan Privasi',
+        intro:
+          'ASTGAT Security Cloud ("ASTGAT") membantu pemilik situs mendeteksi bot, penyalahgunaan VPN, dan akun ganda. Halaman ini menjelaskan data yang kami kumpulkan, kegunaannya, dan cara menghapusnya.',
+        sections: [
+          {
+            heading: '1. Data yang kami kumpulkan',
+            body: 'Saat pengguna melewati pemeriksaan di situs yang dilindungi, ASTGAT membuat hash satu arah dari atribut browser dan perangkat keras (seperti renderer WebGL, output Canvas, AudioContext, ukuran layar, dan jumlah CPU), lalu mencatat alamat IP serta cookie perangkat bertanda tangan. Untuk akun pengembang, kami menyimpan nama, email, dan hash kata sandi scrypt.'
+          },
+          {
+            heading: '2. Data yang tidak kami kumpulkan',
+            body: 'ASTGAT tidak mengambil kata sandi pengguna akhir, file lokal, kontak, riwayat kunjungan di situs lain, ataupun ID iklan. Kami tidak menjual data verifikasi ke pihak mana pun.'
+          },
+          {
+            heading: '3. Kegunaan data',
+            body: 'Data verifikasi diproses atas nama pemilik situs untuk menandai bot, koneksi VPN atau Tor, browser yang dimanipulasi, dan pendaftaran berulang dari perangkat yang sama.'
+          },
+          {
+            heading: '4. Masa simpan dan penyamaran IP',
+            body: 'Setiap pemilik situs dapat mengatur lama penyimpanan log sendiri (bawaan 90 hari) dan mengaktifkan penyamaran IP agar oktet terakhir dipotong sebelum disimpan. Log lama bisa dihapus kapan saja dari dasbor.'
+          },
+          {
+            heading: '5. Permintaan penghapusan data (GDPR dan CCPA)',
+            body: 'Pengguna akhir dapat meminta penghapusan riwayat verifikasi melalui pemilik situs. Pemilik situs bisa langsung menghapus semua catatan berdasarkan User ID dari dasbor ASTGAT.'
+          }
+        ]
+      },
+      terms: {
+        title: 'Ketentuan Layanan',
+        intro:
+          'Dengan menggunakan ASTGAT Security Cloud, API, SDK, atau Dasbor Pengembang, Anda menyetujui ketentuan di bawah ini.',
+        sections: [
+          {
+            heading: '1. Penggunaan yang diizinkan',
+            body: 'Anda dapat memakai ASTGAT untuk menahan bot, mencegah penyalahgunaan, dan mendeteksi akun ganda di situs atau aplikasi yang Anda miliki atau berhak Anda lindungi.'
+          },
+          {
+            heading: '2. Keamanan akun dan API key',
+            body: 'Jaga kerahasiaan akun pengembang, API key, dan webhook secret Anda. Jika API key bocor, segera ganti lewat fitur rotasi di dasbor.'
+          },
+          {
+            heading: '3. Larangan',
+            body: 'Jangan gunakan ASTGAT untuk pelacakan iklan, jangan melanggar aturan privasi yang berlaku, dan jangan mencoba membebani atau mengganggu layanan.'
+          },
+          {
+            heading: '4. Tanpa jaminan',
+            body: 'ASTGAT disediakan apa adanya. Skor risiko dan hasil cek IP bersifat membantu keputusan backend Anda; keputusan akhir untuk mengizinkan atau memblokir pengguna tetap berada di tangan Anda.'
+          },
+          {
+            heading: '5. Penangguhan dan pembaruan',
+            body: 'Kami dapat menangguhkan akun yang menyalahgunakan batas layanan atau melanggar ketentuan ini. Jika ketentuan diperbarui, penggunaan layanan selanjutnya berarti Anda menyetujui versi terbaru.'
+          }
+        ]
+      }
+    }
+  }
+};
