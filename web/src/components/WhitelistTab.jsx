@@ -27,7 +27,7 @@ export function WhitelistTab({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
       {/* Left 1/3: Add Rule */}
-      <section className="bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4 sm:p-5 space-y-4">
+      <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-4">
         <div>
           <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Add Allowlist Rule</h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -45,7 +45,7 @@ export function WhitelistTab({
         >
           <div>
             <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Rule Type</span>
-            <div className="grid grid-cols-3 gap-1 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-[#102060] p-0.5">
+            <div className="grid grid-cols-3 gap-1 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-0.5">
               {[
                 { id: 'ip', label: 'IP Address' },
                 { id: 'device', label: 'Device ID' },
@@ -116,8 +116,8 @@ export function WhitelistTab({
       </section>
 
       {/* Right 2/3: Active Allowlist Rules */}
-      <section className="lg:col-span-2 bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] overflow-hidden">
-        <div className="px-4 py-3.5 border-b border-zinc-200/80 dark:border-[#102060] flex flex-wrap items-center justify-between gap-3">
+      <section className="lg:col-span-2 bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Active Rules</h2>
             <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
@@ -166,7 +166,7 @@ export function WhitelistTab({
           <div tabIndex={0} role="region" aria-label="Active allowlist rules table" className="table-wrapper">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-500 dark:text-zinc-400 border-b border-zinc-200/80 dark:border-[#102060]">
+                <tr className="bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-500 dark:text-zinc-400 border-b border-zinc-200/80 dark:border-zinc-800">
                   <th className="py-2.5 px-4 font-medium">Type</th>
                   <th className="py-2.5 px-4 font-medium">Value</th>
                   <th className="py-2.5 px-4 font-medium">Note</th>

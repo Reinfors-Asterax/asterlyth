@@ -11,8 +11,8 @@ export default function LegalPage({ doc = 'privacy' }) {
   const content = doc === 'terms' ? t.legal.terms : t.legal.privacy;
 
   return (
-    <div className="min-h-screen bg-white dark:bg-black text-zinc-900 dark:text-[#F0F0F0] flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-zinc-200/80 dark:border-[#102060] bg-white/90 dark:bg-black/85 backdrop-blur-md">
+    <div className="min-h-screen bg-white dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 flex flex-col">
+      <header className="sticky top-0 z-30 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-[#09090b]/90 backdrop-blur-sm">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <a
             href="/"

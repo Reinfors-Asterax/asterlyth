@@ -116,7 +116,7 @@ Body:
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* Left 5/12: Credentials + Response Reference */}
       <div className="lg:col-span-5 space-y-5">
-        <section className="bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4 sm:p-5 space-y-4">
+        <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">API Credentials</h2>
@@ -193,7 +193,7 @@ Body:
           </div>
 
           <details
-            className="astgat-disclosure pt-3 border-t border-zinc-200/70 dark:border-[#102060]"
+            className="astgat-disclosure pt-3 border-t border-zinc-200/70 dark:border-zinc-800"
             defaultOpen={Boolean(activeProject.webhookUrl)}
           >
             <summary className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md py-0.5">
@@ -285,24 +285,24 @@ Body:
           </details>
         </section>
 
-        <section className="bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4 sm:p-5 space-y-3">
+        <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-3">
           <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">SiteVerify Response</h3>
           <div className="grid grid-cols-3 gap-2 text-xs">
-            <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-[#102060] bg-zinc-50/70 dark:bg-zinc-900">
+            <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900">
               <div className="inline-flex items-center gap-1.5 font-mono font-semibold text-zinc-900 dark:text-zinc-100">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 passed
               </div>
               <div className="text-zinc-500 dark:text-zinc-400 mt-0.5">Allow request</div>
             </div>
-            <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-[#102060] bg-zinc-50/70 dark:bg-zinc-900">
+            <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900">
               <div className="inline-flex items-center gap-1.5 font-mono font-semibold text-zinc-900 dark:text-zinc-100">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                 review
               </div>
               <div className="text-zinc-500 dark:text-zinc-400 mt-0.5">Require 2FA</div>
             </div>
-            <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-[#102060] bg-zinc-50/70 dark:bg-zinc-900">
+            <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900">
               <div className="inline-flex items-center gap-1.5 font-mono font-semibold text-zinc-900 dark:text-zinc-100">
                 <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                 blocked
@@ -323,11 +323,11 @@ Body:
       </div>
 
       {/* Right 7/12: Tabbed SDK Integration (including Vibecoder AI Prompt) */}
-      <section className="lg:col-span-7 bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4 sm:p-5 space-y-4">
+      <section className="lg:col-span-7 bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">SDK Integration</h2>
 
-          <div className="inline-flex flex-wrap rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-[#102060] p-0.5 text-xs">
+          <div className="inline-flex flex-wrap rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-0.5 text-xs">
             {[
               { id: 'vibecoder', label: 'AI Prompt' },
               { id: 'enterprise', label: '2-Step (Form)' },
