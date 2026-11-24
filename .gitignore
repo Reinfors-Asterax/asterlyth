@@ -8,3 +8,8 @@ data/
 *.backup-*
 logs/
 tmp/
+
+# Build artifacts
+dist/
+build/
+out/
