@@ -1,3 +1,7 @@
+// SSRF guard for developer-configured webhook URLs.
+// 1) validateWebhookUrlSyntax() runs when saving a project/webhook.
+// 2) assertPublicWebhookDestination() resolves DNS right before fetch() to block DNS rebinding
+//    to loopback, RFC1918, CGNAT, or cloud metadata (169.254.169.254) addresses.
 const dns = require('node:dns/promises');
 const net = require('node:net');
 

@@ -1,0 +1,23 @@
+name: Refresh Merged-IP.mmdb on Vercel
+
+on:
+  schedule:
+    # Runs daily at 03:00 UTC (10:00 WIB)
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger-vercel-rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Vercel Deploy Hook
+        env:
+          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$VERCEL_DEPLOY_HOOK_URL" ]; then
+            echo "VERCEL_DEPLOY_HOOK_URL secret is not set. Skipping."
+            exit 0
+          fi
+          curl -fsSL -X POST "$VERCEL_DEPLOY_HOOK_URL"
+          echo ""
+          echo "Triggered Vercel rebuild to bundle latest Merged-IP.mmdb."

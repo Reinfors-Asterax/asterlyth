@@ -98,3 +98,49 @@ test('scoreCandidate & findHighestRisk score matching device and IP', () => {
   assert.equal(match.score, 100);
   assert.equal(match.record.user_id, 'other_user');
 });
+
+test('scoreCandidate caps hardware-only matches from unrelated IPs/cookies but scores same /24 subnet', () => {
+  const baseRecord = {
+    user_id: 'other_user',
+    server_device_id: 'sdid_other',
+    device_fingerprint: 'hw_' + '1'.repeat(20),
+    gpu_hash: 'gpu_' + '2'.repeat(16),
+    cpu_hash: 'cpu_' + '3'.repeat(16),
+    webgl_caps: '16384_16384_4096_1024',
+    cpu_cores: 16,
+    environment_hash: 'a'.repeat(64),
+    media_capabilities_hash: 'b'.repeat(64),
+    ip_address: '203.0.113.10',
+    verified_at: new Date().toISOString()
+  };
+
+  // Unrelated user with identical laptop specs on a different IP and cookie -> capped at 45
+  const stranger = scoreCandidate({
+    serverDeviceId: 'sdid_stranger',
+    deviceFingerprint: baseRecord.device_fingerprint,
+    gpuHash: baseRecord.gpu_hash,
+    cpuHash: baseRecord.cpu_hash,
+    webglCaps: baseRecord.webgl_caps,
+    cpu: 16,
+    environmentHash: baseRecord.environment_hash,
+    mediaCapabilitiesHash: baseRecord.media_capabilities_hash,
+    ipAddress: '198.51.100.77'
+  }, baseRecord);
+  assert.equal(stranger.score, 45);
+  assert.ok(stranger.signals.some(s => s.label.includes('capped')));
+
+  // Same laptop specs on the same /24 subnet -> strong link, full score (not capped)
+  const sameNet = scoreCandidate({
+    serverDeviceId: 'sdid_cleared',
+    deviceFingerprint: baseRecord.device_fingerprint,
+    gpuHash: baseRecord.gpu_hash,
+    cpuHash: baseRecord.cpu_hash,
+    webglCaps: baseRecord.webgl_caps,
+    cpu: 16,
+    environmentHash: baseRecord.environment_hash,
+    mediaCapabilitiesHash: baseRecord.media_capabilities_hash,
+    ipAddress: '203.0.113.99'
+  }, baseRecord);
+  assert.equal(sameNet.score, 100);
+  assert.ok(sameNet.signals.some(s => s.label.includes('/24')));
+});

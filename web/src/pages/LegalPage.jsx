@@ -1,8 +1,9 @@
 import React from 'react';
-import { ArrowLeft, Moon, Shield, Sun } from 'lucide-react';
+import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import { useColorScheme } from '../lib/theme';
 import { useLanguage } from '../lib/i18n';
 import { SiteFooter } from '../components/SiteFooter';
+import { BrandLogo } from '../components/BrandLogo';
 
 export default function LegalPage({ doc = 'privacy' }) {
   const { theme, toggleTheme } = useColorScheme();
@@ -17,10 +18,8 @@ export default function LegalPage({ doc = 'privacy' }) {
             href="/"
             className="inline-flex items-center gap-2 text-zinc-900 dark:text-zinc-100 font-semibold tracking-tight rounded-md"
           >
-            <span className="w-6 h-6 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center shrink-0">
-              <Shield className="w-3.5 h-3.5" aria-hidden="true" />
-            </span>
-            <span className="text-sm">ASTGAT</span>
+            <BrandLogo size="sm" />
+            <span className="text-sm tracking-wide">ASTERLYTH</span>
           </a>
 
           <div className="flex items-center gap-2">

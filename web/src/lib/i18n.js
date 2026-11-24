@@ -87,7 +87,7 @@ export const TRANSLATIONS = {
     hero: {
       title: 'Stop alt accounts and VPN abuse at signup.',
       subtitle:
-        'ASTGAT checks browser integrity, device fingerprints, and VPN traffic through one small SDK and REST API.',
+        'ASTERLYTH checks browser integrity, device fingerprints, and VPN traffic through one small SDK and REST API.',
       primaryCta: 'Open Dashboard',
       secondaryCta: 'Quick Start',
       copy: 'Copy',
@@ -114,12 +114,12 @@ export const TRANSLATIONS = {
       heading: 'Common questions',
       items: [
         {
-          q: 'How does ASTGAT work without image puzzles?',
+          q: 'How does ASTERLYTH work without image puzzles?',
           a: 'Instead of asking visitors to click traffic lights, the widget runs a short SHA-256 Proof-of-Work in a background WebWorker and checks browser APIs, hardware signals, and IP reputation.'
         },
         {
-          q: 'Does ASTGAT depend on Cloudflare Turnstile or Google reCAPTCHA?',
-          a: 'No. ASTGAT runs its own verification widget, Proof-of-Work solver, and offline IP database. Your forms do not load third-party CAPTCHA scripts.'
+          q: 'Does ASTERLYTH depend on Cloudflare Turnstile or Google reCAPTCHA?',
+          a: 'No. ASTERLYTH runs its own verification widget, Proof-of-Work solver, and offline IP database. Your forms do not load third-party CAPTCHA scripts.'
         },
         {
           q: 'Can I set different rules for each website?',
@@ -127,7 +127,7 @@ export const TRANSLATIONS = {
         },
         {
           q: 'How is user data stored and deleted?',
-          a: 'ASTGAT stores one-way hardware hashes and connection logs per project. You can enable IP octet masking, set automatic retention windows, or erase all records for a User ID in one click.'
+          a: 'ASTERLYTH stores one-way hardware hashes and connection logs per project. You can enable IP octet masking, set automatic retention windows, or erase all records for a User ID in one click.'
         }
       ]
     },
@@ -207,22 +207,22 @@ export const TRANSLATIONS = {
         quickStart: 'Quick Start'
       },
       languageLabel: 'Language',
-      copyright: 'ASTGAT Security Cloud.'
+      copyright: 'ASTERLYTH Security Cloud.'
     },
     legal: {
       lastUpdated: 'Last updated: November 24, 2026',
       privacy: {
         title: 'Privacy Policy',
         intro:
-          'ASTGAT Security Cloud ("ASTGAT") helps website operators detect bots, VPN abuse, and duplicate accounts. This page explains what data ASTGAT collects, why it is collected, and how operators can delete it.',
+          'ASTERLYTH Security Cloud ("ASTERLYTH") helps website operators detect bots, VPN abuse, and duplicate accounts. This page explains what data ASTERLYTH collects, why it is collected, and how operators can delete it.',
         sections: [
           {
             heading: '1. Data we collect',
-            body: 'When a user completes a check on a protected site, ASTGAT hashes browser and hardware attributes (such as WebGL renderer, Canvas output, AudioContext, screen size, and CPU count) and records the connection IP address and a signed device cookie. For developer accounts, we store your name, email address, and a salted scrypt password hash.'
+            body: 'When a user completes a check on a protected site, ASTERLYTH hashes browser and hardware attributes (such as WebGL renderer, Canvas output, AudioContext, screen size, and CPU count) and records the connection IP address and a signed device cookie. For developer accounts, we store your name, email address, and a salted scrypt password hash.'
           },
           {
             heading: '2. Data we do not collect',
-            body: 'ASTGAT does not collect end-user passwords, local files, contacts, browsing history on other websites, or advertising IDs. We do not sell verification records to third parties.'
+            body: 'ASTERLYTH does not collect end-user passwords, local files, contacts, browsing history on other websites, or advertising IDs. We do not sell verification records to third parties.'
           },
           {
             heading: '3. How data is used',
@@ -234,18 +234,18 @@ export const TRANSLATIONS = {
           },
           {
             heading: '5. Erasure requests (GDPR and CCPA)',
-            body: 'End users can ask the website operator to delete their verification history. Operators can remove all records for a specific User ID directly from the ASTGAT dashboard.'
+            body: 'End users can ask the website operator to delete their verification history. Operators can remove all records for a specific User ID directly from the ASTERLYTH dashboard.'
           }
         ]
       },
       terms: {
         title: 'Terms of Service',
         intro:
-          'By using ASTGAT Security Cloud, its APIs, SDKs, or Developer Dashboard, you agree to these terms.',
+          'By using ASTERLYTH Security Cloud, its APIs, SDKs, or Developer Dashboard, you agree to these terms.',
         sections: [
           {
             heading: '1. Allowed use',
-            body: 'You may use ASTGAT for bot mitigation, fraud prevention, and multi-account detection on websites and apps that you own or have permission to protect.'
+            body: 'You may use ASTERLYTH for bot mitigation, fraud prevention, and multi-account detection on websites and apps that you own or have permission to protect.'
           },
           {
             heading: '2. Credentials and API keys',
@@ -253,15 +253,15 @@ export const TRANSLATIONS = {
           },
           {
             heading: '3. Prohibited use',
-            body: 'Do not use ASTGAT for ad tracking, do not violate local privacy laws, and do not attempt to overload or disrupt the service.'
+            body: 'Do not use ASTERLYTH for ad tracking, do not violate local privacy laws, and do not attempt to overload or disrupt the service.'
           },
           {
             heading: '4. No warranty',
-            body: 'ASTGAT is provided "as is". Risk scores and IP lookups are signals to help your backend decide what to do; you remain responsible for your own access and moderation decisions.'
+            body: 'ASTERLYTH is provided "as is". Risk scores and IP lookups are signals to help your backend decide what to do; you remain responsible for your own access and moderation decisions.'
           },
           {
             heading: '5. Suspension and updates',
-            body: 'We may suspend accounts that abuse service limits or break these terms. If we update these terms, continuing to use ASTGAT means you accept the updated version.'
+            body: 'We may suspend accounts that abuse service limits or break these terms. If we update these terms, continuing to use ASTERLYTH means you accept the updated version.'
           }
         ]
       }
@@ -306,7 +306,7 @@ export const TRANSLATIONS = {
     hero: {
       title: 'Cegah akun ganda dan penyalahgunaan VPN saat pendaftaran.',
       subtitle:
-        'ASTGAT memeriksa keaslian browser, sidik jari perangkat, dan trafik VPN lewat satu SDK ringan dan REST API.',
+        'ASTERLYTH memeriksa keaslian browser, sidik jari perangkat, dan trafik VPN lewat satu SDK ringan dan REST API.',
       primaryCta: 'Buka Dasbor',
       secondaryCta: 'Mulai Cepat',
       copy: 'Salin',
@@ -333,12 +333,12 @@ export const TRANSLATIONS = {
       heading: 'Pertanyaan umum',
       items: [
         {
-          q: 'Bagaimana ASTGAT bekerja tanpa teka-teki gambar?',
+          q: 'Bagaimana ASTERLYTH bekerja tanpa teka-teki gambar?',
           a: 'Alih-alih menyuruh pengunjung memilih gambar lampu lalu lintas, widget menjalankan tantangan Proof-of-Work SHA-256 singkat di WebWorker sambil mengecek API browser, sinyal perangkat, dan reputasi IP.'
         },
         {
-          q: 'Apakah ASTGAT bergantung pada Cloudflare Turnstile atau Google reCAPTCHA?',
-          a: 'Tidak. ASTGAT menjalankan widget verifikasi, solver Proof-of-Work, dan database IP offline sendiri. Formulir Anda tidak perlu memuat skrip CAPTCHA pihak ketiga.'
+          q: 'Apakah ASTERLYTH bergantung pada Cloudflare Turnstile atau Google reCAPTCHA?',
+          a: 'Tidak. ASTERLYTH menjalankan widget verifikasi, solver Proof-of-Work, dan database IP offline sendiri. Formulir Anda tidak perlu memuat skrip CAPTCHA pihak ketiga.'
         },
         {
           q: 'Apakah aturan risiko bisa dibedakan per situs?',
@@ -346,7 +346,7 @@ export const TRANSLATIONS = {
         },
         {
           q: 'Bagaimana data pengguna disimpan dan dihapus?',
-          a: 'ASTGAT menyimpan hash perangkat satu arah dan log koneksi per proyek. Anda bisa menyamarkan oktet terakhir IP, mengatur lama simpan otomatis, atau menghapus semua data untuk satu User ID dalam sekali klik.'
+          a: 'ASTERLYTH menyimpan hash perangkat satu arah dan log koneksi per proyek. Anda bisa menyamarkan oktet terakhir IP, mengatur lama simpan otomatis, atau menghapus semua data untuk satu User ID dalam sekali klik.'
         }
       ]
     },
@@ -426,22 +426,22 @@ export const TRANSLATIONS = {
         quickStart: 'Mulai Cepat'
       },
       languageLabel: 'Bahasa',
-      copyright: 'ASTGAT Security Cloud.'
+      copyright: 'ASTERLYTH Security Cloud.'
     },
     legal: {
       lastUpdated: 'Terakhir diperbarui: 24 November 2026',
       privacy: {
         title: 'Kebijakan Privasi',
         intro:
-          'ASTGAT Security Cloud ("ASTGAT") membantu pemilik situs mendeteksi bot, penyalahgunaan VPN, dan akun ganda. Halaman ini menjelaskan data yang kami kumpulkan, kegunaannya, dan cara menghapusnya.',
+          'ASTERLYTH Security Cloud ("ASTERLYTH") membantu pemilik situs mendeteksi bot, penyalahgunaan VPN, dan akun ganda. Halaman ini menjelaskan data yang kami kumpulkan, kegunaannya, dan cara menghapusnya.',
         sections: [
           {
             heading: '1. Data yang kami kumpulkan',
-            body: 'Saat pengguna melewati pemeriksaan di situs yang dilindungi, ASTGAT membuat hash satu arah dari atribut browser dan perangkat keras (seperti renderer WebGL, output Canvas, AudioContext, ukuran layar, dan jumlah CPU), lalu mencatat alamat IP serta cookie perangkat bertanda tangan. Untuk akun pengembang, kami menyimpan nama, email, dan hash kata sandi scrypt.'
+            body: 'Saat pengguna melewati pemeriksaan di situs yang dilindungi, ASTERLYTH membuat hash satu arah dari atribut browser dan perangkat keras (seperti renderer WebGL, output Canvas, AudioContext, ukuran layar, dan jumlah CPU), lalu mencatat alamat IP serta cookie perangkat bertanda tangan. Untuk akun pengembang, kami menyimpan nama, email, dan hash kata sandi scrypt.'
           },
           {
             heading: '2. Data yang tidak kami kumpulkan',
-            body: 'ASTGAT tidak mengambil kata sandi pengguna akhir, file lokal, kontak, riwayat kunjungan di situs lain, ataupun ID iklan. Kami tidak menjual data verifikasi ke pihak mana pun.'
+            body: 'ASTERLYTH tidak mengambil kata sandi pengguna akhir, file lokal, kontak, riwayat kunjungan di situs lain, ataupun ID iklan. Kami tidak menjual data verifikasi ke pihak mana pun.'
           },
           {
             heading: '3. Kegunaan data',
@@ -453,18 +453,18 @@ export const TRANSLATIONS = {
           },
           {
             heading: '5. Permintaan penghapusan data (GDPR dan CCPA)',
-            body: 'Pengguna akhir dapat meminta penghapusan riwayat verifikasi melalui pemilik situs. Pemilik situs bisa langsung menghapus semua catatan berdasarkan User ID dari dasbor ASTGAT.'
+            body: 'Pengguna akhir dapat meminta penghapusan riwayat verifikasi melalui pemilik situs. Pemilik situs bisa langsung menghapus semua catatan berdasarkan User ID dari dasbor ASTERLYTH.'
           }
         ]
       },
       terms: {
         title: 'Ketentuan Layanan',
         intro:
-          'Dengan menggunakan ASTGAT Security Cloud, API, SDK, atau Dasbor Pengembang, Anda menyetujui ketentuan di bawah ini.',
+          'Dengan menggunakan ASTERLYTH Security Cloud, API, SDK, atau Dasbor Pengembang, Anda menyetujui ketentuan di bawah ini.',
         sections: [
           {
             heading: '1. Penggunaan yang diizinkan',
-            body: 'Anda dapat memakai ASTGAT untuk menahan bot, mencegah penyalahgunaan, dan mendeteksi akun ganda di situs atau aplikasi yang Anda miliki atau berhak Anda lindungi.'
+            body: 'Anda dapat memakai ASTERLYTH untuk menahan bot, mencegah penyalahgunaan, dan mendeteksi akun ganda di situs atau aplikasi yang Anda miliki atau berhak Anda lindungi.'
           },
           {
             heading: '2. Keamanan akun dan API key',
@@ -472,11 +472,11 @@ export const TRANSLATIONS = {
           },
           {
             heading: '3. Larangan',
-            body: 'Jangan gunakan ASTGAT untuk pelacakan iklan, jangan melanggar aturan privasi yang berlaku, dan jangan mencoba membebani atau mengganggu layanan.'
+            body: 'Jangan gunakan ASTERLYTH untuk pelacakan iklan, jangan melanggar aturan privasi yang berlaku, dan jangan mencoba membebani atau mengganggu layanan.'
           },
           {
             heading: '4. Tanpa jaminan',
-            body: 'ASTGAT disediakan apa adanya. Skor risiko dan hasil cek IP bersifat membantu keputusan backend Anda; keputusan akhir untuk mengizinkan atau memblokir pengguna tetap berada di tangan Anda.'
+            body: 'ASTERLYTH disediakan apa adanya. Skor risiko dan hasil cek IP bersifat membantu keputusan backend Anda; keputusan akhir untuk mengizinkan atau memblokir pengguna tetap berada di tangan Anda.'
           },
           {
             heading: '5. Penangguhan dan pembaruan',

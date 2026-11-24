@@ -1,6 +1,6 @@
 import React from 'react';
-import { Shield } from 'lucide-react';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { BrandLogo } from './BrandLogo';
 
 export function SiteFooter({ lang, setLang, t }) {
   const f = t.footer;
@@ -14,10 +14,8 @@ export function SiteFooter({ lang, setLang, t }) {
             href="/"
             className="inline-flex items-center gap-2.5 text-white font-semibold tracking-tight rounded-md"
           >
-            <span className="w-7 h-7 rounded-md bg-emerald-500 text-zinc-950 flex items-center justify-center shrink-0">
-              <Shield className="w-4 h-4" aria-hidden="true" />
-            </span>
-            <span className="text-sm uppercase tracking-wider font-bold">ASTGAT</span>
+            <BrandLogo size="md" />
+            <span className="text-sm uppercase tracking-wider font-bold">ASTERLYTH</span>
           </a>
 
           <a

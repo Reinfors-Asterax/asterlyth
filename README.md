@@ -1,57 +1,157 @@
-# ASTGAT Verification Platform (SDK + API)
+# ASTERLYTH
 
-Standalone anti-alt, browser integrity, Proof-of-Work, and VPN/Proxy verification service for websites.
+Standalone anti-bot, anti-alt, browser integrity, and VPN/proxy verification platform. Built with Node.js/Express, MariaDB or SQLite, and a React 19 + Tailwind v4 dashboard.
 
-## Features
-- **Browser Integrity & Anti-Tamper**: Validates Canvas stability, WebGL renderer/extensions, AudioContext, WebAssembly, font profile, timing jitter, and native API integrity.
-- **Anti-Bot Proof-of-Work & Turnstile**: SHA-256 CPU challenge (`POW_DIFFICULTY`) plus optional Cloudflare Turnstile verification.
-- **Multi-Account / Alt Detection**: Scores device fingerprint, signed server device cookie (`aa_device`), GPU/CPU/environment/media hashes, and IP history per website.
-- **Offline VPN / Proxy / Tor / Datacenter Detection**: Uses `Merged-IP.mmdb` (`maxmind`) with optional ProxyCheck fallback.
-- **SDK + REST API + Webhooks**: Includes a Browser Client SDK (`/sdk/astgat.js`), Node.js Server SDK (`sdk/node/index.js`), hosted `/verify` page, and HMAC-SHA256 signed webhooks.
+## What's Inside
 
-## Quick Start
+- **Drop-in Widget (`/sdk/astgat.js`)**: Shadow DOM verification widget with a background WebWorker SHA-256 Proof-of-Work challenge, automation checks, and hardware/browser signal collection. No third-party CAPTCHA provider required.
+- **Multi-Account / Alt Detection**: Per-project risk scoring across signed device cookies (`aa_device`), hardware fingerprints, GPU/CPU/environment/media hashes, and IP history.
+- **Offline VPN / Proxy / Datacenter Detection**: Reads `Merged-IP.mmdb` locally with optional ProxyCheck fallback.
+- **Developer Dashboard (`/dashboard`)**: Manage multiple website projects, toggle and simulate protection rules, inspect audit logs, manage allowlists, test webhooks, and copy SDK snippets (including an AI prompt tab).
+- **Hosted Verify Page (`/verify`)**: Optional standalone verification page with English and Bahasa Indonesia auto-detection.
 
-1. Copy `.env.example` to `.env` and configure `SESSION_SECRET` / `ADMIN_SECRET`.
-2. Start the server:
-   ```bash
-   npm start
-   ```
-3. Create an API key for a website:
-   ```bash
-   npm run key:create -- "My Website" "https://mywebsite.com/webhooks/astgat"
-   ```
+## Project Structure
 
-## Website Integration
+```text
+api/
+  index.js                     # Vercel serverless entry point (reuses Express app across warm invocations)
+sdk/
+  browser/astgat.js            # Client-side Shadow DOM widget + signal collector + WebWorker PoW
+  node/index.js                # Server-side Node.js SDK (AstgatClient)
+src/
+  index.js                     # Local / VPS HTTP server entry point
+  config/runtimeConfig.js      # Env var parsing and defaults
+  database/db.js               # Unified async DB layer (SQLite for local/tests, MariaDB/MySQL for prod)
+  server/
+    app.js                     # Express setup, rate limiting, security headers, SPA fallback
+    routes/
+      apiV1Routes.js           # Server-to-server API (/api/v1/siteverify, /sessions, /verify-token, /ip)
+      gatewayRoutes.js         # Browser-facing challenge endpoints (/api/gateway/context, /verify)
+      dashboardRoutes.js       # Developer auth, project CRUD, analytics, logs, allowlist, webhook test
+  services/
+    verificationService.js     # Core 10-step verification pipeline, HMAC tokens, webhook dispatcher
+    browserSignalValidation.js # Signal validation, anti-tamper checks, and weighted alt scoring
+    vpnDetector.js             # Local Merged-IP.mmdb lookup + optional ProxyCheck fallback
+    urlSafety.js               # SSRF protection for outbound webhook URLs
+    mailer.js                  # Password reset emails via Resend (logs to console in dev)
+web/
+  src/
+    main.jsx                   # Client router (/, /dashboard, /verify, /privacy, /terms)
+    App.jsx                    # Dashboard shell
+    hooks/useDashboard.js      # Dashboard state & API handlers
+    components/                # Dashboard tabs, simulator, modals, charts, language switcher
+    pages/                     # LandingPage, VerifyPage, LegalPage
+    lib/                       # i18n (EN/ID), theme, API helpers, top-layer dialog helpers
+test/                          # Node built-in test runner suites (node --test)
+```
 
-### 1. Backend (Node.js SDK)
+## Local Setup
+
+Requires **Node.js 22**.
+
+```bash
+# 1. Install backend and frontend dependencies
+npm install
+npm --prefix web install
+
+# 2. Configure environment variables
+cp .env.example .env
+# Edit .env: set SESSION_SECRET, and set DB_TYPE=sqlite if you don't want to run MariaDB locally.
+
+# 3. Build the React frontend (served by Express from web/dist)
+npm run build:web
+
+# 4. Start the server
+npm run dev
+```
+
+For active frontend work, run `npm run dev` in one terminal and `npm run dev:web` in another (Vite proxies API calls or serves on its dev port).
+
+### Running Tests
+
+```bash
+npm test
+```
+
+Tests run against an in-memory SQLite database via Node's built-in `node:test` runner and do not require an external database.
+
+## Environment Variables
+
+See `.env.example` for the full list. The important ones:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | HTTP port for local/VPS runs |
+| `WEB_URL` | `http://localhost:3000` | Public base URL used in reset emails and hosted verify links |
+| `SESSION_SECRET` | *(required in prod)* | HMAC secret for developer cookies, challenge nonces, and `vtk_` tokens |
+| `ADMIN_SECRET` | *(empty)* | Enables `POST /api/v1/admin/keys` provisioning when set |
+| `DB_TYPE` | `sqlite` | `sqlite`, `mariadb`, or `mysql` |
+| `DB_PATH` | `./data/astgat.sqlite` | SQLite file path (ignored when using MariaDB/MySQL) |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL` | — | MariaDB/MySQL connection settings |
+| `IP_MMDB_PATH` | `./Merged-IP.mmdb` | Path to local MaxMind MMDB database for VPN/datacenter lookups |
+| `PROXYCHECK_API_KEY` | *(empty)* | Optional fallback for ambiguous IPs when MMDB is inconclusive |
+| `POW_DIFFICULTY` | `4` | Default SHA-256 leading hex zeroes (overridable per project in dashboard) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | *(empty)* | Password reset email delivery via Resend (prints link to console if empty) |
+| `ALLOW_REGISTRATION` | `true` | Set to `false` to lock down new developer signups |
+
+## Integration Flows
+
+### 1. Drop-in Widget + `siteverify` (Recommended)
+
+Add the widget to any HTML form using your project's public `siteKey` (`astgat_pk_...`):
+
+```html
+<script src="https://your-astgat-domain.com/sdk/astgat.js" defer></script>
+
+<form action="/signup" method="POST">
+  <input type="email" name="email" required />
+  <div class="astgat-widget"
+    data-sitekey="astgat_pk_your_site_key"
+    data-mode="managed"
+    data-theme="auto">
+  </div>
+  <button type="submit">Sign Up</button>
+</form>
+```
+
+When the check completes, the widget injects a hidden `<input name="astgat-token" value="vtk_...">` into the form. Verify and consume that one-time token on your backend:
+
 ```js
 const { AstgatClient } = require('./sdk/node');
 
 const astgat = new AstgatClient({
   apiKey: process.env.ASTGAT_API_KEY,
-  baseUrl: 'https://verify.yourdomain.com'
+  baseUrl: 'https://your-astgat-domain.com'
 });
 
-// Create a verification session for your user
+const check = await astgat.siteVerify({
+  token: req.body['astgat-token'],
+  userId: user.id
+});
+
+if (check.status === 'blocked') {
+  return res.status(403).json({ error: 'Verification blocked' });
+}
+```
+
+### 2. Hosted Session Flow (`/verify`)
+
+If you prefer redirecting users to the hosted `/verify` page instead of embedding the widget:
+
+```js
 const session = await astgat.createSession({
   userId: 'user_12345',
-  redirectUrl: 'https://mywebsite.com/auth/verified',
-  policy: { blockVpn: true, requireDesktop: false }
+  redirectUrl: 'https://myapp.com/auth/callback'
 });
+// Redirect the user to session.verifyUrl
 
-// Verify a one-time token returned from the client
-const verified = await astgat.verifyToken(tokenFromClient);
+// On callback, redeem the one-time token:
+const verified = await astgat.verifyToken(req.query.verification_token);
 ```
 
-### 2. Frontend (Browser SDK)
-```html
-<script src="https://verify.yourdomain.com/sdk/astgat.js"></script>
-<script>
-  // Headless verification
-  const outcome = await AstgatVerify.verify({
-    baseUrl: 'https://verify.yourdomain.com',
-    sessionId: 'ses_...'
-  });
-  // Send outcome.verificationToken to your backend
-</script>
-```
+## Notes for Contributors
+
+- **Stateless tokens + DB replay protection**: Challenge nonces and `vtk_` tokens are HMAC-SHA256 signed so any serverless instance can verify them without sticky sessions. One-time consumption is enforced in both memory and the `consumed_tokens` DB table so replay fails across cold starts.
+- **Vercel serverless**: `api/index.js` wraps the Express app and skips eager `Merged-IP.mmdb` loading on boot so cold starts stay fast (the MMDB loads lazily on the first IP check). `vercel.json` pins the function region to `sin1`.
+- **Webhook security**: Outbound webhooks are checked against private/loopback/metadata IP ranges (both syntax and resolved DNS) in `src/services/urlSafety.js`, with `redirect: 'manual'` to block redirect-based SSRF. Requests are signed with `X-ASTGAT-Signature: sha256=<hmac>`.
+- **Dual DB compatibility**: `src/database/db.js` exposes the same async interface for both `better-sqlite3` and `mysql2`. If you add a new query or column, make sure you update both the SQLite and MariaDB branches and run `npm test`.

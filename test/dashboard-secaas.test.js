@@ -62,7 +62,8 @@ test('Developer Auth, SecaaS Dashboard, and Custom Scoring Weights', async () =>
     db,
     verificationService,
     checkVpn,
-    sessionSecret: 'test-dashboard-secret'
+    sessionSecret: 'test-dashboard-secret',
+    requireAuthPow: false
   });
 
   const server = await new Promise(resolve => {
@@ -235,7 +236,8 @@ test('Forgot & Reset Password flow invalidates old sessions and prevents token r
     verificationService,
     checkVpn,
     sessionSecret: 'test-reset-secret',
-    mailer
+    mailer,
+    requireAuthPow: false
   });
 
   const server = await new Promise(resolve => {
@@ -335,7 +337,8 @@ test('Dashboard analytics, profile/password update, allowedOrigins CORS, paginat
     db,
     verificationService,
     checkVpn,
-    sessionSecret: 'test-v2-secret'
+    sessionSecret: 'test-v2-secret',
+    requireAuthPow: false
   });
 
   const server = await new Promise(resolve => {
@@ -418,6 +421,83 @@ test('Dashboard analytics, profile/password update, allowedOrigins CORS, paginat
     const listRes = await fetch(`${baseUrl}/api/dashboard/projects`, { headers: { Cookie: cookie } });
     const listData = await listRes.json();
     assert.equal(listData.projects.length, 0);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    db.close();
+  }
+});
+
+test('Dashboard auth PoW blocks missing/replayed challenges and accepts valid solution', async () => {
+  const db = createDatabase(':memory:');
+  const checkVpn = async () => false;
+  checkVpn.inspect = async ip => ({ ip, blocked: false });
+
+  const verificationService = createVerificationService({
+    db,
+    checkVpn,
+    sessionSecret: 'test-pow-auth-secret',
+    powDifficulty: 2
+  });
+
+  const app = createApp({
+    db,
+    verificationService,
+    checkVpn,
+    sessionSecret: 'test-pow-auth-secret',
+    requireAuthPow: true
+  });
+
+  const server = await new Promise(resolve => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+
+  try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    const ua = 'TestBrowser/1.0';
+
+    // 1. Missing PoW is rejected with 403
+    const blockedReg = await fetch(`${baseUrl}/api/dashboard/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': ua },
+      body: JSON.stringify({ name: 'Bot User', email: 'bot@example.com', password: 'password123' })
+    });
+    assert.equal(blockedReg.status, 403);
+
+    // 2. Fetch challenge & solve PoW
+    const chRes = await fetch(`${baseUrl}/api/dashboard/auth/challenge`, {
+      headers: { 'User-Agent': ua }
+    });
+    assert.equal(chRes.status, 200);
+    const ch = await chRes.json();
+    assert.equal(ch.required, true);
+    const solution = solvePowSync(ch.challenge, ch.difficulty);
+
+    // 3. Valid PoW succeeds
+    const okReg = await fetch(`${baseUrl}/api/dashboard/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': ua },
+      body: JSON.stringify({
+        name: 'Real Dev',
+        email: 'real@example.com',
+        password: 'password123',
+        powToken: ch.powToken,
+        powSolution: solution
+      })
+    });
+    assert.equal(okReg.status, 201);
+
+    // 4. Replaying the same PoW token fails with 403
+    const replayLogin = await fetch(`${baseUrl}/api/dashboard/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': ua },
+      body: JSON.stringify({
+        email: 'real@example.com',
+        password: 'password123',
+        powToken: ch.powToken,
+        powSolution: solution
+      })
+    });
+    assert.equal(replayLogin.status, 403);
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();

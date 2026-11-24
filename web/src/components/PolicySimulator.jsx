@@ -18,6 +18,12 @@ const SCENARIOS = [
     signals: ['recentIp']
   },
   {
+    id: 'stranger-laptop',
+    label: 'Same Specs (Stranger)',
+    labelId: 'Spek Sama (Orang Lain)',
+    signals: ['deviceFingerprint', 'gpuHash', 'cpuHash', 'environmentHash']
+  },
+  {
     id: 'alt',
     label: 'Alt Account (Same PC)',
     labelId: 'Akun Alt (PC Sama)',
@@ -74,11 +80,13 @@ export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
 
   const reviewThreshold = policyForm.reviewThreshold ?? 40;
   const blockThreshold = policyForm.blockThreshold ?? 70;
+  const capHardwareOnly = policyForm.capHardwareOnly !== false;
+  const hardwareOnlyCap = Math.max(0, Math.min(45, blockThreshold - 5));
   const weights = policyForm.weights || {};
 
   const getWeight = key => weights[key] ?? defaultWeights[key] ?? 0;
 
-  const { score, outcome, breakdown } = useMemo(() => {
+  const { score, outcome, breakdown, capped } = useMemo(() => {
     const items = selectedSignals.map(key => {
       const meta = ALL_SIGNALS.find(s => s.key === key);
       const pts = getWeight(key);
@@ -88,10 +96,18 @@ export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
         points: pts
       };
     });
-    const total = Math.min(100, items.reduce((acc, item) => acc + item.points, 0));
+    const hasStrongLink = selectedSignals.some(k => (
+      k === 'serverDeviceId' || k === 'recentIp' || k === 'historicalIp'
+    ));
+    const hasIntegritySignal = selectedSignals.some(k => (
+      ['browserTamper', 'osRendererMismatch', 'platformUaMismatch', 'softwareGpu', 'wasmUnavailable', 'canvasRandomized'].includes(k)
+    ));
+    const rawTotal = Math.min(100, items.reduce((acc, item) => acc + item.points, 0));
+    const shouldCap = capHardwareOnly && !hasStrongLink && !hasIntegritySignal && rawTotal > hardwareOnlyCap;
+    const total = shouldCap ? hardwareOnlyCap : rawTotal;
     const status = total >= blockThreshold ? 'blocked' : total >= reviewThreshold ? 'review' : 'passed';
-    return { score: total, outcome: status, breakdown: items };
-  }, [selectedSignals, weights, defaultWeights, reviewThreshold, blockThreshold, isId]);
+    return { score: total, outcome: status, breakdown: items, capped: shouldCap };
+  }, [selectedSignals, weights, defaultWeights, reviewThreshold, blockThreshold, capHardwareOnly, hardwareOnlyCap, isId]);
 
   const warnings = useMemo(() => {
     const list = [];
@@ -218,6 +234,7 @@ export function PolicySimulator({ lang = 'en', policyForm, defaultWeights }) {
             )}
           </div>
           <span className="font-mono text-[10px] tabular-nums shrink-0">
+            {capped ? (isId ? `Dibatasi maks ${hardwareOnlyCap} · ` : `Capped at ${hardwareOnlyCap} · `) : ''}
             Review {reviewThreshold} · Block {blockThreshold}
           </span>
         </div>

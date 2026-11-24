@@ -7,6 +7,8 @@ const { createGatewayRouter } = require('./routes/gatewayRoutes');
 const { createDashboardRouter } = require('./routes/dashboardRoutes');
 const { createMailer } = require('../services/mailer');
 
+// Lightweight in-memory fixed-window limiter.
+// Fine for single-node/VPS and warm serverless instances; swap for Redis if running high-volume multi-region.
 function createRateLimiter({ windowMs, max, prefix }) {
   const buckets = new Map();
   setInterval(() => {
@@ -25,6 +27,7 @@ function createRateLimiter({ windowMs, max, prefix }) {
     bucket.count += 1;
     buckets.set(key, bucket);
 
+    // Cap map size so an IP spray can't grow memory unbounded
     if (buckets.size > 50_000) {
       const oldest = buckets.keys().next().value;
       if (oldest) buckets.delete(oldest);
@@ -51,7 +54,8 @@ function createApp({
   resendApiKey = '',
   emailFrom = '',
   mailer = null,
-  allowRegistration = true
+  allowRegistration = true,
+  requireAuthPow = process.env.NODE_ENV !== 'test'
 }) {
   const app = express();
   app.set('trust proxy', trustProxy);
@@ -63,8 +67,24 @@ function createApp({
     if (req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
+    // Only deny framing and apply HTML CSP on page routes; /api and /sdk are embedded cross-origin by customer sites
     if (!req.path.startsWith('/api/') && !req.path.startsWith('/sdk/')) {
       res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader(
+        'Content-Security-Policy',
+        [
+          "default-src 'self'",
+          "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+          "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' data: blob:",
+          "font-src 'self' data:",
+          "worker-src 'self' blob:",
+          "connect-src 'self'",
+          "object-src 'none'",
+          "base-uri 'self'",
+          "frame-ancestors 'none'"
+        ].join('; ')
+      );
     }
     next();
   });
@@ -101,6 +121,14 @@ function createApp({
 
   const webDistDir = path.join(__dirname, '../../web/dist');
   app.use('/assets', express.static(path.join(webDistDir, 'assets'), { maxAge: '1y', immutable: true }));
+  app.get('/logo.webp', (_req, res) => {
+    const logoFile = path.join(webDistDir, 'logo.webp');
+    if (!fs.existsSync(logoFile)) return res.status(404).end();
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+    return res.sendFile(logoFile);
+  });
 
   const serveReactApp = (_req, res) => {
     const reactEntry = path.join(webDistDir, 'index.html');
@@ -131,7 +159,7 @@ function createApp({
 
   app.use('/api/gateway', createGatewayRouter({ db, verificationService }));
   app.use('/api/v1', createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret }));
-  app.use('/api/dashboard', createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret, mailer: resolvedMailer, allowRegistration }));
+  app.use('/api/dashboard', createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret, mailer: resolvedMailer, allowRegistration, requireAuthPow }));
 
   return app;
 }
