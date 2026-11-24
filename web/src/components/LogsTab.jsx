@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { Download, Eye, EyeOff, RefreshCw } from 'lucide-react';
 
 export function LogsTab({
   activeProject,
@@ -20,13 +20,14 @@ export function LogsTab({
   const filteredLogs = logs.filter(r => statusFilter === 'all' || r.status === statusFilter);
 
   return (
-    <div className="space-y-5">
-      <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200/80 dark:border-neutral-800 shadow-sm p-5">
+    <div className="space-y-6">
+      {/* IP Reputation Inspector */}
+      <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
           <div>
-            <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">IP Reputation Inspector</h2>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-              Inspect any IP against VPN/Proxy/Tor/ASN
+            <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">IP Reputation Inspector</h2>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Query offline MMDB &amp; ASN reputation for VPN, Proxy, Tor, or hosting signals
             </p>
           </div>
           <form onSubmit={onIpCheck} className="flex gap-2 w-full md:w-96">
@@ -37,12 +38,12 @@ export function LogsTab({
               enterKeyHint="search"
               value={ipInput}
               onChange={e => setIpInput(e.target.value)}
-              placeholder="e.g. 1.1.1.1 or 8.8.8.8"
-              className="flex-1 px-3 py-2 text-xs font-mono bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg focus:border-neutral-900 dark:focus:border-emerald-500"
+              placeholder="1.1.1.1 or 8.8.8.8"
+              className="flex-1 px-3 py-1.5 text-xs font-mono bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 rounded-md"
             />
             <button
               type="submit"
-              className="px-4 py-2 bg-neutral-900 dark:bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 dark:hover:bg-emerald-500 shrink-0 cursor-pointer"
+              className="px-3.5 py-1.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-md text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-white shrink-0 cursor-pointer"
             >
               Inspect
             </button>
@@ -50,47 +51,51 @@ export function LogsTab({
         </div>
 
         {ipResult && (
-          <div className="mt-4 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className={`px-2 py-0.5 rounded font-bold uppercase ${
-                ipResult.blocked
-                  ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300'
-                  : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-              }`}>
+          <div className="mt-4 pt-4 border-t border-zinc-200/70 dark:border-zinc-800 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-zinc-900 dark:text-zinc-100">
+                <span className={`w-1.5 h-1.5 rounded-full ${ipResult.blocked ? 'bg-red-500' : 'bg-emerald-500'}`} />
                 {ipResult.blocked ? 'Blocked' : 'Allowed'}
               </span>
               {ipResult.offline?.asn && (
-                <span className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-mono">
+                <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono">
                   {ipResult.offline.asn}
                 </span>
               )}
               {ipResult.offline?.provider && (
-                <span className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
                   {ipResult.offline.provider}
                 </span>
               )}
               {['vpn', 'proxy', 'tor', 'anonymous', 'hosting', 'cdn'].filter(f => ipResult.offline?.[f]).map(f => (
-                <span key={f} className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-semibold uppercase text-[10px]">
+                <span key={f} className="px-1.5 py-0.5 rounded border border-amber-300/70 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-mono uppercase text-[10px]">
                   {f}
                 </span>
               ))}
             </div>
-            <pre className="p-3.5 rounded-lg bg-neutral-900 dark:bg-neutral-950 border border-transparent dark:border-neutral-800 text-neutral-100 text-[11px] overflow-auto max-h-64">
+            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-[11px] font-mono overflow-auto max-h-60">
               {JSON.stringify(ipResult, null, 2)}
             </pre>
           </div>
         )}
-      </div>
+      </section>
 
-      <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200/80 dark:border-neutral-800 shadow-sm p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">Verification Audit Logs</h2>
-          <div className="flex flex-wrap gap-2">
+      {/* Audit Logs Table */}
+      <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Verification Audit Logs</h2>
+            <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
+              ({filteredLogs.length})
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Filter logs by status"
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg"
+              className="px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 rounded-md"
             >
               <option value="all">All Statuses</option>
               <option value="passed">Passed</option>
@@ -102,7 +107,7 @@ export function LogsTab({
                 e.preventDefault();
                 onRefreshLogs(activeProject.id, userFilter);
               }}
-              className="flex gap-2"
+              className="flex gap-1.5"
             >
               <input
                 type="search"
@@ -112,13 +117,13 @@ export function LogsTab({
                 value={userFilter}
                 onChange={e => setUserFilter(e.target.value)}
                 placeholder="Filter by User ID..."
-                className="px-3 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg"
+                className="px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 rounded-md"
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-neutral-200 dark:border-neutral-700 rounded-lg text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw className="w-3.5 h-3.5 text-zinc-400" />
                 Refresh
               </button>
             </form>
@@ -126,89 +131,94 @@ export function LogsTab({
               type="button"
               aria-pressed={revealIps}
               onClick={() => setRevealIps(v => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-neutral-200 dark:border-neutral-700 rounded-lg text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-800 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
             >
-              {revealIps ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {revealIps ? <EyeOff className="w-3.5 h-3.5 text-zinc-400" /> : <Eye className="w-3.5 h-3.5 text-zinc-400" />}
               {revealIps ? 'Blur IPs' : 'Reveal IPs'}
             </button>
             <button
               type="button"
               onClick={() => onExportCsv(filteredLogs)}
-              className="px-3 py-1.5 border border-neutral-200 dark:border-neutral-700 rounded-lg text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-800 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
             >
-              Export CSV
+              <Download className="w-3.5 h-3.5 text-zinc-400" />
+              CSV
             </button>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+        <div tabIndex={0} role="region" aria-label="Verification audit logs table" className="table-wrapper max-h-[560px]">
+          <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-neutral-200 dark:border-neutral-800 text-[10px] font-bold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
-                <th className="py-2.5 pr-4">User ID</th>
-                <th className="py-2.5 pr-4">Status</th>
-                <th className="py-2.5 pr-4">Score</th>
-                <th className="py-2.5 pr-4">Flags</th>
-                <th className="py-2.5 pr-4">IP Address</th>
-                <th className="py-2.5 pr-4">Matched</th>
-                <th className="py-2.5 pr-4">Timestamp</th>
-                <th className="py-2.5 text-right">Details</th>
+              <tr className="bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 border-b border-zinc-200/80 dark:border-zinc-800">
+                <th className="py-2.5 px-4 font-medium">User ID</th>
+                <th className="py-2.5 px-4 font-medium">Status</th>
+                <th className="py-2.5 px-4 font-medium">Score</th>
+                <th className="py-2.5 px-4 font-medium">Flags</th>
+                <th className="py-2.5 px-4 font-medium">IP Address</th>
+                <th className="py-2.5 px-4 font-medium">Matched</th>
+                <th className="py-2.5 px-4 font-medium">Timestamp</th>
+                <th className="py-2.5 px-4 font-medium text-right">Details</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800/80">
+            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/70">
               {filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-8 text-center text-neutral-400 dark:text-neutral-500">No verification records match this filter.</td>
-                </tr>
-              ) : filteredLogs.map(row => (
-                <tr key={row.id} className="hover:bg-neutral-50/70 dark:hover:bg-neutral-800/40">
-                  <td className="py-3 pr-4 font-mono font-medium text-neutral-800 dark:text-neutral-100">{row.user_id}</td>
-                  <td className="py-3 pr-4">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                      row.status === 'passed'
-                        ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                        : row.status === 'review'
-                          ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-                          : 'bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300'
-                    }`}>
-                      {row.status}
-                    </span>
-                  </td>
-                  <td className="py-3 pr-4 font-semibold text-neutral-800 dark:text-neutral-200 tabular-nums">{row.risk_score}/100</td>
-                  <td className="py-3 pr-4 space-x-1">
-                    {row.is_vpn ? <span className="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-[10px] font-semibold">VPN</span> : null}
-                    {row.is_alt ? <span className="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-[10px] font-semibold">ALT</span> : null}
-                    {row.is_mobile ? <span className="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-[10px] font-semibold">MOBILE</span> : null}
-                    {!row.is_vpn && !row.is_alt && !row.is_mobile && <span className="text-neutral-400 dark:text-neutral-500">—</span>}
-                  </td>
-                  <td className="py-3 pr-4 font-mono text-neutral-600 dark:text-neutral-300">
-                    <span
-                      tabIndex={revealIps ? undefined : 0}
-                      data-revealed={revealIps ? 'true' : 'false'}
-                      data-touch-reveal="true"
-                      className="ip-privacy-reveal rounded"
-                    >
-                      {row.ip_address}
-                    </span>
-                  </td>
-                  <td className="py-3 pr-4 font-mono text-neutral-600 dark:text-neutral-300">{row.matched_user_id || '—'}</td>
-                  <td className="py-3 pr-4 text-neutral-400 dark:text-neutral-500 tabular-nums">{new Date(row.verified_at).toLocaleString()}</td>
-                  <td className="py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => onSelectLog(row)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
-                    >
-                      <Eye className="w-3 h-3" />
-                      Details
-                    </button>
+                  <td colSpan="8" className="py-10 text-center text-zinc-400 dark:text-zinc-500">
+                    No verification records match this filter.
                   </td>
                 </tr>
-              ))}
+              ) : filteredLogs.map(row => {
+                const dotColor =
+                  row.status === 'passed'
+                    ? 'bg-emerald-500'
+                    : row.status === 'review'
+                      ? 'bg-amber-500'
+                      : 'bg-red-500';
+                return (
+                  <tr key={row.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/35">
+                    <td className="py-2.5 px-4 font-mono font-medium text-zinc-900 dark:text-zinc-100 whitespace-nowrap">{row.user_id}</td>
+                    <td className="py-2.5 px-4 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 capitalize text-zinc-700 dark:text-zinc-200 font-medium">
+                        <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} aria-hidden="true" />
+                        {row.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-zinc-700 dark:text-zinc-200 tabular-nums whitespace-nowrap">{row.risk_score}/100</td>
+                    <td className="py-2.5 px-4 space-x-1 whitespace-nowrap">
+                      {row.is_vpn ? <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono text-[10px]">VPN</span> : null}
+                      {row.is_alt ? <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono text-[10px]">ALT</span> : null}
+                      {row.is_mobile ? <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono text-[10px]">MOBILE</span> : null}
+                      {!row.is_vpn && !row.is_alt && !row.is_mobile && <span className="text-zinc-400 dark:text-zinc-600">—</span>}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
+                      <span
+                        tabIndex={revealIps ? undefined : 0}
+                        data-revealed={revealIps ? 'true' : 'false'}
+                        data-touch-reveal="true"
+                        className="ip-privacy-reveal rounded"
+                      >
+                        {row.ip_address}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-zinc-500 dark:text-zinc-400 whitespace-nowrap">{row.matched_user_id || '—'}</td>
+                    <td className="py-2.5 px-4 text-zinc-500 dark:text-zinc-400 tabular-nums whitespace-nowrap">{new Date(row.verified_at).toLocaleString()}</td>
+                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => onSelectLog(row)}
+                        className="px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                      >
+                        Inspect
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
