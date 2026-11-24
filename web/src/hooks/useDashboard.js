@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
+
+const PAGE_SIZE = 50;
 
 export function useDashboard() {
   const [booting, setBooting] = useState(true);
@@ -8,6 +10,11 @@ export function useDashboard() {
   const [projects, setProjects] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [logs, setLogs] = useState([]);
+  const [hasMoreLogs, setHasMoreLogs] = useState(false);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [projectLoading, setProjectLoading] = useState(false);
+  const [analytics, setAnalytics] = useState([]);
+  const [analyticsDays, setAnalyticsDays] = useState(7);
   const [toast, setToast] = useState(null);
 
   // Auth state
@@ -25,11 +32,15 @@ export function useDashboard() {
   // Modals
   const [showNewModal, setShowNewModal] = useState(false);
   const [newProj, setNewProj] = useState({ siteName: '', webhookUrl: '' });
+  const [showProjectModal, setShowProjectModal] = useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
   const [confirmState, setConfirmState] = useState(null);
 
   // Scoring & Webhook
   const [policyForm, setPolicyForm] = useState(null);
   const [webhookInput, setWebhookInput] = useState('');
+  const [webhookTesting, setWebhookTesting] = useState(false);
+  const [webhookTestResult, setWebhookTestResult] = useState(null);
 
   // Logs, IP check & Whitelist
   const [userFilter, setUserFilter] = useState('');
@@ -41,6 +52,15 @@ export function useDashboard() {
   const [wlForm, setWlForm] = useState({ type: 'ip', value: '', note: '' });
 
   const activeProject = projects.find(p => p.id === activeId) || null;
+
+  const hasUnsavedPolicy = useMemo(() => {
+    if (!activeProject || !policyForm) return false;
+    try {
+      return JSON.stringify(policyForm) !== JSON.stringify(activeProject.settings || {});
+    } catch {
+      return false;
+    }
+  }, [activeProject, policyForm]);
 
   function notify(message) {
     setToast({ id: Date.now(), message });
@@ -64,15 +84,32 @@ export function useDashboard() {
     }
   }
 
-  async function loadProjectLogs(projectId, filterUser = '') {
+  async function loadProjectLogs(projectId, search = '', { status = statusFilter, offset = 0, append = false } = {}) {
     if (!projectId) return;
+    setLogsLoading(true);
     try {
-      const qs = filterUser ? `?userId=${encodeURIComponent(filterUser)}` : '';
-      const res = await api(`/api/dashboard/projects/${projectId}/verifications${qs}`);
-      setLogs(res.verifications || []);
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
+      if (search?.trim()) params.set('search', search.trim());
+      if (status && status !== 'all') params.set('status', status);
+      const res = await api(`/api/dashboard/projects/${projectId}/verifications?${params.toString()}`);
+      const nextRows = res.verifications || [];
+      setLogs(prev => (append ? [...prev, ...nextRows] : nextRows));
+      setHasMoreLogs(Boolean(res.hasMore));
       setProjects(prev => prev.map(p => (p.id === projectId ? { ...p, stats: res.stats } : p)));
     } catch (err) {
       notify(err.message);
+    } finally {
+      setLogsLoading(false);
+    }
+  }
+
+  async function loadAnalytics(projectId, days = analyticsDays) {
+    if (!projectId) return;
+    try {
+      const res = await api(`/api/dashboard/projects/${projectId}/analytics?days=${days}`);
+      setAnalytics(res.series || []);
+    } catch {
+      setAnalytics([]);
     }
   }
 
@@ -91,13 +128,28 @@ export function useDashboard() {
   }, []);
 
   useEffect(() => {
-    if (activeProject) {
-      setPolicyForm(structuredClone(activeProject.settings || {}));
-      setWebhookInput(activeProject.webhookUrl || '');
-      loadProjectLogs(activeProject.id, '');
-      loadWhitelist(activeProject.id);
-    }
+    if (!activeProject) return;
+    setPolicyForm(structuredClone(activeProject.settings || {}));
+    setWebhookInput(activeProject.webhookUrl || '');
+    setWebhookTestResult(null);
+    setProjectLoading(true);
+    Promise.all([
+      loadProjectLogs(activeProject.id, '', { status: 'all', offset: 0, append: false }),
+      loadWhitelist(activeProject.id),
+      loadAnalytics(activeProject.id, analyticsDays)
+    ]).finally(() => setProjectLoading(false));
   }, [activeId]);
+
+  useEffect(() => {
+    if (activeProject) {
+      loadAnalytics(activeProject.id, analyticsDays);
+    }
+  }, [analyticsDays]);
+
+  function handleLoadMoreLogs() {
+    if (!activeProject || logsLoading || !hasMoreLogs) return;
+    loadProjectLogs(activeProject.id, userFilter, { status: statusFilter, offset: logs.length, append: true });
+  }
 
   async function handleAddWhitelist({ type, value, note }) {
     if (!activeProject || !value?.trim()) return;
@@ -107,7 +159,7 @@ export function useDashboard() {
         body: JSON.stringify({ type, value: value.trim(), note: note?.trim() || '' })
       });
       setWhitelist(prev => [res.entry, ...prev.filter(e => e.id !== res.entry.id)]);
-      notify(`Whitelisted ${type}: ${value.trim()}`);
+      notify(`Allowlisted ${type}: ${value.trim()}`);
     } catch (err) {
       notify(err.message);
     }
@@ -136,7 +188,10 @@ export function useDashboard() {
           const res = await api(`/api/dashboard/projects/${activeProject.id}/verifications?userId=${encodeURIComponent(userId)}`, {
             method: 'DELETE'
           });
-          await loadProjectLogs(activeProject.id, userFilter);
+          await Promise.all([
+            loadProjectLogs(activeProject.id, userFilter, { status: statusFilter }),
+            loadAnalytics(activeProject.id, analyticsDays)
+          ]);
           notify(`Erased ${res.deletedCount} record(s) for ${userId}`);
         } catch (err) {
           notify(err.message);
@@ -149,7 +204,10 @@ export function useDashboard() {
     if (!activeProject) return;
     try {
       const res = await api(`/api/dashboard/projects/${activeProject.id}/verifications`, { method: 'DELETE' });
-      await loadProjectLogs(activeProject.id, userFilter);
+      await Promise.all([
+        loadProjectLogs(activeProject.id, userFilter, { status: statusFilter }),
+        loadAnalytics(activeProject.id, analyticsDays)
+      ]);
       notify(`Purged ${res.deletedCount} expired record(s)`);
     } catch (err) {
       notify(err.message);
@@ -210,6 +268,36 @@ export function useDashboard() {
     setProjects([]);
   }
 
+  async function handleUpdateProfile(name) {
+    try {
+      const res = await api('/api/dashboard/auth/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ name })
+      });
+      setDeveloper(res.developer);
+      notify('Profile updated');
+      return true;
+    } catch (err) {
+      notify(err.message);
+      return false;
+    }
+  }
+
+  async function handleChangePassword(currentPassword, newPassword) {
+    try {
+      const res = await api('/api/dashboard/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword })
+      });
+      setDeveloper(res.developer);
+      notify('Password updated');
+      return true;
+    } catch (err) {
+      notify(err.message);
+      return false;
+    }
+  }
+
   async function handleCreateProject(e) {
     e.preventDefault();
     try {
@@ -230,6 +318,46 @@ export function useDashboard() {
     }
   }
 
+  async function handleUpdateProject({ siteName, status }) {
+    if (!activeProject) return false;
+    try {
+      const res = await api(`/api/dashboard/projects/${activeProject.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ siteName, status })
+      });
+      setProjects(prev => prev.map(p => (p.id === res.project.id ? res.project : p)));
+      notify('Project updated');
+      return true;
+    } catch (err) {
+      notify(err.message);
+      return false;
+    }
+  }
+
+  function handleDeleteProject() {
+    if (!activeProject) return;
+    const target = activeProject;
+    setShowProjectModal(false);
+    setConfirmState({
+      title: 'Delete Website Project',
+      message: `Permanently delete "${target.siteName}", its API keys, allowlist, and all verification logs? This cannot be undone.`,
+      confirmLabel: 'Delete Project',
+      onConfirm: async () => {
+        try {
+          await api(`/api/dashboard/projects/${target.id}`, { method: 'DELETE' });
+          setProjects(prev => {
+            const next = prev.filter(p => p.id !== target.id);
+            setActiveId(next[0]?.id || null);
+            return next;
+          });
+          notify(`Deleted ${target.siteName}`);
+        } catch (err) {
+          notify(err.message);
+        }
+      }
+    });
+  }
+
   async function handleSavePolicy() {
     if (!activeProject || !policyForm) return;
     try {
@@ -238,10 +366,16 @@ export function useDashboard() {
         body: JSON.stringify({ settings: policyForm })
       });
       setProjects(prev => prev.map(p => (p.id === res.project.id ? res.project : p)));
-      notify('Scoring & security policy saved');
+      setPolicyForm(structuredClone(res.project.settings || {}));
+      notify('Protection rules saved');
     } catch (err) {
       notify(err.message);
     }
+  }
+
+  function handleDiscardPolicy() {
+    if (!activeProject) return;
+    setPolicyForm(structuredClone(activeProject.settings || {}));
   }
 
   async function handleSaveWebhook() {
@@ -252,9 +386,27 @@ export function useDashboard() {
         body: JSON.stringify({ webhookUrl: webhookInput.trim() || null })
       });
       setProjects(prev => prev.map(p => (p.id === res.project.id ? res.project : p)));
+      setWebhookTestResult(null);
       notify('Webhook URL saved');
     } catch (err) {
       notify(err.message);
+    }
+  }
+
+  async function handleTestWebhook() {
+    if (!activeProject || webhookTesting) return;
+    setWebhookTesting(true);
+    setWebhookTestResult(null);
+    try {
+      const res = await api(`/api/dashboard/projects/${activeProject.id}/test-webhook`, {
+        method: 'POST'
+      });
+      setWebhookTestResult(res);
+      notify(res.delivered ? `Webhook delivered (HTTP ${res.status})` : 'Webhook test failed');
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setWebhookTesting(false);
     }
   }
 
@@ -334,6 +486,12 @@ export function useDashboard() {
     setActiveId,
     activeProject,
     logs,
+    hasMoreLogs,
+    logsLoading,
+    projectLoading,
+    analytics,
+    analyticsDays,
+    setAnalyticsDays,
     toast,
     setToast,
     notify,
@@ -350,12 +508,19 @@ export function useDashboard() {
     setShowNewModal,
     newProj,
     setNewProj,
+    showProjectModal,
+    setShowProjectModal,
+    showAccountModal,
+    setShowAccountModal,
     confirmState,
     setConfirmState,
     policyForm,
     setPolicyForm,
+    hasUnsavedPolicy,
     webhookInput,
     setWebhookInput,
+    webhookTesting,
+    webhookTestResult,
     userFilter,
     setUserFilter,
     statusFilter,
@@ -369,15 +534,22 @@ export function useDashboard() {
     wlForm,
     setWlForm,
     loadProjectLogs,
+    handleLoadMoreLogs,
     handleAddWhitelist,
     handleRemoveWhitelist,
     handleEraseUser,
     handlePurgeExpired,
     handleAuthSubmit,
     handleLogout,
+    handleUpdateProfile,
+    handleChangePassword,
     handleCreateProject,
+    handleUpdateProject,
+    handleDeleteProject,
     handleSavePolicy,
+    handleDiscardPolicy,
     handleSaveWebhook,
+    handleTestWebhook,
     handleRotateKey,
     handleLaunchTest,
     inspectIpAddress,

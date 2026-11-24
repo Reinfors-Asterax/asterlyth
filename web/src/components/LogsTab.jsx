@@ -13,6 +13,9 @@ export function LogsTab({
   statusFilter,
   setStatusFilter,
   onRefreshLogs,
+  onLoadMoreLogs,
+  hasMoreLogs,
+  logsLoading,
   onExportCsv,
   onSelectLog
 }) {
@@ -39,7 +42,11 @@ export function LogsTab({
             <select
               aria-label="Filter logs by status"
               value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value)}
+              onChange={e => {
+                const next = e.target.value;
+                setStatusFilter(next);
+                onRefreshLogs(activeProject.id, userFilter, { status: next, offset: 0, append: false });
+              }}
               className="px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 rounded-md"
             >
               <option value="all">All Statuses</option>
@@ -50,25 +57,26 @@ export function LogsTab({
             <form
               onSubmit={e => {
                 e.preventDefault();
-                onRefreshLogs(activeProject.id, userFilter);
+                onRefreshLogs(activeProject.id, userFilter, { status: statusFilter, offset: 0, append: false });
               }}
               className="flex gap-1.5"
             >
               <input
                 type="search"
-                aria-label="Filter logs by User ID"
+                aria-label="Search by User ID, IP, or device fingerprint"
                 enterKeyHint="search"
                 spellCheck={false}
                 value={userFilter}
                 onChange={e => setUserFilter(e.target.value)}
-                placeholder="Filter by User ID..."
+                placeholder="User ID, IP, or fingerprint..."
                 className="px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 rounded-md"
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+                disabled={logsLoading}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-zinc-400" />
+                <RefreshCw className={`w-3.5 h-3.5 text-zinc-400 ${logsLoading ? 'animate-spin' : ''}`} />
                 Refresh
               </button>
             </form>
@@ -163,6 +171,19 @@ export function LogsTab({
             </tbody>
           </table>
         </div>
+
+        {hasMoreLogs && (
+          <div className="px-4 py-3 border-t border-zinc-200/80 dark:border-zinc-800 flex justify-center">
+            <button
+              type="button"
+              disabled={logsLoading}
+              onClick={onLoadMoreLogs}
+              className="px-4 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
+            >
+              {logsLoading ? 'Loading...' : 'Load More Records'}
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Secondary Tool: Collapsible IP Inspector */}

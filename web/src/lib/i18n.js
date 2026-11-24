@@ -78,6 +78,7 @@ export const TRANSLATIONS = {
       features: 'Features',
       howItWorks: 'How it works',
       sdk: 'SDK',
+      faq: 'FAQ',
       dashboard: 'Dashboard',
       openDashboard: 'Open Dashboard',
       menu: 'Menu',
@@ -91,7 +92,44 @@ export const TRANSLATIONS = {
       secondaryCta: 'Quick Start',
       copy: 'Copy',
       copied: 'Copied',
-      outcomes: 'Outcomes'
+      outcomes: 'Outcomes',
+      demoLabel: 'Live widget preview',
+      demoIdle: 'Verify you are human',
+      demoChecking: 'Checking browser...',
+      demoPassed: 'Verified',
+      demoReset: 'Reset',
+      demoHint: 'Click the box to run a local SHA-256 Proof-of-Work check.'
+    },
+    sdkTabs: {
+      heading: 'Drop into any stack',
+      subheading: 'Use the embeddable widget on your form, then verify the one-time token on your server.',
+      tablistLabel: 'SDK integration examples',
+      tabs: [
+        { id: 'html', label: 'HTML Form' },
+        { id: 'node', label: 'Node.js' },
+        { id: 'curl', label: 'cURL' }
+      ]
+    },
+    faq: {
+      heading: 'Common questions',
+      items: [
+        {
+          q: 'How does ASTGAT work without image puzzles?',
+          a: 'Instead of asking visitors to click traffic lights, the widget runs a short SHA-256 Proof-of-Work in a background WebWorker and checks browser APIs, hardware signals, and IP reputation.'
+        },
+        {
+          q: 'Does ASTGAT depend on Cloudflare Turnstile or Google reCAPTCHA?',
+          a: 'No. ASTGAT runs its own verification widget, Proof-of-Work solver, and offline IP database. Your forms do not load third-party CAPTCHA scripts.'
+        },
+        {
+          q: 'Can I set different rules for each website?',
+          a: 'Yes. Each website project in the dashboard has its own Site Key, API Key, risk weights, review and block thresholds, allowlist, and log retention period.'
+        },
+        {
+          q: 'How is user data stored and deleted?',
+          a: 'ASTGAT stores one-way hardware hashes and connection logs per project. You can enable IP octet masking, set automatic retention windows, or erase all records for a User ID in one click.'
+        }
+      ]
     },
     features: {
       heading: 'Four checks, tuned per website',
@@ -259,6 +297,7 @@ export const TRANSLATIONS = {
       features: 'Fitur',
       howItWorks: 'Cara Kerja',
       sdk: 'SDK',
+      faq: 'FAQ',
       dashboard: 'Dasbor',
       openDashboard: 'Buka Dasbor',
       menu: 'Menu',
@@ -272,7 +311,44 @@ export const TRANSLATIONS = {
       secondaryCta: 'Mulai Cepat',
       copy: 'Salin',
       copied: 'Disalin',
-      outcomes: 'Status'
+      outcomes: 'Status',
+      demoLabel: 'Pratinjau widget langsung',
+      demoIdle: 'Verifikasi Anda bukan bot',
+      demoChecking: 'Memeriksa browser...',
+      demoPassed: 'Terverifikasi',
+      demoReset: 'Ulangi',
+      demoHint: 'Klik kotak untuk mencoba tantangan Proof-of-Work SHA-256 secara lokal.'
+    },
+    sdkTabs: {
+      heading: 'Cocok untuk stack apa saja',
+      subheading: 'Pasang widget di form Anda, lalu verifikasi token sekali pakai di server.',
+      tablistLabel: 'Contoh integrasi SDK',
+      tabs: [
+        { id: 'html', label: 'Form HTML' },
+        { id: 'node', label: 'Node.js' },
+        { id: 'curl', label: 'cURL' }
+      ]
+    },
+    faq: {
+      heading: 'Pertanyaan umum',
+      items: [
+        {
+          q: 'Bagaimana ASTGAT bekerja tanpa teka-teki gambar?',
+          a: 'Alih-alih menyuruh pengunjung memilih gambar lampu lalu lintas, widget menjalankan tantangan Proof-of-Work SHA-256 singkat di WebWorker sambil mengecek API browser, sinyal perangkat, dan reputasi IP.'
+        },
+        {
+          q: 'Apakah ASTGAT bergantung pada Cloudflare Turnstile atau Google reCAPTCHA?',
+          a: 'Tidak. ASTGAT menjalankan widget verifikasi, solver Proof-of-Work, dan database IP offline sendiri. Formulir Anda tidak perlu memuat skrip CAPTCHA pihak ketiga.'
+        },
+        {
+          q: 'Apakah aturan risiko bisa dibedakan per situs?',
+          a: 'Bisa. Setiap proyek situs di dasbor memiliki Site Key, API Key, bobot risiko, batas review dan blokir, allowlist, serta masa simpan log sendiri.'
+        },
+        {
+          q: 'Bagaimana data pengguna disimpan dan dihapus?',
+          a: 'ASTGAT menyimpan hash perangkat satu arah dan log koneksi per proyek. Anda bisa menyamarkan oktet terakhir IP, mengatur lama simpan otomatis, atau menghapus semua data untuk satu User ID dalam sekali klik.'
+        }
+      ]
     },
     features: {
       heading: 'Empat pemeriksaan, bisa diatur per situs',

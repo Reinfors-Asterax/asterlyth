@@ -11,6 +11,26 @@ function getRequestIp(req) {
   return String(raw).replace(/^::ffff:/i, '');
 }
 
+function isOriginAllowed(originHeader, allowedOrigins) {
+  if (!Array.isArray(allowedOrigins) || allowedOrigins.length === 0) return true;
+  if (!originHeader) return true; // Same-origin or server-side test
+  let host = '';
+  try {
+    host = new URL(originHeader).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  const hostname = host.split(':')[0];
+  return allowedOrigins.some(pattern => {
+    const clean = String(pattern || '').toLowerCase();
+    if (clean.startsWith('*.')) {
+      const suffix = clean.slice(2);
+      return hostname === suffix || hostname.endsWith(`.${suffix}`);
+    }
+    return host === clean || hostname === clean;
+  });
+}
+
 function createGatewayRouter({ db, verificationService }) {
   const router = express.Router();
 
@@ -77,6 +97,9 @@ function createGatewayRouter({ db, verificationService }) {
       apiKeyRecord = await db.findApiKeyBySiteKey(siteKey);
       if (!apiKeyRecord) {
         return res.status(404).json({ success: false, code: 'INVALID_SITE_KEY', error: 'Invalid or inactive siteKey.' });
+      }
+      if (!isOriginAllowed(req.headers.origin, apiKeyRecord.settings?.allowedOrigins)) {
+        return res.status(403).json({ success: false, code: 'ORIGIN_NOT_ALLOWED', error: 'Origin is not in this project allowlist.' });
       }
     }
 

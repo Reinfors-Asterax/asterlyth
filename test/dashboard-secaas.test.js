@@ -318,3 +318,108 @@ test('Forgot & Reset Password flow invalidates old sessions and prevents token r
     db.close();
   }
 });
+
+test('Dashboard analytics, profile/password update, allowedOrigins CORS, pagination, and project deletion', async () => {
+  const db = createDatabase(':memory:');
+  const checkVpn = async () => false;
+  checkVpn.inspect = async ip => ({ ip, blocked: false });
+
+  const verificationService = createVerificationService({
+    db,
+    checkVpn,
+    sessionSecret: 'test-v2-secret',
+    powDifficulty: 2
+  });
+
+  const app = createApp({
+    db,
+    verificationService,
+    checkVpn,
+    sessionSecret: 'test-v2-secret'
+  });
+
+  const server = await new Promise(resolve => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+
+  try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+    // Register
+    const regRes = await fetch(`${baseUrl}/api/dashboard/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Carol Dev', email: 'carol@example.com', password: 'password123' })
+    });
+    assert.equal(regRes.status, 201);
+    let cookie = regRes.headers.get('set-cookie').split(';')[0];
+
+    // Update display name
+    const profRes = await fetch(`${baseUrl}/api/dashboard/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ name: 'Carol Studio' })
+    });
+    assert.equal(profRes.status, 200);
+    const profData = await profRes.json();
+    assert.equal(profData.developer.name, 'Carol Studio');
+
+    // Change password while logged in
+    const pwRes = await fetch(`${baseUrl}/api/dashboard/auth/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ currentPassword: 'password123', newPassword: 'password456' })
+    });
+    assert.equal(pwRes.status, 200);
+    cookie = pwRes.headers.get('set-cookie').split(';')[0];
+
+    // Create project with allowedOrigins
+    const projRes = await fetch(`${baseUrl}/api/dashboard/projects`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ siteName: 'OriginApp' })
+    });
+    const { project } = await projRes.json();
+
+    await fetch(`${baseUrl}/api/dashboard/projects/${project.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ settings: { allowedOrigins: ['https://allowed.example.com'] } })
+    });
+
+    // Blocked origin is rejected on /api/gateway/context?siteKey=...
+    const blockedCtx = await fetch(`${baseUrl}/api/gateway/context?siteKey=${encodeURIComponent(project.siteKey)}`, {
+      headers: { Origin: 'https://evil.example.com' }
+    });
+    assert.equal(blockedCtx.status, 403);
+
+    // Allowed origin succeeds
+    const allowedCtx = await fetch(`${baseUrl}/api/gateway/context?siteKey=${encodeURIComponent(project.siteKey)}`, {
+      headers: { Origin: 'https://allowed.example.com' }
+    });
+    assert.equal(allowedCtx.status, 200);
+
+    // Analytics endpoint returns 7 daily buckets
+    const analyticsRes = await fetch(`${baseUrl}/api/dashboard/projects/${project.id}/analytics?days=7`, {
+      headers: { Cookie: cookie }
+    });
+    assert.equal(analyticsRes.status, 200);
+    const analyticsData = await analyticsRes.json();
+    assert.equal(analyticsData.days, 7);
+    assert.equal(analyticsData.series.length, 7);
+
+    // Delete project
+    const delRes = await fetch(`${baseUrl}/api/dashboard/projects/${project.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie }
+    });
+    assert.equal(delRes.status, 200);
+
+    const listRes = await fetch(`${baseUrl}/api/dashboard/projects`, { headers: { Cookie: cookie } });
+    const listData = await listRes.json();
+    assert.equal(listData.projects.length, 0);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    db.close();
+  }
+});

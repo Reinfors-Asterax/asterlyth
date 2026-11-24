@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ExternalLink, Menu, Plus, Shield } from 'lucide-react';
 import { useColorScheme } from './lib/theme';
+import { useLanguage } from './lib/i18n';
 import { useDashboard } from './hooks/useDashboard';
 import { ALL_NAV_ITEMS, DashboardSidebar } from './components/DashboardSidebar';
 import { AuthScreen } from './components/AuthScreen';
@@ -9,30 +10,39 @@ import { ScoringTab } from './components/ScoringTab';
 import { SdkTab } from './components/SdkTab';
 import { LogsTab } from './components/LogsTab';
 import { WhitelistTab } from './components/WhitelistTab';
-import { AuditLogModal, ConfirmDialog, NewProjectModal } from './components/DashboardModals';
+import {
+  AccountSettingsModal,
+  AuditLogModal,
+  ConfirmDialog,
+  NewProjectModal,
+  ProjectSettingsModal
+} from './components/DashboardModals';
 import { ToastRegion } from './components/ToastRegion';
 
 export default function App() {
   const [tab, setTab] = useState('overview');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { theme, toggleTheme } = useColorScheme();
+  const { lang, setLang } = useLanguage();
   const d = useDashboard();
 
   const { barSeries, riskSeries, riskLabels, threatSeries } = useMemo(() => {
-    const recentLogs = d.logs.slice(0, 7).reverse();
+    if (d.analytics.length > 0) {
+      const step = d.analytics.length > 10 ? 5 : 1;
+      return {
+        barSeries: d.analytics.map(day => day.total),
+        riskSeries: d.analytics.map(day => day.avgRiskScore),
+        riskLabels: d.analytics.map((day, i) => (i % step === 0 || i === d.analytics.length - 1 ? day.label : '')),
+        threatSeries: d.analytics.map(day => day.blocked + day.review)
+      };
+    }
     return {
-      barSeries: recentLogs.length
-        ? recentLogs.map((_, idx) => Math.max(1, d.logs.filter((__, j) => j % 7 === idx).length))
-        : [0, 0, 0, 0, 0, 0, 0],
-      riskSeries: recentLogs.length ? recentLogs.map(l => l.risk_score || 0) : [0, 0, 0, 0, 0, 0, 0],
-      riskLabels: recentLogs.length
-        ? recentLogs.map((_, i) => `#${i + 1}`)
-        : ['1', '2', '3', '4', '5', '6', '7'],
-      threatSeries: recentLogs.length
-        ? recentLogs.map(l => (l.status === 'blocked' ? 100 : l.status === 'review' ? 50 : 10))
-        : [0, 0, 0, 0, 0, 0, 0]
+      barSeries: [0, 0, 0, 0, 0, 0, 0],
+      riskSeries: [0, 0, 0, 0, 0, 0, 0],
+      riskLabels: ['1', '2', '3', '4', '5', '6', '7'],
+      threatSeries: [0, 0, 0, 0, 0, 0, 0]
     };
-  }, [d.logs]);
+  }, [d.analytics]);
 
   if (d.booting) {
     return (
@@ -65,7 +75,6 @@ export default function App() {
   const stats = d.activeProject?.stats || {};
   const total = stats.total || 0;
   const passRate = total > 0 ? Math.round(((stats.passed || 0) / total) * 100) : 100;
-
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
   return (
@@ -79,8 +88,12 @@ export default function App() {
         tab={tab}
         onSelectTab={setTab}
         onNewProject={() => d.setShowNewModal(true)}
+        onOpenProjectSettings={() => d.setShowProjectModal(true)}
+        onOpenAccountSettings={() => d.setShowAccountModal(true)}
         theme={theme}
         toggleTheme={toggleTheme}
+        lang={lang}
+        setLang={setLang}
         onLogout={d.handleLogout}
         drawerOpen={drawerOpen}
         setDrawerOpen={setDrawerOpen}
@@ -180,6 +193,10 @@ export default function App() {
                   riskSeries={riskSeries}
                   riskLabels={riskLabels}
                   threatSeries={threatSeries}
+                  analyticsDays={d.analyticsDays}
+                  setAnalyticsDays={d.setAnalyticsDays}
+                  projectLoading={d.projectLoading}
+                  onSelectLog={d.setSelectedLog}
                 />
               )}
 
@@ -188,7 +205,9 @@ export default function App() {
                   policyForm={d.policyForm}
                   setPolicyForm={d.setPolicyForm}
                   defaultWeights={d.defaultWeights}
+                  hasUnsavedPolicy={d.hasUnsavedPolicy}
                   onSavePolicy={d.handleSavePolicy}
+                  onDiscardPolicy={d.handleDiscardPolicy}
                   onPurgeExpired={d.handlePurgeExpired}
                 />
               )}
@@ -210,6 +229,9 @@ export default function App() {
                   webhookInput={d.webhookInput}
                   setWebhookInput={d.setWebhookInput}
                   onSaveWebhook={d.handleSaveWebhook}
+                  onTestWebhook={d.handleTestWebhook}
+                  webhookTesting={d.webhookTesting}
+                  webhookTestResult={d.webhookTestResult}
                   onRotateKey={d.handleRotateKey}
                   notify={d.notify}
                 />
@@ -228,6 +250,9 @@ export default function App() {
                   statusFilter={d.statusFilter}
                   setStatusFilter={d.setStatusFilter}
                   onRefreshLogs={d.loadProjectLogs}
+                  onLoadMoreLogs={d.handleLoadMoreLogs}
+                  hasMoreLogs={d.hasMoreLogs}
+                  logsLoading={d.logsLoading}
                   onExportCsv={d.exportLogsCsv}
                   onSelectLog={d.setSelectedLog}
                 />
@@ -243,6 +268,22 @@ export default function App() {
         newProj={d.newProj}
         setNewProj={d.setNewProj}
         onSubmit={d.handleCreateProject}
+      />
+
+      <ProjectSettingsModal
+        open={d.showProjectModal}
+        onClose={() => d.setShowProjectModal(false)}
+        project={d.activeProject}
+        onSave={d.handleUpdateProject}
+        onDelete={d.handleDeleteProject}
+      />
+
+      <AccountSettingsModal
+        open={d.showAccountModal}
+        onClose={() => d.setShowAccountModal(false)}
+        developer={d.developer}
+        onUpdateProfile={d.handleUpdateProfile}
+        onChangePassword={d.handleChangePassword}
       />
 
       <AuditLogModal
