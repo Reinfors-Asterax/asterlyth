@@ -5,6 +5,7 @@ import {
   Copy,
   Cpu,
   Fingerprint,
+  Globe,
   GlobeLock,
   Menu,
   Moon,
@@ -14,51 +15,10 @@ import {
   Terminal
 } from 'lucide-react';
 import { useColorScheme } from '../lib/theme';
+import { LANGUAGES, useLanguage } from '../lib/i18n';
+import { SiteFooter } from '../components/SiteFooter';
 
-const FEATURES = [
-  {
-    icon: ShieldCheck,
-    title: 'Browser Integrity',
-    description:
-      'Detects headless browsers, tampered APIs, and spoofed environments before a form is ever submitted.'
-  },
-  {
-    icon: Cpu,
-    title: 'Proof-of-Work Challenge',
-    description:
-      'Adaptive SHA-256 challenge with optional Turnstile support to slow down automated signup bots.'
-  },
-  {
-    icon: Fingerprint,
-    title: 'Multi-Account Detection',
-    description:
-      'Links duplicate accounts across sessions using hardware signals, device tokens, and per-project history.'
-  },
-  {
-    icon: GlobeLock,
-    title: 'VPN, Proxy & Tor Blocking',
-    description:
-      'Flags anonymizing networks, Tor exits, and datacenter traffic in milliseconds with zero third-party latency.'
-  }
-];
-
-const STEPS = [
-  {
-    step: '01',
-    title: 'Create a project',
-    description: 'Set up a website in the dashboard to get your Site Key, API Key, and default protection rules.'
-  },
-  {
-    step: '02',
-    title: 'Add the widget',
-    description: 'Drop one script tag inside your login or signup form to collect verification signals automatically.'
-  },
-  {
-    step: '03',
-    title: 'Verify on submit',
-    description: 'Call siteVerify from your backend and allow, step-up with 2FA, or block risky requests.'
-  }
-];
+const FEATURE_ICONS = [ShieldCheck, Cpu, Fingerprint, GlobeLock];
 
 const SNIPPET = `const check = await astgat.siteVerify({
   token: req.body['astgat-token'],
@@ -71,6 +31,7 @@ if (check.status === 'blocked') {
 
 export default function LandingPage() {
   const { theme, toggleTheme } = useColorScheme();
+  const { lang, setLang, t } = useLanguage();
   const [copied, setCopied] = useState(false);
   const menuId = useId();
 
@@ -104,7 +65,7 @@ export default function LandingPage() {
               className="landing-menu-trigger md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
             >
               <Menu className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Menu</span>
+              <span>{t.nav.menu}</span>
             </button>
 
             <ul
@@ -118,7 +79,7 @@ export default function LandingPage() {
                   onClick={() => document.getElementById(menuId)?.hidePopover?.()}
                   className="block px-3 py-1.5 rounded-md text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
                 >
-                  Features
+                  {t.nav.features}
                 </a>
               </li>
               <li>
@@ -127,7 +88,7 @@ export default function LandingPage() {
                   onClick={() => document.getElementById(menuId)?.hidePopover?.()}
                   className="block px-3 py-1.5 rounded-md text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
                 >
-                  How it works
+                  {t.nav.howItWorks}
                 </a>
               </li>
               <li>
@@ -136,7 +97,7 @@ export default function LandingPage() {
                   onClick={() => document.getElementById(menuId)?.hidePopover?.()}
                   className="block px-3 py-1.5 rounded-md text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
                 >
-                  SDK
+                  {t.nav.sdk}
                 </a>
               </li>
               <li className="md:hidden pt-2 mt-2 border-t border-zinc-200 dark:border-zinc-800">
@@ -144,7 +105,7 @@ export default function LandingPage() {
                   href="/dashboard"
                   className="flex items-center justify-center gap-1.5 w-full px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
                 >
-                  Open Dashboard
+                  {t.nav.openDashboard}
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </a>
               </li>
@@ -152,6 +113,22 @@ export default function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <label className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 text-xs">
+              <Globe className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+              <span className="sr-only">{t.footer.languageLabel}</span>
+              <select
+                aria-label={t.footer.languageLabel}
+                value={lang}
+                onChange={e => setLang(e.target.value)}
+                className="bg-transparent text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer focus:outline-none"
+              >
+                {LANGUAGES.map(item => (
+                  <option key={item.code} value={item.code} className="bg-white dark:bg-zinc-900">
+                    {item.code.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               onClick={toggleTheme}
@@ -169,7 +146,7 @@ export default function LandingPage() {
               href="/dashboard"
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold transition-colors"
             >
-              Dashboard
+              {t.nav.dashboard}
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </a>
           </div>
@@ -182,12 +159,11 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <div className="lg:col-span-7 space-y-5">
               <h1 className="landing-hero-title font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-                Stop alt accounts, bots, and VPN abuse before signup.
+                {t.hero.title}
               </h1>
 
               <p className="landing-prose text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
-                ASTGAT verifies browser integrity, device uniqueness, and network reputation behind a
-                single lightweight SDK and REST API.
+                {t.hero.subtitle}
               </p>
 
               <div className="flex flex-wrap items-center gap-2.5 pt-2">
@@ -195,7 +171,7 @@ export default function LandingPage() {
                   href="/dashboard"
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold transition-colors"
                 >
-                  Open Dashboard
+                  {t.hero.primaryCta}
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </a>
                 <a
@@ -203,7 +179,7 @@ export default function LandingPage() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors"
                 >
                   <Terminal className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-                  Quick Start
+                  {t.hero.secondaryCta}
                 </a>
               </div>
             </div>
@@ -219,14 +195,14 @@ export default function LandingPage() {
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                   >
                     {copied ? <Check className="w-3 h-3 text-emerald-500" aria-hidden="true" /> : <Copy className="w-3 h-3" aria-hidden="true" />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                    <span>{copied ? t.hero.copied : t.hero.copy}</span>
                   </button>
                 </div>
                 <pre className="p-4 bg-zinc-950 text-zinc-100 text-xs overflow-x-auto leading-relaxed font-mono">
                   <code>{SNIPPET}</code>
                 </pre>
                 <div className="px-3.5 py-2.5 border-t border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-3 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  <span>Outcomes</span>
+                  <span>{t.hero.outcomes}</span>
                   <div className="flex items-center gap-3 font-mono text-zinc-700 dark:text-zinc-300">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />passed
@@ -249,16 +225,16 @@ export default function LandingPage() {
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-16 space-y-8">
             <div className="space-y-1.5">
               <h2 className="landing-section-title font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-                Layered verification, tuned per website
+                {t.features.heading}
               </h2>
               <p className="landing-prose text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
-                Combine four independent checks so you can block abuse without adding friction for genuine users.
+                {t.features.subheading}
               </p>
             </div>
 
             <div className="landing-card-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              {FEATURES.map(item => {
-                const Icon = item.icon;
+              {t.features.items.map((item, idx) => {
+                const Icon = FEATURE_ICONS[idx] || ShieldCheck;
                 return (
                   <article
                     key={item.title}
@@ -283,15 +259,15 @@ export default function LandingPage() {
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-16 space-y-8">
             <div className="space-y-1.5">
               <h2 className="landing-section-title font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-                Integrate in three steps
+                {t.steps.heading}
               </h2>
               <p className="landing-prose text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
-                Works with any standard HTML form or redirect authentication flow.
+                {t.steps.subheading}
               </p>
             </div>
 
             <ol className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-              {STEPS.map(item => (
+              {t.steps.items.map(item => (
                 <li
                   key={item.step}
                   className="bg-white dark:bg-zinc-900/60 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 space-y-2"
@@ -312,16 +288,16 @@ export default function LandingPage() {
             {/* Compact CTA */}
             <div className="rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Ready to protect your forms?</h2>
+                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t.steps.ctaTitle}</h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Create a website project and get your API keys in seconds.
+                  {t.steps.ctaSubtitle}
                 </p>
               </div>
               <a
                 href="/dashboard"
                 className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-md bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold shrink-0 transition-colors"
               >
-                Open Dashboard
+                {t.nav.openDashboard}
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             </div>
@@ -329,15 +305,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-zinc-200/80 dark:border-zinc-800/80 py-5">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-          <span>ASTGAT Security Cloud</span>
-          <div className="flex items-center gap-4">
-            <a href="/dashboard" className="hover:text-zinc-900 dark:hover:text-zinc-100">Dashboard</a>
-            <a href="/health" className="hover:text-zinc-900 dark:hover:text-zinc-100">Status</a>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter lang={lang} setLang={setLang} t={t} />
     </div>
   );
 }

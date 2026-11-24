@@ -161,6 +161,13 @@ function createDatabase(configOrPath = {}) {
             created_at VARCHAR(40) NOT NULL,
             UNIQUE KEY uq_whitelist_site_type_val (site_id, type, value)
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        `),
+        pool.query(`
+          CREATE TABLE IF NOT EXISTS consumed_tokens (
+            jti VARCHAR(96) PRIMARY KEY,
+            expires_at BIGINT NOT NULL,
+            INDEX idx_consumed_exp (expires_at)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         `)
       ]);
 
@@ -318,6 +325,13 @@ function createDatabase(configOrPath = {}) {
         created_at TEXT NOT NULL,
         UNIQUE(site_id, type, value)
       );
+
+      CREATE TABLE IF NOT EXISTS consumed_tokens (
+        jti TEXT PRIMARY KEY,
+        expires_at INTEGER NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_consumed_exp ON consumed_tokens(expires_at);
     `);
 
     try {
@@ -782,6 +796,21 @@ function createDatabase(configOrPath = {}) {
     return res.affectedRows;
   }
 
+  async function claimOneTimeToken(jti, expiresAt) {
+    const cleanJti = String(jti || '').trim();
+    if (!cleanJti) return false;
+    const now = Date.now();
+    try {
+      await execute('INSERT INTO consumed_tokens (jti, expires_at) VALUES (?, ?)', [cleanJti, Number(expiresAt) || now + 600_000]);
+      if (Math.random() < 0.05) {
+        execute('DELETE FROM consumed_tokens WHERE expires_at < ?', [now]).catch(() => {});
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function close() {
     await readyPromise.catch(() => {});
     if (pool) await pool.end();
@@ -818,6 +847,7 @@ function createDatabase(configOrPath = {}) {
     updateVerificationUserId,
     deleteVerificationsByUser,
     purgeOldVerifications,
+    claimOneTimeToken,
     close
   };
 }

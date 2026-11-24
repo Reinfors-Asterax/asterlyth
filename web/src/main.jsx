@@ -6,18 +6,22 @@ import { ensurePopoverPolyfill } from './lib/topLayer';
 ensurePopoverPolyfill();
 
 const LandingPage = lazy(() => import('./pages/LandingPage.jsx'));
+const LegalPage = lazy(() => import('./pages/LegalPage.jsx'));
 const App = lazy(() => import('./App.jsx'));
 const VerifyPage = lazy(() => import('./pages/VerifyPage.jsx'));
 
 const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
-const Page = pathname.startsWith('/verify')
-  ? VerifyPage
-  : pathname.startsWith('/dashboard')
-    ? App
-    : LandingPage;
+
+function renderRoute() {
+  if (pathname.startsWith('/verify')) return <VerifyPage />;
+  if (pathname.startsWith('/dashboard')) return <App />;
+  if (pathname.startsWith('/privacy')) return <LegalPage doc="privacy" />;
+  if (pathname.startsWith('/terms')) return <LegalPage doc="terms" />;
+  return <LandingPage />;
+}
 
 const Fallback = (
-  <div className="min-h-screen flex items-center justify-center bg-neutral-100 dark:bg-neutral-950 text-neutral-500 dark:text-neutral-400 text-sm">
+  <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 text-xs font-medium">
     Loading ASTGAT...
   </div>
 );
@@ -25,7 +29,7 @@ const Fallback = (
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <Suspense fallback={Fallback}>
-      <Page />
+      {renderRoute()}
     </Suspense>
   </React.StrictMode>
 );

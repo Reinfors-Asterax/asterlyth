@@ -1,5 +1,6 @@
 const express = require('express');
 const crypto = require('node:crypto');
+const { validateWebhookUrlSyntax } = require('../../services/urlSafety');
 
 function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret = '' }) {
   const router = express.Router();
@@ -60,8 +61,9 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
     if (!siteName || String(siteName).trim().length < 2) {
       return res.status(400).json({ success: false, error: 'siteName is required (minimum 2 characters).' });
     }
-    if (webhookUrl && !/^https?:\/\//i.test(String(webhookUrl))) {
-      return res.status(400).json({ success: false, error: 'webhookUrl must be a valid HTTP or HTTPS URL.' });
+    if (webhookUrl) {
+      const check = validateWebhookUrlSyntax(webhookUrl);
+      if (!check.ok) return res.status(400).json({ success: false, error: check.error });
     }
 
     const created = await db.createApiKey({
