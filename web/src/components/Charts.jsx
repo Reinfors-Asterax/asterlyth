@@ -5,7 +5,7 @@ export const GreenBarChart = memo(function GreenBarChart({ title, subtitle, data
   const steps = [max, Math.round(max / 2), 0];
 
   return (
-    <section className="bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4 flex flex-col justify-between">
+    <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 flex flex-col justify-between">
       <div className="flex items-baseline justify-between gap-2">
         <div>
           <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{title}</h2>
@@ -29,8 +29,8 @@ export const GreenBarChart = memo(function GreenBarChart({ title, subtitle, data
                     style={{ height: `${pct}%` }}
                     className={`w-full max-w-[24px] rounded-t-xs transition-colors duration-150 ${
                       val > 0
-                        ? 'bg-[#303090] dark:bg-[#A0A0F0]/85 group-hover:bg-[#102060] dark:group-hover:bg-[#A0A0F0]'
-                        : 'bg-zinc-200 dark:bg-[#102060]/70'
+                        ? 'bg-zinc-900/85 dark:bg-emerald-500/80 group-hover:bg-zinc-900 dark:group-hover:bg-emerald-400'
+                        : 'bg-zinc-200 dark:bg-zinc-800'
                     }`}
                     title={`${labels[idx] || ''}: ${val}`}
                   />
@@ -72,10 +72,10 @@ export const GreenLineChart = memo(function GreenLineChart({ title, subtitle, da
     ? `M ${points[0].x},${padY + usableH} L ${points.map(p => `${p.x},${p.y}`).join(' L ')} L ${points[points.length - 1].x},${padY + usableH} Z`
     : '';
   const steps = [max, Math.round(max / 2), 0];
-  const strokeColor = tone === 'amber' ? '#f59e0b' : '#A0A0F0';
+  const strokeColor = tone === 'amber' ? '#d97706' : '#10b981';
 
   return (
-    <section className="bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4 flex flex-col justify-between">
+    <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 flex flex-col justify-between">
       <div>
         <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{title}</h2>
         <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">{subtitle}</p>

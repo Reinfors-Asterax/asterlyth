@@ -126,7 +126,7 @@ function MiniSwitch({ checked, onChange, label }) {
       aria-label={`Toggle ${label}`}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer ${
-        checked ? 'bg-[#303090] dark:bg-[#303090] ring-1 ring-[#A0A0F0]/40' : 'bg-zinc-300 dark:bg-zinc-700'
+        checked ? 'bg-zinc-900 dark:bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700'
       }`}
     >
       <span
@@ -279,7 +279,7 @@ export function ScoringTab({
       )}
 
       {/* Quick Presets Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg bg-white dark:bg-[#000020] border border-zinc-200/80 dark:border-[#102060]">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg bg-white dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800">
         <div className="flex items-center gap-2.5">
           <span className="w-7 h-7 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0">
             <Shield className="w-3.5 h-3.5" aria-hidden="true" />
@@ -328,7 +328,7 @@ export function ScoringTab({
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         {/* Left Column: Hard Policies & Thresholds */}
-        <section className="bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4 sm:p-5 space-y-5">
+        <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-5">
           <div>
             <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{c.accessTitle}</h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -363,7 +363,7 @@ export function ScoringTab({
             />
           </div>
 
-          <div className="space-y-4 pt-2 border-t border-zinc-200/70 dark:border-[#102060]">
+          <div className="space-y-4 pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
             <div className={policyForm.powEnabled ? '' : 'opacity-45 pointer-events-none'}>
               <div className="flex justify-between items-center text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                 <span>{c.powDifficulty}</span>
@@ -438,7 +438,7 @@ export function ScoringTab({
               blockThreshold={policyForm.blockThreshold ?? 70}
             />
 
-            <details className="asterlyth-disclosure pt-4 border-t border-zinc-200/70 dark:border-[#102060]">
+            <details className="asterlyth-disclosure pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
               <summary className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md py-0.5">
                 <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-zinc-400 shrink-0" />
                 <span>{c.corsTitle}</span>
@@ -462,7 +462,7 @@ export function ScoringTab({
               </div>
             </details>
 
-            <details className="asterlyth-disclosure pt-4 border-t border-zinc-200/70 dark:border-[#102060]">
+            <details className="asterlyth-disclosure pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
               <summary className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md py-0.5">
                 <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-zinc-400 shrink-0" />
                 <span>{c.retentionSection}</span>
@@ -504,8 +504,8 @@ export function ScoringTab({
         </section>
 
         {/* Right Column: Toggleable Detection Rules & Weights */}
-        <section className="lg:col-span-2 bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4 sm:p-5 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200/70 dark:border-[#102060]">
+        <section className="lg:col-span-2 bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200/70 dark:border-zinc-800">
             <div className="flex items-start gap-2.5">
               <span className="w-7 h-7 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0 mt-0.5">
                 <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
@@ -588,8 +588,8 @@ export function ScoringTab({
                         key={key}
                         className={`p-3.5 rounded-lg border transition-colors ${
                           enabled
-                            ? 'bg-zinc-50/70 dark:bg-zinc-900/80 border-zinc-200/80 dark:border-[#102060]'
-                            : 'bg-zinc-50/30 dark:bg-zinc-950/40 border-zinc-200/50 dark:border-[#102060]/50 opacity-65'
+                            ? 'bg-zinc-50/70 dark:bg-zinc-900/80 border-zinc-200/80 dark:border-zinc-800'
+                            : 'bg-zinc-50/30 dark:bg-zinc-950/40 border-zinc-200/50 dark:border-zinc-800/50 opacity-65'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-3">
@@ -620,7 +620,7 @@ export function ScoringTab({
                         </div>
 
                         {enabled && (
-                          <div className="mt-3 pt-2.5 border-t border-zinc-200/60 dark:border-[#102060]/80 space-y-2">
+                          <div className="mt-3 pt-2.5 border-t border-zinc-200/60 dark:border-zinc-800/80 space-y-2">
                             <RangeSlider
                               ariaLabel={`${label} weight`}
                               min={5}
@@ -643,7 +643,7 @@ export function ScoringTab({
                                   className={`px-1.5 py-0.5 rounded text-xs font-medium border cursor-pointer transition-colors ${
                                     val === level.pts
                                       ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                                      : 'bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-[#102060] hover:text-zinc-900 dark:hover:text-zinc-100'
+                                      : 'bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
                                   }`}
                                 >
                                   {level.label}

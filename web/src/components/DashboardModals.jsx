@@ -78,7 +78,7 @@ export function NewProjectModal({ open, onClose, newProj, setNewProj, onSubmit }
       className="asterlyth-dialog"
       style={{ '--dialog-max-w': '28rem' }}
     >
-      <div className="bg-white dark:bg-[#000020] rounded-xl border border-neutral-200 dark:border-[#102060] shadow-lg w-full p-6">
+      <div className="bg-white dark:bg-zinc-900 rounded-xl border border-neutral-200 dark:border-zinc-800 shadow-lg w-full p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h1 id={titleId} className="text-base font-bold text-neutral-900 dark:text-neutral-100">
@@ -171,7 +171,7 @@ export function ConfirmDialog({ config, onClose }) {
       style={{ '--dialog-max-w': '26rem' }}
     >
       {config && (
-        <div className="bg-white dark:bg-[#000020] rounded-xl border border-neutral-200 dark:border-[#102060] shadow-lg w-full p-6 space-y-4">
+        <div className="bg-white dark:bg-zinc-900 rounded-xl border border-neutral-200 dark:border-zinc-800 shadow-lg w-full p-6 space-y-4">
           <div>
             <h1 id={titleId} className="text-base font-bold text-neutral-900 dark:text-neutral-100">
               {config.title}
@@ -235,7 +235,7 @@ export function AuditLogModal({
       style={{ '--dialog-max-w': '42rem' }}
     >
       {selectedLog && (
-        <div className="bg-white dark:bg-[#000020] rounded-2xl border border-neutral-200 dark:border-[#102060] shadow-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5">
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-neutral-200 dark:border-zinc-800 shadow-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h1 id={titleId} className="text-base font-bold text-neutral-900 dark:text-neutral-100">
@@ -329,7 +329,7 @@ export function AuditLogModal({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-neutral-100 dark:border-[#102060]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-neutral-100 dark:border-zinc-800">
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -403,7 +403,7 @@ export function ProjectSettingsModal({ open, onClose, project, onSave, onDelete 
       style={{ '--dialog-max-w': '28rem' }}
     >
       {project && (
-        <div className="bg-white dark:bg-[#000020] rounded-xl border border-zinc-200 dark:border-[#102060] shadow-lg w-full p-6 space-y-5">
+        <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-lg w-full p-6 space-y-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h1 id={titleId} className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -437,7 +437,7 @@ export function ProjectSettingsModal({ open, onClose, project, onSave, onDelete 
               />
             </div>
 
-            <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-zinc-200 dark:border-[#102060] bg-zinc-50 dark:bg-zinc-950/60">
+            <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60">
               <div>
                 <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">API Status</div>
                 <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -447,13 +447,13 @@ export function ProjectSettingsModal({ open, onClose, project, onSave, onDelete 
               <button
                 type="button"
                 onClick={() => setStatus(s => (s === 'active' ? 'revoked' : 'active'))}
-                className="px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#000020] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                className="px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 {status === 'active' ? 'Pause Keys' : 'Resume Keys'}
               </button>
             </div>
 
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-[#102060]">
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
               <button
                 type="button"
                 onClick={onDelete}
@@ -523,7 +523,7 @@ export function AccountSettingsModal({ open, onClose, developer, onUpdateProfile
       style={{ '--dialog-max-w': '28rem' }}
     >
       {developer && (
-        <div className="bg-white dark:bg-[#000020] rounded-xl border border-zinc-200 dark:border-[#102060] shadow-lg w-full p-6 space-y-5">
+        <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-lg w-full p-6 space-y-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h1 id={titleId} className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -564,7 +564,7 @@ export function AccountSettingsModal({ open, onClose, developer, onUpdateProfile
             </div>
           </form>
 
-          <form onSubmit={handleSavePassword} className="space-y-3 pt-4 border-t border-zinc-200/70 dark:border-[#102060]">
+          <form onSubmit={handleSavePassword} className="space-y-3 pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
             <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Change Password</div>
             <div>
               <label htmlFor={currentPwId} className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">

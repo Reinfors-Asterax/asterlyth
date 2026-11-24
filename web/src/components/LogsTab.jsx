@@ -29,8 +29,8 @@ export function LogsTab({
   return (
     <div className="space-y-5">
       {/* Audit Logs Table (Primary) */}
-      <section className="bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] overflow-hidden">
-        <div className="px-4 py-3.5 border-b border-zinc-200/80 dark:border-[#102060] flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Verification Audit Logs</h2>
             <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
@@ -103,7 +103,7 @@ export function LogsTab({
         <div tabIndex={0} role="region" aria-label="Verification audit logs table" className="table-wrapper max-h-[560px]">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-500 dark:text-zinc-400 border-b border-zinc-200/80 dark:border-[#102060]">
+              <tr className="bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-500 dark:text-zinc-400 border-b border-zinc-200/80 dark:border-zinc-800">
                 <th className="py-2.5 px-4 font-medium">User ID</th>
                 <th className="py-2.5 px-4 font-medium">Status</th>
                 <th className="py-2.5 px-4 font-medium">Score</th>
@@ -173,7 +173,7 @@ export function LogsTab({
         </div>
 
         {hasMoreLogs && (
-          <div className="px-4 py-3 border-t border-zinc-200/80 dark:border-[#102060] flex justify-center">
+          <div className="px-4 py-3 border-t border-zinc-200/80 dark:border-zinc-800 flex justify-center">
             <button
               type="button"
               disabled={logsLoading}
@@ -188,7 +188,7 @@ export function LogsTab({
 
       {/* Secondary Tool: Collapsible IP Inspector */}
       <details
-        className="asterlyth-disclosure bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4"
+        className="asterlyth-disclosure bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4"
         open={Boolean(ipResult)}
       >
         <summary className="flex items-center justify-between gap-2 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
