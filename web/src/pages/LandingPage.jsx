@@ -6,7 +6,6 @@ import {
   Copy,
   Cpu,
   Fingerprint,
-  Globe,
   GlobeLock,
   Menu,
   Moon,
@@ -17,8 +16,9 @@ import {
   Terminal
 } from 'lucide-react';
 import { useColorScheme } from '../lib/theme';
-import { LANGUAGES, useLanguage } from '../lib/i18n';
+import { useLanguage } from '../lib/i18n';
 import { SiteFooter } from '../components/SiteFooter';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 
 const FEATURE_ICONS = [ShieldCheck, Cpu, Fingerprint, GlobeLock];
 
@@ -196,22 +196,15 @@ export default function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-2">
-            <label className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 text-xs">
-              <Globe className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-              <span className="sr-only">{t.footer.languageLabel}</span>
-              <select
-                aria-label={t.footer.languageLabel}
-                value={lang}
-                onChange={e => setLang(e.target.value)}
-                className="bg-transparent text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer focus:outline-none"
-              >
-                {LANGUAGES.map(item => (
-                  <option key={item.code} value={item.code} className="bg-white dark:bg-zinc-900">
-                    {item.code.toUpperCase()}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LanguageSwitcher
+              lang={lang}
+              setLang={setLang}
+              label={t.footer.languageLabel}
+              compact
+              placement="down"
+              align="right"
+              className="hidden sm:inline-block"
+            />
             <button
               type="button"
               onClick={toggleTheme}

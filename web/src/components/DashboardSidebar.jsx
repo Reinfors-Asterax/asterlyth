@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import {
   Activity,
-  Globe,
   KeyRound,
   LogOut,
   Moon,
@@ -15,30 +14,65 @@ import {
   X
 } from 'lucide-react';
 import { closeDialogWithAnimation, isPointerOutside } from '../lib/topLayer';
-import { LANGUAGES } from '../lib/i18n';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 export const NAV_GROUPS = [
   {
     label: 'Monitor',
     labelId: 'Pantau',
     items: [
-      { id: 'overview', label: 'Overview', labelId: 'Ringkasan', icon: Activity, subtitle: 'Traffic, pass rate, and recent verification activity.' },
-      { id: 'logs', label: 'Activity Logs', labelId: 'Log Aktivitas', icon: Search, subtitle: 'Review verification records and inspect individual sessions.' }
+      {
+        id: 'overview',
+        label: 'Overview',
+        labelId: 'Ringkasan',
+        icon: Activity,
+        subtitle: 'Traffic, pass rate, and recent verification activity.',
+        subtitleId: 'Trafik, rasio lolos, dan aktivitas verifikasi terbaru.'
+      },
+      {
+        id: 'logs',
+        label: 'Activity Logs',
+        labelId: 'Log Aktivitas',
+        icon: Search,
+        subtitle: 'Review verification records and inspect individual sessions.',
+        subtitleId: 'Tinjau catatan verifikasi dan periksa detail setiap sesi.'
+      }
     ]
   },
   {
     label: 'Protection',
     labelId: 'Perlindungan',
     items: [
-      { id: 'scoring', label: 'Protection Rules', labelId: 'Aturan Proteksi', icon: Sliders, subtitle: 'Configure thresholds, PoW difficulty, and signal weights.' },
-      { id: 'whitelist', label: 'Allowlist', labelId: 'Daftar Izin', icon: ShieldCheck, subtitle: 'Bypass checks for trusted IPs, devices, and user IDs.' }
+      {
+        id: 'scoring',
+        label: 'Protection Rules',
+        labelId: 'Aturan Proteksi',
+        icon: Sliders,
+        subtitle: 'Configure thresholds, PoW difficulty, and signal weights.',
+        subtitleId: 'Atur ambang batas, tingkat PoW, dan bobot sinyal deteksi.'
+      },
+      {
+        id: 'whitelist',
+        label: 'Allowlist',
+        labelId: 'Daftar Izin',
+        icon: ShieldCheck,
+        subtitle: 'Bypass checks for trusted IPs, devices, and user IDs.',
+        subtitleId: 'Lewati pemeriksaan untuk IP, perangkat, dan ID pengguna tepercaya.'
+      }
     ]
   },
   {
     label: 'Developers',
     labelId: 'Developer',
     items: [
-      { id: 'sdk', label: 'API Keys & SDK', labelId: 'API Key & SDK', icon: KeyRound, subtitle: 'Manage credentials, webhooks, and integration snippets.' }
+      {
+        id: 'sdk',
+        label: 'API Keys & SDK',
+        labelId: 'API Key & SDK',
+        icon: KeyRound,
+        subtitle: 'Manage credentials, webhooks, and integration snippets.',
+        subtitleId: 'Kelola kredensial, webhook, dan cuplikan integrasi SDK.'
+      }
     ]
   }
 ];
@@ -244,21 +278,14 @@ export function DashboardSidebar({
             </div>
           </button>
           <div className="flex items-center gap-1.5 pt-1">
-            <label className="inline-flex items-center gap-1 px-2 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 text-xs">
-              <Globe className="w-3 h-3 text-zinc-400" aria-hidden="true" />
-              <select
-                aria-label="Language"
-                value={lang}
-                onChange={e => setLang(e.target.value)}
-                className="bg-transparent text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer focus:outline-none"
-              >
-                {LANGUAGES.map(item => (
-                  <option key={item.code} value={item.code} className="bg-white dark:bg-zinc-900">
-                    {item.code.toUpperCase()}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LanguageSwitcher
+              lang={lang}
+              setLang={setLang}
+              label="Language"
+              compact
+              placement="up"
+              align="left"
+            />
             <button
               type="button"
               onClick={toggleTheme}
