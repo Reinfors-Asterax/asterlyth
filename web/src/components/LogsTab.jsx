@@ -1,5 +1,5 @@
-import React from 'react';
-import { Eye, RefreshCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { Eye, EyeOff, RefreshCw } from 'lucide-react';
 
 export function LogsTab({
   activeProject,
@@ -16,6 +16,7 @@ export function LogsTab({
   onExportCsv,
   onSelectLog
 }) {
+  const [revealIps, setRevealIps] = useState(false);
   const filteredLogs = logs.filter(r => statusFilter === 'all' || r.status === statusFilter);
 
   return (
@@ -31,10 +32,13 @@ export function LogsTab({
           <form onSubmit={onIpCheck} className="flex gap-2 w-full md:w-96">
             <input
               type="text"
+              aria-label="IP address to inspect"
+              spellCheck={false}
+              enterKeyHint="search"
               value={ipInput}
               onChange={e => setIpInput(e.target.value)}
               placeholder="e.g. 1.1.1.1 or 8.8.8.8"
-              className="flex-1 px-3 py-2 text-xs font-mono bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg focus:outline-none focus:border-neutral-900 dark:focus:border-emerald-500"
+              className="flex-1 px-3 py-2 text-xs font-mono bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg focus:border-neutral-900 dark:focus:border-emerald-500"
             />
             <button
               type="submit"
@@ -83,6 +87,7 @@ export function LogsTab({
           <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">Verification Audit Logs</h2>
           <div className="flex flex-wrap gap-2">
             <select
+              aria-label="Filter logs by status"
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value)}
               className="px-2.5 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg"
@@ -92,20 +97,39 @@ export function LogsTab({
               <option value="review">Review</option>
               <option value="blocked">Blocked</option>
             </select>
-            <input
-              type="text"
-              value={userFilter}
-              onChange={e => setUserFilter(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') onRefreshLogs(activeProject.id, userFilter); }}
-              placeholder="Filter by User ID..."
-              className="px-3 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg"
-            />
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                onRefreshLogs(activeProject.id, userFilter);
+              }}
+              className="flex gap-2"
+            >
+              <input
+                type="search"
+                aria-label="Filter logs by User ID"
+                enterKeyHint="search"
+                spellCheck={false}
+                value={userFilter}
+                onChange={e => setUserFilter(e.target.value)}
+                placeholder="Filter by User ID..."
+                className="px-3 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-neutral-200 dark:border-neutral-700 rounded-lg text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-800 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Refresh
+              </button>
+            </form>
             <button
-              onClick={() => onRefreshLogs(activeProject.id, userFilter)}
+              type="button"
+              aria-pressed={revealIps}
+              onClick={() => setRevealIps(v => !v)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-neutral-200 dark:border-neutral-700 rounded-lg text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-800 cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Refresh
+              {revealIps ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {revealIps ? 'Blur IPs' : 'Reveal IPs'}
             </button>
             <button
               type="button"
@@ -150,16 +174,25 @@ export function LogsTab({
                       {row.status}
                     </span>
                   </td>
-                  <td className="py-3 pr-4 font-semibold text-neutral-800 dark:text-neutral-200">{row.risk_score}/100</td>
+                  <td className="py-3 pr-4 font-semibold text-neutral-800 dark:text-neutral-200 tabular-nums">{row.risk_score}/100</td>
                   <td className="py-3 pr-4 space-x-1">
                     {row.is_vpn ? <span className="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-[10px] font-semibold">VPN</span> : null}
                     {row.is_alt ? <span className="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-[10px] font-semibold">ALT</span> : null}
                     {row.is_mobile ? <span className="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-[10px] font-semibold">MOBILE</span> : null}
                     {!row.is_vpn && !row.is_alt && !row.is_mobile && <span className="text-neutral-400 dark:text-neutral-500">—</span>}
                   </td>
-                  <td className="py-3 pr-4 font-mono text-neutral-600 dark:text-neutral-300">{row.ip_address}</td>
+                  <td className="py-3 pr-4 font-mono text-neutral-600 dark:text-neutral-300">
+                    <span
+                      tabIndex={revealIps ? undefined : 0}
+                      data-revealed={revealIps ? 'true' : 'false'}
+                      data-touch-reveal="true"
+                      className="ip-privacy-reveal rounded"
+                    >
+                      {row.ip_address}
+                    </span>
+                  </td>
                   <td className="py-3 pr-4 font-mono text-neutral-600 dark:text-neutral-300">{row.matched_user_id || '—'}</td>
-                  <td className="py-3 pr-4 text-neutral-400 dark:text-neutral-500">{new Date(row.verified_at).toLocaleString()}</td>
+                  <td className="py-3 pr-4 text-neutral-400 dark:text-neutral-500 tabular-nums">{new Date(row.verified_at).toLocaleString()}</td>
                   <td className="py-3 text-right">
                     <button
                       type="button"

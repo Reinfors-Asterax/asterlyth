@@ -1,2 +1,301 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+
+/* Branch Tailwind dark: utilities from <meta name="color-scheme"> + OS preference (no JS class needed) */
+@custom-variant dark {
+  &:where(:root:has(> head > meta[name="color-scheme"][content="dark"]) *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:has(> head > meta[name="color-scheme"][content="light dark"]) *) {
+      @slot;
+    }
+  }
+}
+
+/* Reflect <meta name="color-scheme"> into CSS color-scheme and native browser UI theming */
+:root {
+  color-scheme: light dark;
+  accent-color: light-dark(#171717, #10b981);
+  scrollbar-color: light-dark(#737373, #737373) light-dark(#f5f5f5, #171717);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+::selection {
+  background-color: light-dark(rgb(23 23 23 / 0.16), rgb(16 185 129 / 0.3));
+}
+
+/* Global keyboard focus visibility (WCAG 1.4.11 >= 3:1 via CanvasText) */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid CanvasText;
+  outline-offset: 2px;
+}
+
+/* Tactile press feedback for buttons */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button):not(:disabled) {
+    transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out, scale 120ms ease-out;
+  }
+  :where(button):not(:disabled):active {
+    scale: 0.98;
+  }
+}
+
+/* Post-interaction form validation (never flag empty required inputs on initial load) */
+:where(input:not([type="range"], [type="checkbox"], [type="radio"], [readonly]), textarea, select):user-invalid {
+  border-color: light-dark(#dc2626, #f87171);
+}
+
+/* Native <dialog> modal scroll containment & top-layer animations */
+dialog.astgat-dialog {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  max-width: min(100vw - 2rem, var(--dialog-max-w, 28rem));
+  width: 100%;
+  margin: auto;
+  overflow: visible;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.astgat-dialog {
+    transform: scale(0.95);
+  }
+}
+
+dialog.astgat-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.astgat-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(0 0 0 / 0);
+  backdrop-filter: blur(0px);
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.astgat-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(1);
+
+    @starting-style {
+      transform: scale(0.95);
+    }
+  }
+
+  &::backdrop {
+    background-color: light-dark(rgb(23 23 23 / 0.5), rgb(0 0 0 / 0.72));
+    backdrop-filter: blur(2px);
+
+    @starting-style {
+      background-color: rgb(0 0 0 / 0);
+      backdrop-filter: blur(0px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.astgat-dialog,
+  dialog.astgat-dialog::backdrop {
+    transition-duration: 0.08s;
+  }
+}
+
+/* Native [popover="manual"] toast notifications */
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+[popover].astgat-toast {
+  position: fixed;
+  inset: auto 1.25rem 1.25rem auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  max-width: min(calc(100vw - 2rem), 24rem);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [popover].astgat-toast {
+    transform: translateY(0.5rem);
+  }
+}
+
+[popover].astgat-toast:is(:popover-open, .\:popover-open):where(:not([data-closing])) {
+  display: flex;
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0);
+
+    @starting-style {
+      transform: translateY(0.5rem);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [popover].astgat-toast {
+    transition-duration: 0.08s;
+  }
+}
+
+/* Native <details> animated disclosure */
+details.astgat-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+details.astgat-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.astgat-disclosure > summary .disclosure-chevron {
+  transition: rotate 0.2s ease-out;
+}
+
+details.astgat-disclosure[open] > summary .disclosure-chevron {
+  rotate: 180deg;
+}
+
+details.astgat-disclosure::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+details.astgat-disclosure:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details.astgat-disclosure::details-content {
+    transition-property: block-size, content-visibility, display;
+    transition-duration: 0.25s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* Native styled range slider (accessible keyboard focus, no opacity-0 overlay) */
+input[type="range"].astgat-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 1.25rem;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 9999px;
+}
+
+input[type="range"].astgat-range::-webkit-slider-runnable-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--range-fill, currentColor) 0%,
+    var(--range-fill, currentColor) var(--range-pct, 0%),
+    light-dark(#e5e5e5, #262626) var(--range-pct, 0%),
+    light-dark(#e5e5e5, #262626) 100%
+  );
+}
+
+input[type="range"].astgat-range::-moz-range-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: light-dark(#e5e5e5, #262626);
+}
+
+input[type="range"].astgat-range::-moz-range-progress {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: var(--range-fill, currentColor);
+}
+
+input[type="range"].astgat-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: -0.3125rem;
+  border-radius: 9999px;
+  background: light-dark(#ffffff, #0a0a0a);
+  border: 2px solid var(--range-fill, currentColor);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+  transition: transform 120ms ease-out;
+}
+
+input[type="range"].astgat-range::-moz-range-thumb {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 9999px;
+  background: light-dark(#ffffff, #0a0a0a);
+  border: 2px solid var(--range-fill, currentColor);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+  transition: transform 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  input[type="range"].astgat-range:hover::-webkit-slider-thumb,
+  input[type="range"].astgat-range:focus-visible::-webkit-slider-thumb {
+    transform: scale(1.12);
+  }
+  input[type="range"].astgat-range:hover::-moz-range-thumb,
+  input[type="range"].astgat-range:focus-visible::-moz-range-thumb {
+    transform: scale(1.12);
+  }
+}
+
+/* Hover/focus-accessible IP blur reveal (visible by default on touch devices) */
+.ip-privacy-reveal {
+  filter: blur(4px);
+  transition: filter 150ms ease-out;
+}
+
+.ip-privacy-reveal:hover,
+.ip-privacy-reveal:focus-visible,
+.ip-privacy-reveal:focus-within,
+.ip-privacy-reveal[data-revealed="true"] {
+  filter: none;
+}
+
+@media (hover: none) {
+  .ip-privacy-reveal[data-touch-reveal="true"] {
+    filter: none;
+  }
+}

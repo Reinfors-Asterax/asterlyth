@@ -16,6 +16,7 @@ export function ToggleSwitch({ checked, onChange, title, description }) {
         <div className="text-[11px] text-neutral-400 mt-0.5">{description}</div>
       </div>
       <span
+        aria-hidden="true"
         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ${
           checked ? 'bg-neutral-900 dark:bg-emerald-500' : 'bg-neutral-300 dark:bg-neutral-700'
         }`}
@@ -30,6 +31,13 @@ export function ToggleSwitch({ checked, onChange, title, description }) {
   );
 }
 
+const COLOR_MAP = {
+  'bg-neutral-900': 'light-dark(#171717, #10b981)',
+  'bg-amber-500': '#f59e0b',
+  'bg-red-500': '#ef4444',
+  'bg-emerald-600': '#059669'
+};
+
 export function RangeSlider({
   value,
   min = 0,
@@ -37,32 +45,26 @@ export function RangeSlider({
   step = 1,
   onChange,
   colorClass = 'bg-neutral-900',
-  borderClass = 'border-neutral-900'
+  ariaLabel
 }) {
   const pct = max > min ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : 0;
+  const fill = COLOR_MAP[colorClass] || COLOR_MAP['bg-neutral-900'];
 
   return (
-    <div className="relative flex items-center h-5 select-none group">
-      <div className="w-full h-1.5 bg-neutral-200 dark:bg-neutral-800 rounded-full overflow-hidden">
-        <div
-          style={{ width: `${pct}%` }}
-          className={`h-full rounded-full transition-all duration-75 ${colorClass}`}
-        />
-      </div>
-      <div
-        style={{ left: `calc(${pct}% - 8px)` }}
-        className={`absolute w-4 h-4 rounded-full bg-white dark:bg-neutral-950 border-2 ${borderClass} shadow-sm pointer-events-none transition-transform duration-100 group-hover:scale-110`}
-      />
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={e => onChange(Number(e.target.value))}
-        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-      />
-    </div>
+    <input
+      type="range"
+      aria-label={ariaLabel}
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={e => onChange(Number(e.target.value))}
+      className="astgat-range"
+      style={{
+        '--range-pct': `${pct}%`,
+        '--range-fill': fill
+      }}
+    />
   );
 }
 
@@ -75,12 +77,12 @@ export function ThresholdPreview({ reviewThreshold, blockThreshold }) {
 
   return (
     <div className="pt-2">
-      <div className="flex justify-between text-[10px] font-semibold uppercase tracking-wider text-neutral-400 mb-1.5">
+      <div className="flex justify-between text-[10px] font-semibold uppercase tracking-wider text-neutral-400 mb-1.5 tabular-nums">
         <span>Pass (0–{review - 1})</span>
         <span>Review ({review}–{block - 1})</span>
         <span>Block ({block}–100)</span>
       </div>
-      <div className="h-2 w-full rounded-full overflow-hidden flex bg-neutral-100">
+      <div className="h-2 w-full rounded-full overflow-hidden flex bg-neutral-100 dark:bg-neutral-800">
         <div style={{ width: `${passWidth}%` }} className="bg-emerald-500 transition-all duration-150" />
         <div style={{ width: `${reviewWidth}%` }} className="bg-amber-400 transition-all duration-150" />
         <div style={{ width: `${blockWidth}%` }} className="bg-red-500 transition-all duration-150" />

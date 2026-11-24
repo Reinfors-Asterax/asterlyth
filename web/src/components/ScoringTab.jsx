@@ -49,6 +49,7 @@ export function ScoringTab({
               </span>
             </div>
             <RangeSlider
+              ariaLabel="PoW Difficulty"
               min={1}
               max={5}
               step={1}
@@ -60,17 +61,17 @@ export function ScoringTab({
           <div>
             <div className="flex justify-between items-center text-xs font-semibold text-neutral-700 dark:text-neutral-200 mb-1.5">
               <span>Review Threshold</span>
-              <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-mono text-[11px]">
+              <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-mono text-[11px] tabular-nums">
                 {policyForm.reviewThreshold ?? 40}/100
               </span>
             </div>
             <RangeSlider
+              ariaLabel="Review Threshold"
               min={0}
               max={100}
               step={5}
               value={policyForm.reviewThreshold ?? 40}
               colorClass="bg-amber-500"
-              borderClass="border-amber-500"
               onChange={val => setPolicyForm({
                 ...policyForm,
                 reviewThreshold: val,
@@ -82,17 +83,17 @@ export function ScoringTab({
           <div>
             <div className="flex justify-between items-center text-xs font-semibold text-neutral-700 dark:text-neutral-200 mb-1.5">
               <span>Block Threshold</span>
-              <span className="px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 font-mono text-[11px]">
+              <span className="px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 font-mono text-[11px] tabular-nums">
                 {policyForm.blockThreshold ?? 70}/100
               </span>
             </div>
             <RangeSlider
+              ariaLabel="Block Threshold"
               min={0}
               max={100}
               step={5}
               value={policyForm.blockThreshold ?? 70}
               colorClass="bg-red-500"
-              borderClass="border-red-500"
               onChange={val => setPolicyForm({
                 ...policyForm,
                 blockThreshold: Math.max(val, policyForm.reviewThreshold ?? 40)
@@ -123,6 +124,7 @@ export function ScoringTab({
                 </span>
               </div>
               <RangeSlider
+                ariaLabel="Log Retention Period"
                 min={7}
                 max={365}
                 step={1}
@@ -194,12 +196,12 @@ export function ScoringTab({
                       </span>
                     </div>
                     <RangeSlider
+                      ariaLabel={`${label} weight`}
                       min={0}
                       max={100}
                       step={5}
                       value={val}
                       colorClass={color}
-                      borderClass={border}
                       onChange={nextVal => setPolicyForm({
                         ...policyForm,
                         weights: { ...(policyForm.weights || {}), [key]: nextVal }

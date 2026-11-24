@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Search, ShieldCheck, Trash2 } from 'lucide-react';
 
 export function WhitelistTab({
@@ -10,6 +10,8 @@ export function WhitelistTab({
 }) {
   const [typeFilter, setTypeFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const valueId = useId();
+  const noteId = useId();
 
   const filtered = whitelist.filter(entry => {
     if (typeFilter !== 'all' && entry.type !== typeFilter) return false;
@@ -41,7 +43,7 @@ export function WhitelistTab({
           className="space-y-3.5"
         >
           <div>
-            <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">Rule Type</label>
+            <span className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">Rule Type</span>
             <div className="grid grid-cols-3 gap-1 rounded-lg bg-neutral-100 dark:bg-neutral-800 p-1">
               {[
                 { id: 'ip', label: 'IP Address' },
@@ -51,8 +53,9 @@ export function WhitelistTab({
                 <button
                   key={t.id}
                   type="button"
+                  aria-pressed={wlForm.type === t.id}
                   onClick={() => setWlForm({ ...wlForm, type: t.id })}
-                  className={`py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
+                  className={`py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
                     wlForm.type === t.id
                       ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-xs'
                       : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
@@ -65,11 +68,14 @@ export function WhitelistTab({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
+            <label htmlFor={valueId} className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
               {wlForm.type === 'ip' ? 'IP Address' : wlForm.type === 'device' ? 'Hardware Fingerprint' : 'User ID'}
             </label>
             <input
+              id={valueId}
+              name="whitelistValue"
               type="text"
+              spellCheck={false}
               required
               value={wlForm.value}
               onChange={e => setWlForm({ ...wlForm, value: e.target.value })}
@@ -80,24 +86,28 @@ export function WhitelistTab({
                     ? 'e.g. hw_a1b2c3d4...'
                     : 'e.g. user_123'
               }
-              className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg focus:outline-none focus:border-neutral-900 dark:focus:border-emerald-500"
+              className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg focus:border-neutral-900 dark:focus:border-emerald-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">Reason / Note (Optional)</label>
+            <label htmlFor={noteId} className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
+              Reason / Note (Optional)
+            </label>
             <input
+              id={noteId}
+              name="whitelistNote"
               type="text"
               value={wlForm.note}
               onChange={e => setWlForm({ ...wlForm, note: e.target.value })}
               placeholder="e.g. Office VPN, QA Engineer"
-              className="w-full px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg focus:outline-none focus:border-neutral-900 dark:focus:border-emerald-500"
+              className="w-full px-3 py-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg focus:border-neutral-900 dark:focus:border-emerald-500"
             />
           </div>
 
           <button
             type="submit"
-            className="w-full py-2.5 bg-neutral-900 dark:bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 dark:hover:bg-emerald-500 transition cursor-pointer"
+            className="w-full py-2.5 bg-neutral-900 dark:bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 dark:hover:bg-emerald-500 cursor-pointer"
           >
             Add Whitelist Rule
           </button>
@@ -109,13 +119,14 @@ export function WhitelistTab({
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2.5">
             <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">Active Allowlist Rules</h2>
-            <span className="px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-800 text-[11px] font-semibold text-neutral-600 dark:text-neutral-300">
+            <span className="px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-800 text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 tabular-nums">
               {whitelist.length} {whitelist.length === 1 ? 'rule' : 'rules'}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <select
+              aria-label="Filter whitelist rules by type"
               value={typeFilter}
               onChange={e => setTypeFilter(e.target.value)}
               className="px-2.5 py-1.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg"
@@ -126,9 +137,10 @@ export function WhitelistTab({
               <option value="user">User</option>
             </select>
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
-                type="text"
+                type="search"
+                aria-label="Search whitelist rules"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder="Search value or note..."
@@ -172,13 +184,14 @@ export function WhitelistTab({
                     </td>
                     <td className="py-3 pr-4 font-mono text-neutral-800 dark:text-neutral-100">{entry.value}</td>
                     <td className="py-3 pr-4 text-neutral-500 dark:text-neutral-400">{entry.note || '—'}</td>
-                    <td className="py-3 pr-4 text-neutral-400 dark:text-neutral-500">
+                    <td className="py-3 pr-4 text-neutral-400 dark:text-neutral-500 tabular-nums">
                       {entry.created_at ? new Date(entry.created_at).toLocaleDateString() : '—'}
                     </td>
                     <td className="py-3 text-right">
                       <button
                         type="button"
                         onClick={() => onRemoveWhitelist(entry.id)}
+                        aria-label={`Remove whitelist rule for ${entry.value}`}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-neutral-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
                         title="Remove rule"
                       >
