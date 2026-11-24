@@ -1,137 +1,137 @@
 export const WEIGHT_GROUPS = [
   {
     title: 'Identity & Hardware Signals',
-    titleId: 'Sinyal Identitas & Perangkat Keras',
-    description: 'Detect when multiple accounts verify from the same physical machine or browser profile.',
-    descriptionId: 'Mendeteksi beberapa akun yang melakukan verifikasi dari perangkat fisik atau profil browser yang sama.',
+    titleId: 'Sinyal Perangkat & Identitas',
+    description: 'Detect when multiple accounts verify from the same machine or browser profile.',
+    descriptionId: 'Mendeteksi beberapa akun yang verifikasi dari perangkat atau profil browser yang sama.',
     items: [
       {
         key: 'serverDeviceId',
         label: 'Signed Device Cookie',
-        labelId: 'Cookie Perangkat Bertanda Tangan',
-        description: 'Flags a new account carrying the same HMAC-signed device cookie from a previous verification.',
-        descriptionId: 'Menandai akun baru yang membawa cookie perangkat bertanda tangan HMAC dari verifikasi sebelumnya.'
+        labelId: 'Cookie Perangkat',
+        description: 'Flags a new account carrying the same signed device cookie from a prior check.',
+        descriptionId: 'Menandai akun baru yang masih membawa cookie perangkat dari verifikasi sebelumnya.'
       },
       {
         key: 'deviceFingerprint',
         label: 'Hardware Fingerprint',
-        labelId: 'Sidik Jari Perangkat Keras',
-        description: 'Matches the combined GPU, CPU, audio, and screen hash against another account on your site.',
+        labelId: 'Fingerprint Perangkat',
+        description: 'Matches the combined GPU, CPU, audio, and screen hash against another account.',
         descriptionId: 'Mencocokkan hash gabungan GPU, CPU, audio, dan layar dengan akun lain di situs Anda.'
       },
       {
         key: 'gpuHash',
         label: 'GPU Signature',
-        labelId: 'Tanda Tangan GPU',
-        description: 'Triggers when another account shares the exact WebGL GPU vendor and renderer hash.',
-        descriptionId: 'Aktif saat akun lain memiliki hash vendor dan renderer WebGL GPU yang persis sama.'
+        labelId: 'Profil GPU',
+        description: 'Triggers when another account shares the same WebGL GPU vendor and renderer.',
+        descriptionId: 'Aktif saat akun lain punya vendor dan renderer WebGL GPU yang sama persis.'
       },
       {
         key: 'cpuHash',
         label: 'CPU / Audio Signature',
-        labelId: 'Tanda Tangan CPU / Audio',
-        description: 'Matches CPU core count and WebAudio oscillator output against another verified account.',
-        descriptionId: 'Mencocokkan jumlah inti CPU dan output osilator WebAudio dengan akun terverifikasi lain.'
+        labelId: 'Profil CPU & Audio',
+        description: 'Matches CPU core count and WebAudio output against another verified account.',
+        descriptionId: 'Mencocokkan jumlah core CPU dan output WebAudio dengan akun lain yang sudah verifikasi.'
       },
       {
         key: 'webglAndCpu',
         label: 'WebGL + CPU Cores',
-        labelId: 'WebGL + Inti CPU',
-        description: 'Combines WebGL capability limits with CPU concurrency to catch repeat hardware.',
-        descriptionId: 'Menggabungkan batas kapabilitas WebGL dan jumlah inti CPU untuk mendeteksi perangkat berulang.'
+        labelId: 'WebGL + Core CPU',
+        description: 'Combines WebGL limits with CPU core count to spot repeat hardware.',
+        descriptionId: 'Menggabungkan batas WebGL dan jumlah core CPU untuk mengenali perangkat yang sama.'
       },
       {
         key: 'gpuAndCpu',
         label: 'Combined GPU + CPU',
         labelId: 'Gabungan GPU + CPU',
-        description: 'Adds extra confidence when both the GPU and CPU signatures match an existing account.',
-        descriptionId: 'Menambah skor saat tanda tangan GPU dan CPU sama-sama cocok dengan akun yang sudah ada.'
+        description: 'Adds extra weight when both GPU and CPU profiles match an existing account.',
+        descriptionId: 'Menambah skor saat profil GPU dan CPU sama-sama cocok dengan akun yang sudah ada.'
       },
       {
         key: 'environmentHash',
         label: 'Browser Environment',
         labelId: 'Lingkungan Browser',
-        description: 'Matches installed font profile, timezone, and screen traits across different accounts.',
-        descriptionId: 'Mencocokkan profil font terpasang, zona waktu, dan karakteristik layar antar akun.'
+        description: 'Matches installed fonts, timezone, and screen traits across accounts.',
+        descriptionId: 'Mencocokkan font terpasang, zona waktu, dan ukuran layar antar akun.'
       },
       {
         key: 'mediaCapabilitiesHash',
         label: 'Media Capabilities',
-        labelId: 'Kapabilitas Media',
-        description: 'Compares supported audio/video codecs and hardware decoding traits across accounts.',
-        descriptionId: 'Membandingkan dukungan codec audio/video dan decoding perangkat keras antar akun.'
+        labelId: 'Codec & Media',
+        description: 'Compares supported audio/video codecs and hardware decoding across accounts.',
+        descriptionId: 'Membandingkan codec audio/video yang didukung browser antar akun.'
       }
     ]
   },
   {
     title: 'Network & IP Signals',
     titleId: 'Sinyal Jaringan & IP',
-    description: 'Catch rapid multi-account bursts from the same IP address.',
-    descriptionId: 'Menangkap pendaftaran atau verifikasi banyak akun dari alamat IP yang sama.',
+    description: 'Spot multiple accounts verifying from the same IP address.',
+    descriptionId: 'Mendeteksi beberapa akun yang verifikasi dari alamat IP yang sama.',
     items: [
       {
         key: 'recentIp',
         label: 'Same IP (< 30 min)',
         labelId: 'IP Sama (< 30 menit)',
-        description: 'Triggers when another account verified from the same IP address within the last 30 minutes.',
-        descriptionId: 'Aktif jika akun lain baru saja terverifikasi dari alamat IP yang sama dalam 30 menit terakhir.'
+        description: 'Triggers when another account verified from this IP in the last 30 minutes.',
+        descriptionId: 'Aktif jika akun lain baru verifikasi dari IP yang sama dalam 30 menit terakhir.'
       },
       {
         key: 'historicalIp',
         label: 'Historical IP Match',
-        labelId: 'Kecocokan IP Historis',
-        description: 'Adds a light score when the IP was used by another account earlier than 30 minutes ago.',
-        descriptionId: 'Menambahkan skor ringan jika IP pernah digunakan akun lain lebih dari 30 menit lalu.'
+        labelId: 'Riwayat IP Sama',
+        description: 'Adds a small score when this IP was used by another account over 30 minutes ago.',
+        descriptionId: 'Menambah skor kecil jika IP pernah dipakai akun lain lebih dari 30 menit lalu.'
       }
     ]
   },
   {
     title: 'Browser Integrity & Anomalies',
     titleId: 'Integritas & Anomali Browser',
-    description: 'Detect headless browsers, anti-detect tools, virtual machines, and spoofed headers.',
-    descriptionId: 'Mendeteksi headless browser, alat anti-detect, mesin virtual, dan header yang dipalsukan.',
+    description: 'Catch headless browsers, anti-detect tools, virtual machines, and spoofed headers.',
+    descriptionId: 'Menangkap headless browser, browser anti-detect, mesin virtual, dan header palsu.',
     items: [
       {
         key: 'browserTamper',
         label: 'Browser API Tampering',
-        labelId: 'Manipulasi API Browser',
-        description: 'Detects modified or hooked native browser APIs commonly used by automation frameworks.',
-        descriptionId: 'Mendeteksi API bawaan browser yang dimodifikasi atau di-hook oleh alat otomasi.'
+        labelId: 'Modifikasi API Browser',
+        description: 'Detects hooked or altered browser APIs commonly used by automation tools.',
+        descriptionId: 'Mendeteksi API bawaan browser yang diubah atau disadap oleh script otomasi.'
       },
       {
         key: 'osRendererMismatch',
         label: 'OS / GPU Mismatch',
-        labelId: 'Ketidakcocokan OS / GPU',
-        description: 'Flags impossible pairs like a Windows User-Agent reporting an Apple Metal GPU.',
-        descriptionId: 'Menandai kombinasi tidak wajar, seperti User-Agent Windows yang melaporkan GPU Apple Metal.'
+        labelId: 'OS & GPU Tidak Cocok',
+        description: 'Flags impossible pairs like a Windows browser reporting an Apple Metal GPU.',
+        descriptionId: 'Menandai kombinasi janggal, seperti browser Windows yang melaporkan GPU Apple Metal.'
       },
       {
         key: 'platformUaMismatch',
         label: 'Platform / UA Mismatch',
-        labelId: 'Ketidakcocokan Platform / UA',
+        labelId: 'Platform & UA Tidak Cocok',
         description: 'Catches spoofed User-Agent strings that disagree with navigator.platform or Client Hints.',
-        descriptionId: 'Menangkap User-Agent palsu yang bertentangan dengan navigator.platform atau Client Hints.'
+        descriptionId: 'Menangkap User-Agent palsu yang tidak sesuai dengan navigator.platform atau Client Hints.'
       },
       {
         key: 'softwareGpu',
         label: 'Software / VM GPU',
         labelId: 'GPU Software / VM',
-        description: 'Flags virtualized or software renderers (SwiftShader, llvmpipe, VMware, VirtualBox).',
-        descriptionId: 'Menandai renderer virtual atau software (SwiftShader, llvmpipe, VMware, VirtualBox).'
+        description: 'Flags virtual or software renderers like SwiftShader, llvmpipe, VMware, or VirtualBox.',
+        descriptionId: 'Menandai renderer virtual atau software seperti SwiftShader, llvmpipe, VMware, atau VirtualBox.'
       },
       {
         key: 'wasmUnavailable',
         label: 'WASM Restricted',
-        labelId: 'WASM Dibatasi',
-        description: 'Triggers when WebAssembly is disabled or blocked, which is common in stripped bots.',
-        descriptionId: 'Aktif saat WebAssembly dinonaktifkan atau diblokir, yang umum terjadi pada bot sederhana.'
+        labelId: 'WASM Dinonaktifkan',
+        description: 'Triggers when WebAssembly is disabled or blocked, common in stripped bots.',
+        descriptionId: 'Aktif saat WebAssembly dimatikan atau diblokir, yang sering ditemui pada bot.'
       },
       {
         key: 'canvasRandomized',
         label: 'Canvas Randomized',
         labelId: 'Canvas Diacak',
-        description: 'Detects anti-detect browsers or extensions that inject random noise into canvas output.',
-        descriptionId: 'Mendeteksi browser anti-detect atau ekstensi yang menyisipkan noise acak pada output canvas.'
+        description: 'Detects anti-detect browsers or extensions that inject random noise into canvas reads.',
+        descriptionId: 'Mendeteksi browser anti-detect atau ekstensi yang mengacak hasil canvas.'
       }
     ]
   }
