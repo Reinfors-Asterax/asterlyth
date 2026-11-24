@@ -105,13 +105,10 @@ function createApp({
     return res.status(503).send('Frontend not built. Run "npm run build:web".');
   };
 
-  // Hosted verification UI & Security-as-a-Service Developer Dashboard (React + Tailwind)
+  // Hosted landing page, verification UI & Security-as-a-Service Developer Dashboard (React + Tailwind)
+  app.get('/', serveReactApp);
   app.get('/verify', serveReactApp);
   app.get('/dashboard', serveReactApp);
-
-  app.get('/', (_req, res) => {
-    res.redirect('/dashboard');
-  });
 
   // Rate-limited API routes
   app.use('/api/gateway', createRateLimiter({ windowMs: 60_000, max: 90, prefix: 'gateway' }));
