@@ -92,7 +92,30 @@ function createDatabase(configOrPath = {}) {
           name VARCHAR(120) NOT NULL,
           email VARCHAR(255) NOT NULL UNIQUE,
           password_hash VARCHAR(255) NOT NULL,
+          token_version INT NOT NULL DEFAULT 1,
           created_at VARCHAR(40) NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      `);
+
+      try {
+        const [devCols] = await pool.query("SHOW COLUMNS FROM developers LIKE 'token_version'");
+        if (!devCols.length) {
+          await pool.query('ALTER TABLE developers ADD COLUMN token_version INT NOT NULL DEFAULT 1 AFTER password_hash');
+        }
+      } catch {
+        // Ignore migration errors
+      }
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+          id VARCHAR(64) PRIMARY KEY,
+          developer_id VARCHAR(64) NOT NULL,
+          token_hash VARCHAR(128) NOT NULL UNIQUE,
+          expires_at BIGINT NOT NULL,
+          used_at BIGINT NULL,
+          created_at BIGINT NOT NULL,
+          INDEX idx_reset_dev (developer_id),
+          CONSTRAINT fk_reset_developer FOREIGN KEY (developer_id) REFERENCES developers(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
       `);
 
@@ -205,8 +228,21 @@ function createDatabase(configOrPath = {}) {
         name TEXT NOT NULL,
         email TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL,
+        token_version INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id TEXT PRIMARY KEY,
+        developer_id TEXT NOT NULL,
+        token_hash TEXT UNIQUE NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (developer_id) REFERENCES developers(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_reset_dev ON password_reset_tokens(developer_id);
 
       CREATE TABLE IF NOT EXISTS api_keys (
         id TEXT PRIMARY KEY,
@@ -283,6 +319,10 @@ function createDatabase(configOrPath = {}) {
     `);
 
     try {
+      const devCols = sqlite.prepare(`PRAGMA table_info(developers)`).all();
+      if (!devCols.some(c => c.name === 'token_version')) {
+        sqlite.exec(`ALTER TABLE developers ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1`);
+      }
       const cols = sqlite.prepare(`PRAGMA table_info(api_keys)`).all();
       if (!cols.some(c => c.name === 'developer_id')) {
         sqlite.exec(`ALTER TABLE api_keys ADD COLUMN developer_id TEXT`);
@@ -342,24 +382,97 @@ function createDatabase(configOrPath = {}) {
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
     await execute(
-      'INSERT INTO developers (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
-      [id, String(name).trim(), cleanEmail, hashPassword(password), createdAt]
+      'INSERT INTO developers (id, name, email, password_hash, token_version, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, String(name).trim(), cleanEmail, hashPassword(password), 1, createdAt]
     );
-    return { id, name: String(name).trim(), email: cleanEmail, createdAt };
+    return { id, name: String(name).trim(), email: cleanEmail, tokenVersion: 1, createdAt };
   }
 
   async function authenticateDeveloper({ email, password }) {
     const cleanEmail = String(email || '').trim().toLowerCase();
     const row = await queryOne('SELECT * FROM developers WHERE email = ?', [cleanEmail]);
     if (!row || !verifyPassword(password, row.password_hash)) return null;
-    return { id: row.id, name: row.name, email: row.email, createdAt: row.created_at };
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      tokenVersion: Number(row.token_version || 1),
+      createdAt: row.created_at
+    };
   }
 
   async function findDeveloperById(id) {
     if (!id) return null;
-    const row = await queryOne('SELECT id, name, email, created_at FROM developers WHERE id = ?', [id]);
+    const row = await queryOne('SELECT id, name, email, token_version, created_at FROM developers WHERE id = ?', [id]);
     if (!row) return null;
-    return { id: row.id, name: row.name, email: row.email, createdAt: row.created_at };
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      tokenVersion: Number(row.token_version || 1),
+      createdAt: row.created_at
+    };
+  }
+
+  async function findDeveloperByEmail(email) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail) return null;
+    const row = await queryOne('SELECT id, name, email, token_version, created_at FROM developers WHERE email = ?', [cleanEmail]);
+    if (!row) return null;
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      tokenVersion: Number(row.token_version || 1),
+      createdAt: row.created_at
+    };
+  }
+
+  async function createPasswordResetToken(developerId, ttlMs = 20 * 60 * 1000) {
+    const now = Date.now();
+    const expiresAt = now + ttlMs;
+    const rawToken = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const id = crypto.randomUUID();
+
+    // Invalidate any prior unused reset tokens for this developer
+    await execute(
+      'UPDATE password_reset_tokens SET used_at = ? WHERE developer_id = ? AND used_at IS NULL',
+      [now, developerId]
+    );
+
+    await execute(
+      'INSERT INTO password_reset_tokens (id, developer_id, token_hash, expires_at, used_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, developerId, tokenHash, expiresAt, null, now]
+    );
+
+    return { token: rawToken, expiresAt };
+  }
+
+  async function consumePasswordResetToken(rawToken, newPassword) {
+    const cleanToken = String(rawToken || '').trim();
+    if (!cleanToken) return null;
+    const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
+    const now = Date.now();
+
+    const row = await queryOne(
+      'SELECT * FROM password_reset_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?',
+      [tokenHash, now]
+    );
+    if (!row) return null;
+
+    const updated = await execute(
+      'UPDATE password_reset_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL',
+      [now, row.id]
+    );
+    if (!updated.affectedRows) return null;
+
+    await execute(
+      'UPDATE developers SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1 WHERE id = ?',
+      [hashPassword(newPassword), row.developer_id]
+    );
+
+    return await findDeveloperById(row.developer_id);
   }
 
   async function createApiKey({ siteName, webhookUrl = null, settings = {}, developerId = null }) {
@@ -679,6 +792,9 @@ function createDatabase(configOrPath = {}) {
     createDeveloper,
     authenticateDeveloper,
     findDeveloperById,
+    findDeveloperByEmail,
+    createPasswordResetToken,
+    consumePasswordResetToken,
     createApiKey,
     findApiKey,
     findApiKeyBySiteKey,

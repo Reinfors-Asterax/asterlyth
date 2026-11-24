@@ -5,6 +5,7 @@ const compression = require('compression');
 const { createApiV1Router } = require('./routes/apiV1Routes');
 const { createGatewayRouter } = require('./routes/gatewayRoutes');
 const { createDashboardRouter } = require('./routes/dashboardRoutes');
+const { createMailer } = require('../services/mailer');
 
 function createRateLimiter({ windowMs, max, prefix }) {
   const buckets = new Map();
@@ -46,7 +47,10 @@ function createApp({
   trustProxy = false,
   webUrl = '',
   adminSecret = '',
-  sessionSecret = ''
+  sessionSecret = '',
+  resendApiKey = '',
+  emailFrom = '',
+  mailer = null
 }) {
   const app = express();
   app.set('trust proxy', trustProxy);
@@ -110,14 +114,18 @@ function createApp({
   app.get('/verify', serveReactApp);
   app.get('/dashboard', serveReactApp);
 
+  const resolvedMailer = mailer || createMailer({ resendApiKey, emailFrom });
+
   // Rate-limited API routes
   app.use('/api/gateway', createRateLimiter({ windowMs: 60_000, max: 90, prefix: 'gateway' }));
   app.use('/api/v1', createRateLimiter({ windowMs: 60_000, max: 180, prefix: 'apiv1' }));
+  app.use('/api/dashboard/auth/forgot-password', createRateLimiter({ windowMs: 15 * 60_000, max: 10, prefix: 'forgot_pw' }));
+  app.use('/api/dashboard/auth/reset-password', createRateLimiter({ windowMs: 15 * 60_000, max: 10, prefix: 'reset_pw' }));
   app.use('/api/dashboard', createRateLimiter({ windowMs: 60_000, max: 180, prefix: 'dashboard' }));
 
   app.use('/api/gateway', createGatewayRouter({ db, verificationService }));
   app.use('/api/v1', createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret }));
-  app.use('/api/dashboard', createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret }));
+  app.use('/api/dashboard', createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret, mailer: resolvedMailer }));
 
   return app;
 }
