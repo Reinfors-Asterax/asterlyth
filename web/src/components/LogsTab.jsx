@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { ChevronDown, Download, Eye, EyeOff, RefreshCw } from 'lucide-react';
 
 export function LogsTab({
   activeProject,
@@ -20,67 +20,8 @@ export function LogsTab({
   const filteredLogs = logs.filter(r => statusFilter === 'all' || r.status === statusFilter);
 
   return (
-    <div className="space-y-6">
-      {/* IP Reputation Inspector */}
-      <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-          <div>
-            <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">IP Reputation Inspector</h2>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Query offline MMDB &amp; ASN reputation for VPN, Proxy, Tor, or hosting signals
-            </p>
-          </div>
-          <form onSubmit={onIpCheck} className="flex gap-2 w-full md:w-96">
-            <input
-              type="text"
-              aria-label="IP address to inspect"
-              spellCheck={false}
-              enterKeyHint="search"
-              value={ipInput}
-              onChange={e => setIpInput(e.target.value)}
-              placeholder="1.1.1.1 or 8.8.8.8"
-              className="flex-1 px-3 py-1.5 text-xs font-mono bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 rounded-md"
-            />
-            <button
-              type="submit"
-              className="px-3.5 py-1.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-md text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-white shrink-0 cursor-pointer"
-            >
-              Inspect
-            </button>
-          </form>
-        </div>
-
-        {ipResult && (
-          <div className="mt-4 pt-4 border-t border-zinc-200/70 dark:border-zinc-800 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 font-medium text-zinc-900 dark:text-zinc-100">
-                <span className={`w-1.5 h-1.5 rounded-full ${ipResult.blocked ? 'bg-red-500' : 'bg-emerald-500'}`} />
-                {ipResult.blocked ? 'Blocked' : 'Allowed'}
-              </span>
-              {ipResult.offline?.asn && (
-                <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono">
-                  {ipResult.offline.asn}
-                </span>
-              )}
-              {ipResult.offline?.provider && (
-                <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
-                  {ipResult.offline.provider}
-                </span>
-              )}
-              {['vpn', 'proxy', 'tor', 'anonymous', 'hosting', 'cdn'].filter(f => ipResult.offline?.[f]).map(f => (
-                <span key={f} className="px-1.5 py-0.5 rounded border border-amber-300/70 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-mono uppercase text-[10px]">
-                  {f}
-                </span>
-              ))}
-            </div>
-            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-[11px] font-mono overflow-auto max-h-60">
-              {JSON.stringify(ipResult, null, 2)}
-            </pre>
-          </div>
-        )}
-      </section>
-
-      {/* Audit Logs Table */}
+    <div className="space-y-5">
+      {/* Audit Logs Table (Primary) */}
       <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 overflow-hidden">
         <div className="px-4 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -219,6 +160,72 @@ export function LogsTab({
           </table>
         </div>
       </section>
+
+      {/* Secondary Tool: Collapsible IP Inspector */}
+      <details
+        className="astgat-disclosure bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4"
+        open={Boolean(ipResult)}
+      >
+        <summary className="flex items-center justify-between gap-2 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+          <span className="inline-flex items-center gap-2">
+            <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-zinc-400" />
+            Manual IP Check
+          </span>
+          <span className="text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
+            Test any IP against VPN, Proxy, Tor &amp; ASN rules
+          </span>
+        </summary>
+
+        <div className="mt-4 space-y-3">
+          <form onSubmit={onIpCheck} className="flex gap-2 max-w-md">
+            <input
+              type="text"
+              aria-label="IP address to inspect"
+              spellCheck={false}
+              enterKeyHint="search"
+              value={ipInput}
+              onChange={e => setIpInput(e.target.value)}
+              placeholder="1.1.1.1 or 8.8.8.8"
+              className="flex-1 px-3 py-1.5 text-xs font-mono bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 rounded-md"
+            />
+            <button
+              type="submit"
+              className="px-3.5 py-1.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-md text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-white shrink-0 cursor-pointer"
+            >
+              Check IP
+            </button>
+          </form>
+
+          {ipResult && (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="inline-flex items-center gap-1.5 font-medium text-zinc-900 dark:text-zinc-100">
+                  <span className={`w-1.5 h-1.5 rounded-full ${ipResult.blocked ? 'bg-red-500' : 'bg-emerald-500'}`} />
+                  {ipResult.blocked ? 'Blocked' : 'Allowed'}
+                </span>
+                {ipResult.offline?.asn && (
+                  <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono">
+                    {ipResult.offline.asn}
+                  </span>
+                )}
+                {ipResult.offline?.provider && (
+                  <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+                    {ipResult.offline.provider}
+                  </span>
+                )}
+                {['vpn', 'proxy', 'tor', 'anonymous', 'hosting', 'cdn'].filter(f => ipResult.offline?.[f]).map(f => (
+                  <span key={f} className="px-1.5 py-0.5 rounded border border-amber-300/70 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-mono uppercase text-[10px]">
+                    {f}
+                  </span>
+                ))}
+              </div>
+              <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-[11px] font-mono overflow-auto max-h-60">
+                {JSON.stringify(ipResult, null, 2)}
+              </pre>
+            </div>
+          )}
+        </div>
+      </details>
     </div>
   );
 }

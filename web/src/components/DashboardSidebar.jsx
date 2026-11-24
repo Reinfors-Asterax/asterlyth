@@ -18,14 +18,14 @@ export const NAV_GROUPS = [
   {
     label: 'Monitor',
     items: [
-      { id: 'overview', label: 'Overview', icon: Activity, subtitle: 'Traffic, risk scores, and recent verification activity.' },
-      { id: 'logs', label: 'Audit Logs & IP', icon: Search, subtitle: 'Inspect IP reputation and review verification records.' }
+      { id: 'overview', label: 'Overview', icon: Activity, subtitle: 'Traffic, pass rate, and recent verification activity.' },
+      { id: 'logs', label: 'Activity Logs', icon: Search, subtitle: 'Review verification records and inspect individual sessions.' }
     ]
   },
   {
     label: 'Protection',
     items: [
-      { id: 'scoring', label: 'Scoring & Policy', icon: Sliders, subtitle: 'Configure thresholds, PoW difficulty, and signal weights.' },
+      { id: 'scoring', label: 'Protection Rules', icon: Sliders, subtitle: 'Configure thresholds, PoW difficulty, and signal weights.' },
       { id: 'whitelist', label: 'Allowlist', icon: ShieldCheck, subtitle: 'Bypass checks for trusted IPs, devices, and user IDs.' }
     ]
   },
