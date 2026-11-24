@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/* Fluid, zoom-friendly typography scale (readable on mobile, 1366px laptops, and 1080p+ desktops) */
+@theme {
+  --text-xs: clamp(0.8125rem, 0.78rem + 0.12vw, 0.875rem);
+  --text-xs--line-height: 1.45;
+  --text-sm: clamp(0.9rem, 0.87rem + 0.14vw, 0.975rem);
+  --text-sm--line-height: 1.5;
+  --text-base: clamp(1rem, 0.96rem + 0.16vw, 1.075rem);
+  --text-base--line-height: 1.55;
+  --text-lg: clamp(1.125rem, 1.08rem + 0.22vw, 1.25rem);
+  --text-lg--line-height: 1.4;
+}
+
 /* Branch Tailwind dark: utilities from <meta name="color-scheme"> + OS preference (no JS class needed) */
 @custom-variant dark {
   &:where(:root:has(> head > meta[name="color-scheme"][content="dark"]) *) {

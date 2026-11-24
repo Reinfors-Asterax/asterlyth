@@ -120,7 +120,7 @@ export default function VerifyPage() {
           <div className="flex items-center gap-3 min-w-0">
             <BrandLogo size="lg" />
             <div className="min-w-0">
-              <span className="inline-block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
+              <span className="inline-block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
                 {context?.siteName || 'ASTERLYTH'}
               </span>
               <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 leading-tight">
@@ -215,14 +215,14 @@ export default function VerifyPage() {
         )}
 
         <details className="astgat-disclosure mt-5 pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
-          <summary className="flex items-center justify-between text-[11px] text-zinc-400 rounded-md py-0.5">
+          <summary className="flex items-center justify-between text-xs text-zinc-400 rounded-md py-0.5">
             <span className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-300 font-medium hover:underline">
               <ChevronDown className="disclosure-chevron w-3.5 h-3.5" aria-hidden="true" />
               {v.privacySummary}
             </span>
           </summary>
 
-          <div className="mt-3 p-3.5 rounded-lg bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/80 dark:border-zinc-800 text-[11px] text-zinc-600 dark:text-zinc-300 space-y-2 leading-relaxed">
+          <div className="mt-3 p-3.5 rounded-lg bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/80 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-300 space-y-2 leading-relaxed">
             <div>
               <strong className="text-zinc-800 dark:text-zinc-100">{v.privacyProcessedLabel}</strong> {v.privacyProcessed}
             </div>

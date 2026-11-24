@@ -205,6 +205,7 @@ export function ScoringTab({
         ...policyForm,
         blockVpn: true,
         requireDesktop: false,
+        capHardwareOnly: true,
         powEnabled: true,
         powDifficulty: 4,
         reviewThreshold: 40,
@@ -216,6 +217,7 @@ export function ScoringTab({
         ...policyForm,
         blockVpn: true,
         requireDesktop: false,
+        capHardwareOnly: true,
         powEnabled: true,
         powDifficulty: 4,
         reviewThreshold: 30,
@@ -227,6 +229,7 @@ export function ScoringTab({
         ...policyForm,
         blockVpn: false,
         requireDesktop: false,
+        capHardwareOnly: true,
         powEnabled: true,
         powDifficulty: 2,
         reviewThreshold: 55,
@@ -283,7 +286,7 @@ export function ScoringTab({
           </span>
           <div>
             <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{c.presetsTitle}</div>
-            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
               {c.presetsDesc}
             </div>
           </div>
@@ -292,21 +295,21 @@ export function ScoringTab({
           <button
             type="button"
             onClick={() => applyPreset('low-friction')}
-            className="px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
           >
             {c.presetLow}
           </button>
           <button
             type="button"
             onClick={() => applyPreset('balanced')}
-            className="px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
           >
             {c.presetBalanced}
           </button>
           <button
             type="button"
             onClick={() => applyPreset('strict')}
-            className="px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
           >
             {c.presetStrict}
           </button>
@@ -317,7 +320,10 @@ export function ScoringTab({
       <PolicySimulator
         lang={lang}
         policyForm={policyForm}
+        setPolicyForm={setPolicyForm}
         defaultWeights={defaultWeights}
+        hasUnsavedPolicy={hasUnsavedPolicy}
+        onSavePolicy={onSavePolicy}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
@@ -325,7 +331,7 @@ export function ScoringTab({
         <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-5">
           <div>
             <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{c.accessTitle}</h2>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
               {c.accessDesc}
             </p>
           </div>
@@ -361,11 +367,11 @@ export function ScoringTab({
             <div className={policyForm.powEnabled ? '' : 'opacity-45 pointer-events-none'}>
               <div className="flex justify-between items-center text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                 <span>{c.powDifficulty}</span>
-                <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-300 tabular-nums">
+                <span className="font-mono text-xs text-zinc-600 dark:text-zinc-300 tabular-nums">
                   {policyForm.powDifficulty ?? 4} {c.zeroes}
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mb-2">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
                 {c.powHints[policyForm.powDifficulty ?? 4] || c.powHints[4]}
               </p>
               <RangeSlider
@@ -381,11 +387,11 @@ export function ScoringTab({
             <div>
               <div className="flex justify-between items-center text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                 <span>{c.reviewThreshold}</span>
-                <span className="font-mono text-[11px] text-amber-600 dark:text-amber-400 tabular-nums">
+                <span className="font-mono text-xs text-amber-600 dark:text-amber-400 tabular-nums">
                   {policyForm.reviewThreshold ?? 40}/100
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mb-2">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
                 {c.reviewDescPre} <code className="font-mono">review</code> {c.reviewDescPost}
               </p>
               <RangeSlider
@@ -406,11 +412,11 @@ export function ScoringTab({
             <div>
               <div className="flex justify-between items-center text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                 <span>{c.blockThreshold}</span>
-                <span className="font-mono text-[11px] text-red-600 dark:text-red-400 tabular-nums">
+                <span className="font-mono text-xs text-red-600 dark:text-red-400 tabular-nums">
                   {policyForm.blockThreshold ?? 70}/100
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mb-2">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
                 {c.blockDescPre} <code className="font-mono">blocked</code> {c.blockDescPost}
               </p>
               <RangeSlider
@@ -438,7 +444,7 @@ export function ScoringTab({
                 <span>{c.corsTitle}</span>
               </summary>
               <div className="mt-3 space-y-1.5">
-                <label htmlFor={originsId} className="block text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                <label htmlFor={originsId} className="block text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
                   {c.corsDescPre} <code className="font-mono">siteKey</code>{c.corsDescPost} <code className="font-mono">*.myapp.com</code>.
                 </label>
                 <textarea
@@ -472,7 +478,7 @@ export function ScoringTab({
                 <div>
                   <div className="flex justify-between items-center text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1.5">
                     <span>{c.retentionPeriod}</span>
-                    <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-300 tabular-nums">
+                    <span className="font-mono text-xs text-zinc-600 dark:text-zinc-300 tabular-nums">
                       {policyForm.retentionDays ?? 90} {c.days}
                     </span>
                   </div>
@@ -507,11 +513,11 @@ export function ScoringTab({
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{c.signalsTitle}</h2>
-                  <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[10px] font-mono text-zinc-600 dark:text-zinc-300 tabular-nums">
+                  <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-xs font-mono text-zinc-600 dark:text-zinc-300 tabular-nums">
                     {enabledCount}/{allRuleKeys.length} {c.active}
                   </span>
                 </div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {c.signalsDesc}
                 </p>
               </div>
@@ -546,15 +552,15 @@ export function ScoringTab({
                 <div className="flex flex-wrap items-end justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
                         {groupTitle}
                       </h3>
-                      <span className="text-[10px] font-mono text-zinc-400 tabular-nums">
+                      <span className="text-xs font-mono text-zinc-400 tabular-nums">
                         {activeInGroup}/{group.items.length}
                       </span>
                     </div>
                     {groupDesc && (
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                         {groupDesc}
                       </p>
                     )}
@@ -562,7 +568,7 @@ export function ScoringTab({
                   <button
                     type="button"
                     onClick={() => toggleGroup(group, !allEnabled)}
-                    className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                    className="text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
                   >
                     {allEnabled ? c.disableAll : c.enableAll}
                   </button>
@@ -593,7 +599,7 @@ export function ScoringTab({
                                 {label}
                               </span>
                               <span
-                                className={`font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded tabular-nums ${
+                                className={`font-mono text-xs font-semibold px-1.5 py-0.5 rounded tabular-nums ${
                                   enabled
                                     ? 'bg-zinc-200/70 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200'
                                     : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-400'
@@ -602,7 +608,7 @@ export function ScoringTab({
                                 {enabled ? `+${val} ${c.pts}` : c.off}
                               </span>
                             </div>
-                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed mt-1">
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mt-1">
                               {description}
                             </p>
                           </div>
@@ -634,7 +640,7 @@ export function ScoringTab({
                                   key={level.pts}
                                   type="button"
                                   onClick={() => setWeight(key, level.pts)}
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-medium border cursor-pointer transition-colors ${
+                                  className={`px-1.5 py-0.5 rounded text-xs font-medium border cursor-pointer transition-colors ${
                                     val === level.pts
                                       ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
                                       : 'bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'

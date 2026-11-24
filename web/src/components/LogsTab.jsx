@@ -33,7 +33,7 @@ export function LogsTab({
         <div className="px-4 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Verification Audit Logs</h2>
-            <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
+            <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
               ({filteredLogs.length})
             </span>
           </div>
@@ -103,7 +103,7 @@ export function LogsTab({
         <div tabIndex={0} role="region" aria-label="Verification audit logs table" className="table-wrapper max-h-[560px]">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 border-b border-zinc-200/80 dark:border-zinc-800">
+              <tr className="bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-500 dark:text-zinc-400 border-b border-zinc-200/80 dark:border-zinc-800">
                 <th className="py-2.5 px-4 font-medium">User ID</th>
                 <th className="py-2.5 px-4 font-medium">Status</th>
                 <th className="py-2.5 px-4 font-medium">Score</th>
@@ -139,9 +139,9 @@ export function LogsTab({
                     </td>
                     <td className="py-2.5 px-4 font-mono text-zinc-700 dark:text-zinc-200 tabular-nums whitespace-nowrap">{row.risk_score}/100</td>
                     <td className="py-2.5 px-4 space-x-1 whitespace-nowrap">
-                      {row.is_vpn ? <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono text-[10px]">VPN</span> : null}
-                      {row.is_alt ? <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono text-[10px]">ALT</span> : null}
-                      {row.is_mobile ? <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono text-[10px]">MOBILE</span> : null}
+                      {row.is_vpn ? <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono text-xs">VPN</span> : null}
+                      {row.is_alt ? <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono text-xs">ALT</span> : null}
+                      {row.is_mobile ? <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono text-xs">MOBILE</span> : null}
                       {!row.is_vpn && !row.is_alt && !row.is_mobile && <span className="text-zinc-400 dark:text-zinc-600">—</span>}
                     </td>
                     <td className="py-2.5 px-4 font-mono text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
@@ -160,7 +160,7 @@ export function LogsTab({
                       <button
                         type="button"
                         onClick={() => onSelectLog(row)}
-                        className="px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                        className="px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                       >
                         Inspect
                       </button>
@@ -196,7 +196,7 @@ export function LogsTab({
             <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-zinc-400" />
             Manual IP Check
           </span>
-          <span className="text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
+          <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
             Test any IP against VPN, Proxy, Tor &amp; ASN rules
           </span>
         </summary>
@@ -223,7 +223,7 @@ export function LogsTab({
 
           {ipResult && (
             <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-medium text-zinc-900 dark:text-zinc-100">
                   <span className={`w-1.5 h-1.5 rounded-full ${ipResult.blocked ? 'bg-red-500' : 'bg-emerald-500'}`} />
                   {ipResult.blocked ? 'Blocked' : 'Allowed'}
@@ -239,12 +239,12 @@ export function LogsTab({
                   </span>
                 )}
                 {['vpn', 'proxy', 'tor', 'anonymous', 'hosting', 'cdn'].filter(f => ipResult.offline?.[f]).map(f => (
-                  <span key={f} className="px-1.5 py-0.5 rounded border border-amber-300/70 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-mono uppercase text-[10px]">
+                  <span key={f} className="px-1.5 py-0.5 rounded border border-amber-300/70 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-mono uppercase text-xs">
                     {f}
                   </span>
                 ))}
               </div>
-              <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-[11px] font-mono overflow-auto max-h-60">
+              <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-auto max-h-60">
                 {JSON.stringify(ipResult, null, 2)}
               </pre>
             </div>

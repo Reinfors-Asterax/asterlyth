@@ -176,7 +176,7 @@ export function DashboardSidebar({
 
         {/* Project Switcher */}
         <div className="p-3 border-b border-zinc-200/80 dark:border-zinc-800/80">
-          <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1 mb-1.5">
+          <div className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1 mb-1.5">
             Project
           </div>
           <div className="flex items-center gap-1.5">
@@ -222,7 +222,7 @@ export function DashboardSidebar({
           {activeProject ? (
             NAV_GROUPS.map(group => (
               <div key={group.label}>
-                <div className="px-2 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                <div className="px-2 mb-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
                   {lang === 'id' ? group.labelId : group.label}
                 </div>
                 <ul className="space-y-0.5">
@@ -265,12 +265,12 @@ export function DashboardSidebar({
             className="w-full flex items-center gap-2.5 px-1.5 py-1 rounded-md hover:bg-zinc-200/60 dark:hover:bg-zinc-900 text-left cursor-pointer"
             title="Account settings"
           >
-            <span className="w-7 h-7 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-[11px] font-semibold flex items-center justify-center shrink-0">
+            <span className="w-7 h-7 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-semibold flex items-center justify-center shrink-0">
               {initials}
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">{developer.name}</div>
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{developer.email}</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">{developer.email}</div>
             </div>
           </button>
           <div className="flex items-center gap-1.5 pt-1">
