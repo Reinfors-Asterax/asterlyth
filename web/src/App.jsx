@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Activity, KeyRound, Moon, Plus, Search, Shield, ShieldCheck, Sliders, Sun } from 'lucide-react';
 import { api } from './lib/api';
+import { useColorScheme } from './lib/theme';
 import { AuthScreen } from './components/AuthScreen';
 import { OverviewTab } from './components/OverviewTab';
 import { ScoringTab } from './components/ScoringTab';
 import { SdkTab } from './components/SdkTab';
 import { LogsTab } from './components/LogsTab';
 import { WhitelistTab } from './components/WhitelistTab';
-import { AuditLogModal, NewProjectModal } from './components/DashboardModals';
+import { AuditLogModal, ConfirmDialog, NewProjectModal } from './components/DashboardModals';
+import { ToastRegion } from './components/ToastRegion';
 
 export default function App() {
   const [booting, setBooting] = useState(true);
@@ -17,19 +19,18 @@ export default function App() {
   const [activeId, setActiveId] = useState(null);
   const [logs, setLogs] = useState([]);
   const [tab, setTab] = useState('overview');
-  const [toast, setToast] = useState('');
-  const [theme, setTheme] = useState(() => (
-    localStorage.getItem('astgat_theme') === 'light' ? 'light' : 'dark'
-  ));
+  const [toast, setToast] = useState(null);
+  const { theme, toggleTheme } = useColorScheme();
 
   // Auth state
   const [authMode, setAuthMode] = useState('login');
   const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' });
   const [authError, setAuthError] = useState('');
 
-  // New project modal
+  // Modals
   const [showNewModal, setShowNewModal] = useState(false);
   const [newProj, setNewProj] = useState({ siteName: '', webhookUrl: '' });
+  const [confirmState, setConfirmState] = useState(null);
 
   // Scoring & Webhook local state
   const [policyForm, setPolicyForm] = useState(null);
@@ -46,28 +47,9 @@ export default function App() {
 
   const activeProject = projects.find(p => p.id === activeId) || null;
 
-  function toggleTheme() {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    localStorage.setItem('astgat_theme', next);
-    document.documentElement.classList.toggle('dark', next === 'dark');
+  function notify(message) {
+    setToast({ id: Date.now(), message });
   }
-
-  function notify(msg) {
-    setToast(msg);
-    setTimeout(() => setToast(prev => (prev === msg ? '' : prev)), 3000);
-  }
-
-  useEffect(() => {
-    function onKeyDown(e) {
-      if (e.key === 'Escape') {
-        setShowNewModal(false);
-        setSelectedLog(null);
-      }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
 
   async function loadDashboard() {
     try {
@@ -145,19 +127,25 @@ export default function App() {
     }
   }
 
-  async function handleEraseUser(userId) {
+  function handleEraseUser(userId) {
     if (!activeProject || !userId) return;
-    if (!window.confirm(`Erase all verification records for "${userId}" (GDPR Right to Erasure)?`)) return;
-    try {
-      const res = await api(`/api/dashboard/projects/${activeProject.id}/verifications?userId=${encodeURIComponent(userId)}`, {
-        method: 'DELETE'
-      });
-      setSelectedLog(null);
-      await loadProjectLogs(activeProject.id, userFilter);
-      notify(`Erased ${res.deletedCount} record(s) for ${userId}`);
-    } catch (err) {
-      notify(err.message);
-    }
+    setSelectedLog(null);
+    setConfirmState({
+      title: 'Erase User Data (GDPR)',
+      message: `Permanently erase all verification records for "${userId}"? This action cannot be undone.`,
+      confirmLabel: 'Erase Records',
+      onConfirm: async () => {
+        try {
+          const res = await api(`/api/dashboard/projects/${activeProject.id}/verifications?userId=${encodeURIComponent(userId)}`, {
+            method: 'DELETE'
+          });
+          await loadProjectLogs(activeProject.id, userFilter);
+          notify(`Erased ${res.deletedCount} record(s) for ${userId}`);
+        } catch (err) {
+          notify(err.message);
+        }
+      }
+    });
   }
 
   async function handlePurgeExpired() {
@@ -244,15 +232,22 @@ export default function App() {
     }
   }
 
-  async function handleRotateKey() {
-    if (!activeProject || !window.confirm('Rotate API key? Existing backend integrations will need the new key.')) return;
-    try {
-      const res = await api(`/api/dashboard/projects/${activeProject.id}/rotate-key`, { method: 'POST' });
-      setProjects(prev => prev.map(p => (p.id === res.project.id ? res.project : p)));
-      notify('API Key rotated');
-    } catch (err) {
-      notify(err.message);
-    }
+  function handleRotateKey() {
+    if (!activeProject) return;
+    setConfirmState({
+      title: 'Rotate API Key',
+      message: 'Existing backend integrations will immediately need the new API key. Continue?',
+      confirmLabel: 'Rotate Key',
+      onConfirm: async () => {
+        try {
+          const res = await api(`/api/dashboard/projects/${activeProject.id}/rotate-key`, { method: 'POST' });
+          setProjects(prev => prev.map(p => (p.id === res.project.id ? res.project : p)));
+          notify('API Key rotated');
+        } catch (err) {
+          notify(err.message);
+        }
+      }
+    });
   }
 
   async function handleLaunchTest() {
@@ -361,9 +356,10 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-2.5">
             {projects.length > 0 && (
               <select
+                aria-label="Active website project"
                 value={activeId || ''}
                 onChange={e => setActiveId(e.target.value)}
-                className="px-3 py-2 text-xs font-medium bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-800 rounded-lg shadow-xs focus:outline-none focus:border-neutral-900 dark:focus:border-emerald-500"
+                className="px-3 py-2 text-xs font-medium bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-800 rounded-lg shadow-xs focus:border-neutral-900 dark:focus:border-emerald-500"
               >
                 {projects.map(p => (
                   <option key={p.id} value={p.id}>{p.siteName}</option>
@@ -371,6 +367,7 @@ export default function App() {
               </select>
             )}
             <button
+              type="button"
               onClick={() => setShowNewModal(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-neutral-900 dark:bg-emerald-600 hover:bg-neutral-800 dark:hover:bg-emerald-500 text-white text-xs font-semibold shadow-xs cursor-pointer"
             >
@@ -380,6 +377,7 @@ export default function App() {
             <button
               type="button"
               onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               className="inline-flex items-center gap-1.5 px-3 py-2 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800 rounded-lg text-xs font-medium text-neutral-700 dark:text-neutral-200 cursor-pointer"
             >
@@ -390,6 +388,7 @@ export default function App() {
               {developer.name}
             </div>
             <button
+              type="button"
               onClick={handleLogout}
               className="px-3 py-2 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800 rounded-lg text-xs font-medium text-neutral-700 dark:text-neutral-200 cursor-pointer"
             >
@@ -400,7 +399,7 @@ export default function App() {
 
         {/* Navigation Tabs */}
         {activeProject && (
-          <nav className="flex flex-wrap gap-2 mb-6 border-b border-neutral-200 dark:border-neutral-800 pb-3">
+          <nav aria-label="Dashboard sections" className="flex flex-wrap gap-2 mb-6 border-b border-neutral-200 dark:border-neutral-800 pb-3">
             {[
               { id: 'overview', label: 'Overview', icon: Activity },
               { id: 'scoring', label: 'Scoring & Policy', icon: Sliders },
@@ -413,8 +412,10 @@ export default function App() {
               return (
                 <button
                   key={item.id}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => setTab(item.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
                     active
                       ? 'bg-neutral-900 dark:bg-emerald-600 text-white shadow-sm'
                       : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800'
@@ -438,6 +439,7 @@ export default function App() {
               Create your first website project to get an API key, customize anti-alt scoring weights, and integrate the SDK.
             </p>
             <button
+              type="button"
               onClick={() => setShowNewModal(true)}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-neutral-900 dark:bg-emerald-600 text-white text-xs font-semibold shadow cursor-pointer"
             >
@@ -446,7 +448,7 @@ export default function App() {
             </button>
           </div>
         ) : (
-          <>
+          <main>
             {tab === 'overview' && (
               <OverviewTab
                 projects={projects}
@@ -513,7 +515,7 @@ export default function App() {
                 onSelectLog={setSelectedLog}
               />
             )}
-          </>
+          </main>
         )}
       </div>
 
@@ -528,16 +530,20 @@ export default function App() {
       <AuditLogModal
         selectedLog={selectedLog}
         onClose={() => setSelectedLog(null)}
-        onInspectIp={ip => { setSelectedLog(null); inspectIpAddress(ip); }}
+        onInspectIp={ip => { setSelectedLog(null); setTab('logs'); inspectIpAddress(ip); }}
         onAddWhitelist={handleAddWhitelist}
         onEraseUser={handleEraseUser}
       />
 
-      {toast && (
-        <div className="fixed bottom-5 right-5 bg-neutral-900 dark:bg-neutral-800 border border-transparent dark:border-neutral-700 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg z-50">
-          {toast}
-        </div>
-      )}
+      <ConfirmDialog
+        config={confirmState}
+        onClose={() => setConfirmState(null)}
+      />
+
+      <ToastRegion
+        toast={toast}
+        onDismiss={() => setToast(null)}
+      />
     </div>
   );
 }

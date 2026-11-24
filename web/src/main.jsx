@@ -1,15 +1,12 @@
 import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
+import { ensurePopoverPolyfill } from './lib/topLayer';
+
+ensurePopoverPolyfill();
 
 const App = lazy(() => import('./App.jsx'));
 const VerifyPage = lazy(() => import('./pages/VerifyPage.jsx'));
-
-const savedTheme = typeof localStorage !== 'undefined' ? localStorage.getItem('astgat_theme') : null;
-const initialTheme = savedTheme === 'light' ? 'light' : 'dark';
-if (typeof document !== 'undefined') {
-  document.documentElement.classList.toggle('dark', initialTheme === 'dark');
-}
 
 const isVerifyRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/verify');
 

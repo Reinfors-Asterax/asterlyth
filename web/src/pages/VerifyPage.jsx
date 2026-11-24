@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Lock, ShieldCheck, XCircle } from 'lucide-react';
+import { getEffectiveTheme } from '../lib/theme';
 import '../../../sdk/browser/astgat.js';
 
 export default function VerifyPage() {
@@ -15,7 +16,6 @@ export default function VerifyPage() {
   const [stage, setStage] = useState('init'); // init | ready | submitting | done | error
   const [errorMsg, setErrorMsg] = useState('');
   const [resultData, setResultData] = useState(null);
-  const [showPrivacy, setShowPrivacy] = useState(false);
 
   const turnstileRef = useRef(null);
 
@@ -41,7 +41,7 @@ export default function VerifyPage() {
             if (!turnstileRef.current || !window.turnstile) return;
             window.turnstile.render(turnstileRef.current, {
               sitekey: ctx.turnstileSiteKey,
-              theme: 'light',
+              theme: getEffectiveTheme(),
               callback: token => setTurnstileToken(token),
               'expired-callback': () => setTurnstileToken('')
             });
@@ -119,7 +119,7 @@ export default function VerifyPage() {
   const resultStatus = resultData?.result?.status;
 
   return (
-    <div className="min-h-screen bg-neutral-100 dark:bg-neutral-950 flex items-center justify-center p-4">
+    <main className="min-h-screen bg-neutral-100 dark:bg-neutral-950 flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200/80 dark:border-neutral-800 shadow-md p-7">
         <div className="flex items-center gap-3 mb-5">
           <div className="w-10 h-10 rounded-lg bg-neutral-900 dark:bg-emerald-500 text-white flex items-center justify-center shadow">
@@ -151,7 +151,7 @@ export default function VerifyPage() {
 
         {stage !== 'done' && (
           <>
-            <label className="flex items-start gap-2.5 text-xs text-neutral-600 dark:text-neutral-300 mb-5 cursor-pointer select-none">
+            <label className="flex items-start gap-2.5 text-xs text-neutral-600 dark:text-neutral-300 mb-5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={consent}
@@ -165,7 +165,7 @@ export default function VerifyPage() {
               type="button"
               disabled={!canSubmit}
               onClick={handleVerify}
-              className="w-full py-2.5 px-4 rounded-lg bg-neutral-900 dark:bg-emerald-500 hover:bg-neutral-800 dark:hover:bg-emerald-400 disabled:opacity-45 disabled:cursor-not-allowed text-white dark:text-neutral-950 text-xs font-semibold uppercase tracking-wider shadow transition cursor-pointer flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 rounded-lg bg-neutral-900 dark:bg-emerald-500 hover:bg-neutral-800 dark:hover:bg-emerald-400 disabled:opacity-45 disabled:cursor-not-allowed text-white dark:text-neutral-950 text-xs font-semibold uppercase tracking-wider shadow cursor-pointer flex items-center justify-center gap-2"
             >
               <Lock className="w-3.5 h-3.5" />
               {stage === 'init' && 'Solving Security Challenge...'}
@@ -177,7 +177,10 @@ export default function VerifyPage() {
         )}
 
         {errorMsg && (
-          <div className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
+          <div
+            role="alert"
+            className="mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300 flex items-start gap-2"
+          >
             <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
           </div>
@@ -185,23 +188,24 @@ export default function VerifyPage() {
 
         {stage === 'done' && resultData?.result && (
           <div
+            role="status"
             className={`mt-4 p-4 rounded-xl border text-xs flex items-start gap-2.5 ${
               resultStatus === 'passed'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-200'
                 : resultStatus === 'review'
-                  ? 'bg-amber-50 border-amber-200 text-amber-800'
-                  : 'bg-red-50 border-red-200 text-red-800'
+                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/60 text-amber-800 dark:text-amber-200'
+                  : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/60 text-red-800 dark:text-red-200'
             }`}
           >
             {resultStatus === 'passed' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
             ) : resultStatus === 'review' ? (
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
             ) : (
-              <XCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+              <XCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
             )}
             <div>
-              <div className="font-bold uppercase tracking-wide">
+              <div className="font-bold uppercase tracking-wide tabular-nums">
                 {resultStatus} (Risk Score: {resultData.result.riskScore}/100)
               </div>
               <div className="mt-1">{resultData.result.reason}</div>
@@ -209,18 +213,15 @@ export default function VerifyPage() {
           </div>
         )}
 
-        <div className="mt-5 pt-4 border-t border-neutral-100 dark:border-neutral-800 text-[11px] text-neutral-400 flex items-center justify-between">
-          <span>Data Minimized • Zero Ad Tracking</span>
-          <button
-            type="button"
-            onClick={() => setShowPrivacy(v => !v)}
-            className="text-neutral-600 dark:text-neutral-300 font-semibold hover:underline cursor-pointer"
-          >
-            {showPrivacy ? 'Hide Privacy Notice' : 'Privacy & Data Policy'}
-          </button>
-        </div>
+        <details className="astgat-disclosure mt-5 pt-4 border-t border-neutral-100 dark:border-neutral-800">
+          <summary className="flex items-center justify-between text-[11px] text-neutral-400 rounded-md py-0.5">
+            <span>Data Minimized • Zero Ad Tracking</span>
+            <span className="inline-flex items-center gap-1 text-neutral-600 dark:text-neutral-300 font-semibold hover:underline">
+              <ChevronDown className="disclosure-chevron w-3.5 h-3.5" />
+              Privacy &amp; Data Policy
+            </span>
+          </summary>
 
-        {showPrivacy && (
           <div className="mt-3 p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 text-[11px] text-neutral-600 dark:text-neutral-300 space-y-2 leading-relaxed">
             <div>
               <strong className="text-neutral-800 dark:text-neutral-100">What we process:</strong> One-way cryptographic hashes of browser/hardware capabilities (WebGL, Canvas, Audio, CPU count) and your IP address solely to detect automated bots, VPNs/proxies, and duplicate accounts.
@@ -232,8 +233,8 @@ export default function VerifyPage() {
               <strong className="text-neutral-800 dark:text-neutral-100">Retention &amp; Rights (GDPR/CCPA):</strong> Verification records are retained only per the site owner&apos;s retention policy and can be erased upon request through the website administrator.
             </div>
           </div>
-        )}
+        </details>
       </div>
-    </div>
+    </main>
   );
 }

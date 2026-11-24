@@ -146,16 +146,23 @@ export function OverviewTab({
                       onClick={() => setActiveId(p.id)}
                       className={`cursor-pointer transition ${isSelected ? 'bg-neutral-50 dark:bg-neutral-800/60' : 'hover:bg-neutral-50/60 dark:hover:bg-neutral-800/40'}`}
                     >
-                      <td className="py-3.5 pr-4 font-semibold text-neutral-800 dark:text-neutral-100 flex items-center gap-2.5">
-                        <span className="w-7 h-7 rounded-md bg-neutral-900 dark:bg-neutral-800 text-white text-[11px] font-bold flex items-center justify-center">
-                          {p.siteName.slice(0, 2).toUpperCase()}
-                        </span>
-                        <span>{p.siteName}</span>
+                      <td className="py-3.5 pr-4 font-semibold text-neutral-800 dark:text-neutral-100">
+                        <button
+                          type="button"
+                          onClick={e => { e.stopPropagation(); setActiveId(p.id); }}
+                          aria-current={isSelected ? 'true' : undefined}
+                          className="flex items-center gap-2.5 text-left rounded-md cursor-pointer"
+                        >
+                          <span className="w-7 h-7 rounded-md bg-neutral-900 dark:bg-neutral-800 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                            {p.siteName.slice(0, 2).toUpperCase()}
+                          </span>
+                          <span>{p.siteName}</span>
+                        </button>
                       </td>
-                      <td className="py-3.5 pr-4 text-neutral-600 dark:text-neutral-300">{pTotal}</td>
-                      <td className="py-3.5 pr-4 text-neutral-600 dark:text-neutral-300">{ps.blocked || 0}</td>
+                      <td className="py-3.5 pr-4 text-neutral-600 dark:text-neutral-300 tabular-nums">{pTotal}</td>
+                      <td className="py-3.5 pr-4 text-neutral-600 dark:text-neutral-300 tabular-nums">{ps.blocked || 0}</td>
                       <td className="py-3.5">
-                        <div className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 mb-1">{pct}%</div>
+                        <div className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 mb-1 tabular-nums">{pct}%</div>
                         <div className="w-full h-1.5 bg-neutral-200 dark:bg-neutral-800 rounded-full overflow-hidden">
                           <div
                             style={{ width: `${pct}%` }}
