@@ -1,4 +1,5 @@
 import React from 'react';
+import { ChevronDown } from 'lucide-react';
 import { WEIGHT_GROUPS } from '../lib/api';
 import { RangeSlider, ThresholdPreview, ToggleSwitch } from './PolicyControls';
 
@@ -106,40 +107,44 @@ export function ScoringTab({
             blockThreshold={policyForm.blockThreshold ?? 70}
           />
 
-          <div className="pt-4 border-t border-zinc-200/70 dark:border-zinc-800 space-y-3">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-              Privacy &amp; Data Retention (GDPR)
-            </div>
-            <ToggleSwitch
-              checked={Boolean(policyForm.maskIpInLogs)}
-              onChange={val => setPolicyForm({ ...policyForm, maskIpInLogs: val })}
-              title="Mask IPs in Audit Logs"
-              description="Truncate last IP octet when storing logs"
-            />
-            <div>
-              <div className="flex justify-between items-center text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1.5">
-                <span>Log Retention Period</span>
-                <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-300 tabular-nums">
-                  {policyForm.retentionDays ?? 90} days
-                </span>
-              </div>
-              <RangeSlider
-                ariaLabel="Log Retention Period"
-                min={7}
-                max={365}
-                step={1}
-                value={policyForm.retentionDays ?? 90}
-                onChange={val => setPolicyForm({ ...policyForm, retentionDays: val })}
+          <details className="astgat-disclosure pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
+            <summary className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md py-0.5">
+              <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              <span>Data Retention &amp; Masking</span>
+            </summary>
+
+            <div className="mt-3 space-y-3">
+              <ToggleSwitch
+                checked={Boolean(policyForm.maskIpInLogs)}
+                onChange={val => setPolicyForm({ ...policyForm, maskIpInLogs: val })}
+                title="Mask IPs in Logs"
+                description="Truncate last IP octet when storing records"
               />
+              <div>
+                <div className="flex justify-between items-center text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1.5">
+                  <span>Retention Period</span>
+                  <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-300 tabular-nums">
+                    {policyForm.retentionDays ?? 90} days
+                  </span>
+                </div>
+                <RangeSlider
+                  ariaLabel="Log Retention Period"
+                  min={7}
+                  max={365}
+                  step={1}
+                  value={policyForm.retentionDays ?? 90}
+                  onChange={val => setPolicyForm({ ...policyForm, retentionDays: val })}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={onPurgeExpired}
+                className="w-full py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                Purge Logs Older Than {policyForm.retentionDays ?? 90} Days
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={onPurgeExpired}
-              className="w-full py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
-            >
-              Purge Logs Older Than {policyForm.retentionDays ?? 90} Days
-            </button>
-          </div>
+          </details>
         </div>
       </section>
 
