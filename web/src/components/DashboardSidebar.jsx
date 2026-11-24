@@ -154,9 +154,9 @@ export function DashboardSidebar({
 
   function renderContent(isMobile = false) {
     return (
-      <div className="flex flex-col h-full bg-zinc-50 dark:bg-zinc-950 border-r border-zinc-200/80 dark:border-zinc-800/80">
+      <div className="flex flex-col h-full bg-slate-50 dark:bg-[#000020] border-r border-zinc-200/80 dark:border-[#102060]">
         {/* Brand */}
-        <div className="h-14 px-4 flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800/80 shrink-0">
+        <div className="h-14 px-4 flex items-center justify-between border-b border-zinc-200/80 dark:border-[#102060] shrink-0">
           <a href="/" className="inline-flex items-center gap-2 text-zinc-900 dark:text-zinc-100 rounded-md">
             <BrandLogo size="sm" />
             <span className="text-sm font-semibold tracking-wide">ASTERLYTH</span>
@@ -175,7 +175,7 @@ export function DashboardSidebar({
         </div>
 
         {/* Project Switcher */}
-        <div className="p-3 border-b border-zinc-200/80 dark:border-zinc-800/80">
+        <div className="p-3 border-b border-zinc-200/80 dark:border-[#102060]">
           <div className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1 mb-1.5">
             Project
           </div>
@@ -185,7 +185,7 @@ export function DashboardSidebar({
                 aria-label="Active website project"
                 value={activeId || ''}
                 onChange={e => setActiveId(e.target.value)}
-                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-medium bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-800 rounded-md"
+                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-medium bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-[#102060] rounded-md"
               >
                 {projects.map(p => (
                   <option key={p.id} value={p.id}>{p.siteName}</option>
@@ -200,7 +200,7 @@ export function DashboardSidebar({
                 onClick={() => { setDrawerOpen(false); onOpenProjectSettings(); }}
                 aria-label="Project settings"
                 title="Project settings"
-                className="p-1.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+                className="p-1.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-[#102060] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
               >
                 <Settings className="w-3.5 h-3.5" />
               </button>
@@ -210,7 +210,7 @@ export function DashboardSidebar({
               onClick={() => { setDrawerOpen(false); onNewProject(); }}
               aria-label="New website project"
               title="New website project"
-              className="p-1.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+              className="p-1.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-[#102060] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -237,11 +237,11 @@ export function DashboardSidebar({
                           onClick={() => handleNavClick(item.id)}
                           className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
                             active
-                              ? 'bg-zinc-200/80 dark:bg-zinc-800/90 text-zinc-950 dark:text-zinc-50 font-semibold'
-                              : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-900 hover:text-zinc-900 dark:hover:text-zinc-200'
+                              ? 'bg-[#303090]/15 dark:bg-[#102060] text-[#303090] dark:text-[#F0F0F0] font-semibold ring-1 ring-[#303090]/20 dark:ring-[#A0A0F0]/25'
+                              : 'text-zinc-600 dark:text-[#F0F0F0]/70 hover:bg-zinc-200/50 dark:hover:bg-[#102060]/60 hover:text-zinc-900 dark:hover:text-[#F0F0F0]'
                           }`}
                         >
-                          <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-zinc-900 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`} aria-hidden="true" />
+                          <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#303090] dark:text-[#A0A0F0]' : 'text-zinc-400 dark:text-[#A0A0F0]/55'}`} aria-hidden="true" />
                           <span>{lang === 'id' ? item.labelId : item.label}</span>
                         </button>
                       </li>
@@ -258,7 +258,7 @@ export function DashboardSidebar({
         </nav>
 
         {/* Account Footer */}
-        <div className="p-3 border-t border-zinc-200/80 dark:border-zinc-800/80 space-y-2 shrink-0">
+        <div className="p-3 border-t border-zinc-200/80 dark:border-[#102060] space-y-2 shrink-0">
           <button
             type="button"
             onClick={() => { setDrawerOpen(false); onOpenAccountSettings(); }}
@@ -286,7 +286,7 @@ export function DashboardSidebar({
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md border border-zinc-200 dark:border-[#102060] bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
               <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
@@ -296,7 +296,7 @@ export function DashboardSidebar({
               onClick={onLogout}
               aria-label="Sign out"
               title="Sign out"
-              className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md border border-zinc-200 dark:border-[#102060] bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
             </button>

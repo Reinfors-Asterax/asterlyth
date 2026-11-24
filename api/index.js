@@ -48,7 +48,7 @@ module.exports = async (req, res) => {
     await db.ready;
     return app(req, res);
   } catch (err) {
-    console.error('[ASTGAT] Serverless handler error:', err);
+    console.error('[ASTERLYTH] Serverless handler error:', err);
     if (!res.headersSent) {
       res.status(500).json({
         success: false,

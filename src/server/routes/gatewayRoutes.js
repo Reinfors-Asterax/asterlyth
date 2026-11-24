@@ -124,7 +124,7 @@ function createGatewayRouter({ db, verificationService }) {
     return res.json({
       success: true,
       sessionId,
-      siteName: apiKeyRecord?.siteName || 'ASTGAT Verification',
+      siteName: apiKeyRecord?.siteName || 'ASTERLYTH Verification',
       nonce: challenge.nonce,
       powChallenge: challenge.powChallenge,
       powDifficulty: challenge.powDifficulty,

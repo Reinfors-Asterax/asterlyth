@@ -93,7 +93,7 @@ export function ToastRegion({ toast, onDismiss }) {
         }}
         onMouseEnter={clearTimer}
         onMouseLeave={startTimer}
-        className="astgat-toast"
+        className="asterlyth-toast"
       >
         {toast?.message && (
           <div className="flex items-center gap-3 bg-neutral-900 dark:bg-neutral-800 border border-neutral-800 dark:border-neutral-700 text-white text-xs font-medium pl-4 pr-2.5 py-2.5 rounded-lg shadow-lg">

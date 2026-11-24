@@ -26,24 +26,24 @@ export function SdkTab({
   const siteKey = activeProject.siteKey || 'astgat_pk_...';
   const displayedApiKey = showSecret ? activeProject.apiKey : 'astgat_live_••••••••••••••••••••••••';
 
-  const browserSnippet = `<script src="${origin}/sdk/astgat.js" defer></script>
-<!-- Drop inside your <form> (auto-fills input[name="astgat-token"]) -->
-<div class="astgat-widget"
+  const browserSnippet = `<script src="${origin}/sdk/asterlyth.js" defer></script>
+<!-- Drop inside your <form> (auto-fills input[name="asterlyth-token"]) -->
+<div class="asterlyth-widget"
   data-sitekey="${siteKey}"
   data-baseurl="${origin}"
   data-mode="managed"
   data-theme="auto">
 </div>`;
 
-  const nodeSnippet = `const { AstgatClient } = require('./sdk/node');
-const astgat = new AstgatClient({
+  const nodeSnippet = `const { AsterlythClient } = require('./sdk/node');
+const asterlyth = new AsterlythClient({
   apiKey: '${displayedApiKey}',
   baseUrl: '${origin}'
 });
 
 // On Login / Signup form submit:
-const check = await astgat.siteVerify({
-  token: req.body['astgat-token'],
+const check = await asterlyth.siteVerify({
+  token: req.body['asterlyth-token'],
   userId: user.id // optional
 });
 if (check.status === 'blocked') throw new Error('Blocked');`;
@@ -63,34 +63,34 @@ curl -X POST ${origin}/api/v1/siteverify \\
   const realCurlSnippet = curlSnippet.replaceAll(displayedApiKey, activeProject.apiKey);
 
   const hostedSnippet = `// 1. Backend creates a hosted session
-const session = await astgat.createSession({
+const session = await asterlyth.createSession({
   userId: 'user_123',
   redirectUrl: 'https://yoursite.com/auth/callback'
 });
 // Redirect user to: session.verifyUrl
 
 // 2. Check result on callback
-const result = await astgat.getSession(session.sessionId);`;
+const result = await asterlyth.getSession(session.sessionId);`;
 
   const stackGuide =
     stack === 'nextjs'
-      ? 'My app uses Next.js / React. Load the script with next/script (strategy="afterInteractive") or in a client component, render the <div class="astgat-widget"> inside my signup/login form, read the hidden input[name="astgat-token"], and verify it inside my API route or Server Action.'
+      ? 'My app uses Next.js / React. Load the script with next/script (strategy="afterInteractive") or in a client component, render the <div class="asterlyth-widget"> inside my signup/login form, read the hidden input[name="asterlyth-token"], and verify it inside my API route or Server Action.'
       : stack === 'express'
-        ? 'My app uses Express / Node.js. Add the <script> and <div class="astgat-widget"> to my signup/login HTML form, then verify req.body["astgat-token"] on POST before creating the account.'
-        : 'Add the <script> and <div class="astgat-widget"> to my signup/login form, then verify the submitted astgat-token field on my backend using standard HTTP POST.';
+        ? 'My app uses Express / Node.js. Add the <script> and <div class="asterlyth-widget"> to my signup/login HTML form, then verify req.body["asterlyth-token"] on POST before creating the account.'
+        : 'Add the <script> and <div class="asterlyth-widget"> to my signup/login form, then verify the submitted asterlyth-token field on my backend using standard HTTP POST.';
 
-  const aiPrompt = `Integrate ASTGAT anti-alt, bot, and VPN verification into my signup and login forms.
+  const aiPrompt = `Integrate ASTERLYTH anti-alt, bot, and VPN verification into my signup and login forms.
 
 ${stackGuide}
 
-1. Environment variables (add to .env, never expose ASTGAT_API_KEY to the browser):
-ASTGAT_BASE_URL=${origin}
-ASTGAT_SITE_KEY=${siteKey}
-ASTGAT_API_KEY=<paste my secret API key from ASTGAT dashboard>
+1. Environment variables (add to .env, never expose ASTERLYTH_API_KEY to the browser):
+ASTERLYTH_BASE_URL=${origin}
+ASTERLYTH_SITE_KEY=${siteKey}
+ASTERLYTH_API_KEY=<paste my secret API key from ASTERLYTH dashboard>
 
-2. Frontend widget (renders a standalone verification box and auto-fills input[name="astgat-token"]):
-<script src="${origin}/sdk/astgat.js" defer></script>
-<div class="astgat-widget"
+2. Frontend widget (renders a standalone verification box and auto-fills input[name="asterlyth-token"]):
+<script src="${origin}/sdk/asterlyth.js" defer></script>
+<div class="asterlyth-widget"
   data-sitekey="${siteKey}"
   data-baseurl="${origin}"
   data-mode="managed"
@@ -100,23 +100,23 @@ ASTGAT_API_KEY=<paste my secret API key from ASTGAT dashboard>
 3. Backend verification before completing signup/login:
 Send POST ${origin}/api/v1/siteverify
 Headers:
-  Authorization: Bearer \${process.env.ASTGAT_API_KEY}
+  Authorization: Bearer \${process.env.ASTERLYTH_API_KEY}
   Content-Type: application/json
 Body:
-  { "token": submittedAstgatToken, "userId": userIdOrEmailHash }
+  { "token": submittedToken, "userId": userIdOrEmailHash }
 
 4. Handle the JSON response:
 - If !res.ok or !data.valid or data.status === "blocked": reject with HTTP 403.
 - If data.status === "review": require extra verification (e.g. email OTP / 2FA) or log for review.
 - If data.status === "passed": allow signup/login to proceed.`;
 
-  const envBlock = `ASTGAT_BASE_URL=${origin}\nASTGAT_SITE_KEY=${siteKey}\nASTGAT_API_KEY=${activeProject.apiKey}`;
+  const envBlock = `ASTERLYTH_BASE_URL=${origin}\nASTERLYTH_SITE_KEY=${siteKey}\nASTERLYTH_API_KEY=${activeProject.apiKey}`;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* Left 5/12: Credentials + Response Reference */}
       <div className="lg:col-span-5 space-y-5">
-        <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-4">
+        <section className="bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4 sm:p-5 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">API Credentials</h2>
@@ -193,7 +193,7 @@ Body:
           </div>
 
           <details
-            className="astgat-disclosure pt-3 border-t border-zinc-200/70 dark:border-zinc-800"
+            className="astgat-disclosure pt-3 border-t border-zinc-200/70 dark:border-[#102060]"
             defaultOpen={Boolean(activeProject.webhookUrl)}
           >
             <summary className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md py-0.5">
@@ -285,24 +285,24 @@ Body:
           </details>
         </section>
 
-        <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-3">
+        <section className="bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4 sm:p-5 space-y-3">
           <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">SiteVerify Response</h3>
           <div className="grid grid-cols-3 gap-2 text-xs">
-            <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900">
+            <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-[#102060] bg-zinc-50/70 dark:bg-zinc-900">
               <div className="inline-flex items-center gap-1.5 font-mono font-semibold text-zinc-900 dark:text-zinc-100">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 passed
               </div>
               <div className="text-zinc-500 dark:text-zinc-400 mt-0.5">Allow request</div>
             </div>
-            <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900">
+            <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-[#102060] bg-zinc-50/70 dark:bg-zinc-900">
               <div className="inline-flex items-center gap-1.5 font-mono font-semibold text-zinc-900 dark:text-zinc-100">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                 review
               </div>
               <div className="text-zinc-500 dark:text-zinc-400 mt-0.5">Require 2FA</div>
             </div>
-            <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900">
+            <div className="p-2.5 rounded-md border border-zinc-200/80 dark:border-[#102060] bg-zinc-50/70 dark:bg-zinc-900">
               <div className="inline-flex items-center gap-1.5 font-mono font-semibold text-zinc-900 dark:text-zinc-100">
                 <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                 blocked
@@ -323,11 +323,11 @@ Body:
       </div>
 
       {/* Right 7/12: Tabbed SDK Integration (including Vibecoder AI Prompt) */}
-      <section className="lg:col-span-7 bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-4">
+      <section className="lg:col-span-7 bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">SDK Integration</h2>
 
-          <div className="inline-flex flex-wrap rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-0.5 text-xs">
+          <div className="inline-flex flex-wrap rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-[#102060] p-0.5 text-xs">
             {[
               { id: 'vibecoder', label: 'AI Prompt' },
               { id: 'enterprise', label: '2-Step (Form)' },
@@ -356,7 +356,7 @@ Body:
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                Paste into Cursor, Claude Code, Antigravity, Bolt, or Lovable to integrate ASTGAT automatically.
+                Paste into Cursor, Claude Code, Antigravity, Bolt, or Lovable to integrate ASTERLYTH automatically.
               </p>
               <div className="flex items-center gap-2">
                 <select

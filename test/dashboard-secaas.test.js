@@ -102,7 +102,7 @@ test('Developer Auth, SecaaS Dashboard, and Custom Scoring Weights', async () =>
     });
     assert.equal(projRes.status, 201);
     const { project } = await projRes.json();
-    assert.ok(project.apiKey.startsWith('astgat_live_'));
+    assert.ok(project.apiKey.startsWith('asterlyth_live_'));
 
     // 5. Update custom scoring weights (lower fingerprint & IP weights, raise blockThreshold to 90)
     const patchRes = await fetch(`${baseUrl}/api/dashboard/projects/${project.id}`, {

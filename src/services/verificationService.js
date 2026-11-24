@@ -51,7 +51,7 @@ function detectMobileHardware(gpu = '', platform = '', userAgent = '', isMobileF
 }
 
 function deriveSubkey(masterSecret, purpose) {
-  return crypto.createHmac('sha256', masterSecret).update(`astgat-key-v1:${purpose}`).digest();
+  return crypto.createHmac('sha256', masterSecret).update(`asterlyth-key-v1:${purpose}`).digest();
 }
 
 function createVerificationService({
@@ -175,11 +175,11 @@ function createVerificationService({
 
       const headers = {
         'Content-Type': 'application/json',
-        'User-Agent': 'ASTGAT-Webhook-Dispatcher/1.0',
-        'X-ASTGAT-Event': eventPayload.event || 'verification.completed',
-        'X-ASTGAT-Timestamp': String(Date.now())
+        'User-Agent': 'ASTERLYTH-Webhook-Dispatcher/1.0',
+        'X-ASTERLYTH-Event': eventPayload.event || 'verification.completed',
+        'X-ASTERLYTH-Timestamp': String(Date.now())
       };
-      if (signature) headers['X-ASTGAT-Signature'] = signature;
+      if (signature) headers['X-ASTERLYTH-Signature'] = signature;
 
       const res = await fetch(check.url, {
         method: 'POST',
@@ -326,12 +326,17 @@ function createVerificationService({
     const siteSettings = apiKeyRecord?.settings || {};
     const sessionPolicy = session?.policy || {};
     const customWeights = sessionPolicy.weights || siteSettings.weights || null;
+    const reviewThreshold = Number(sessionPolicy.reviewThreshold ?? siteSettings.reviewThreshold ?? 40);
+    const blockThreshold = Number(sessionPolicy.blockThreshold ?? siteSettings.blockThreshold ?? 70);
+    const defaultHwCap = Math.max(0, Math.min(45, blockThreshold - 5));
+    const rawHwCap = sessionPolicy.hardwareOnlyCap ?? siteSettings.hardwareOnlyCap;
     const policy = {
       blockVpn: sessionPolicy.blockVpn ?? siteSettings.blockVpn ?? true,
       requireDesktop: sessionPolicy.requireDesktop ?? siteSettings.requireDesktop ?? false,
       capHardwareOnly: sessionPolicy.capHardwareOnly ?? siteSettings.capHardwareOnly ?? true,
-      reviewThreshold: Number(sessionPolicy.reviewThreshold ?? siteSettings.reviewThreshold ?? 40),
-      blockThreshold: Number(sessionPolicy.blockThreshold ?? siteSettings.blockThreshold ?? 70)
+      hardwareOnlyCap: rawHwCap !== undefined ? Math.max(0, Math.min(blockThreshold - 5, Number(rawHwCap))) : defaultHwCap,
+      reviewThreshold,
+      blockThreshold
     };
 
     // 6. Validate Browser Signals & Integrity
@@ -406,7 +411,7 @@ function createVerificationService({
       ipAddress
     }, candidates, customWeights, {
       capHardwareOnly: policy.capHardwareOnly,
-      hardwareOnlyCap: Math.max(0, Math.min(45, policy.blockThreshold - 5))
+      hardwareOnlyCap: policy.hardwareOnlyCap
     });
 
     const collisionScore = highestMatch ? highestMatch.score : 0;

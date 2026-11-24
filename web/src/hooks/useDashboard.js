@@ -498,7 +498,7 @@ export function useDashboard() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `astgat-logs-${activeProject?.siteName || 'export'}.csv`;
+    a.download = `asterlyth-logs-${activeProject?.siteName || 'export'}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     notify('Audit logs exported as CSV');

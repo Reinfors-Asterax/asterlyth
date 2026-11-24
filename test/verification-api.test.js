@@ -93,7 +93,7 @@ test('Full SDK + API verification flow (session, PoW, token, alt detection, VPN 
     });
     assert.equal(keyRes.status, 201);
     const keyData = await keyRes.json();
-    assert.ok(keyData.apiKey.startsWith('astgat_live_'));
+    assert.ok(keyData.apiKey.startsWith('asterlyth_live_'));
     assert.ok(keyData.webhookSecret.startsWith('whsec_'));
 
     // 2. Use Node SDK
@@ -252,7 +252,7 @@ test('Enterprise 2-step siteKey + /api/v1/siteverify flow', async () => {
       body: JSON.stringify({ siteName: 'Signup Portal' })
     });
     const keyData = await keyRes.json();
-    assert.ok(keyData.siteKey.startsWith('astgat_pk_'));
+    assert.ok(keyData.siteKey.startsWith('asterlyth_pk_'));
 
     const client = new AstgatClient({ apiKey: keyData.apiKey, baseUrl });
     const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0';

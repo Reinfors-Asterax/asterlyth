@@ -1,5 +1,5 @@
 {
-  "name": "astgat-verification",
+  "name": "asterlyth-verification",
   "version": "1.0.0",
   "description": "Standalone anti-alt, browser integrity, and VPN/proxy verification platform with REST API and Client/Server SDKs.",
   "main": "src/index.js",

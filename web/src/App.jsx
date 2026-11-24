@@ -47,7 +47,7 @@ export default function App() {
   if (d.booting) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 text-xs font-medium">
-        Loading ASTGAT...
+        Loading ASTERLYTH...
       </div>
     );
   }
@@ -78,7 +78,7 @@ export default function App() {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 flex">
+    <div className="min-h-screen bg-white dark:bg-black text-zinc-900 dark:text-[#F0F0F0] flex">
       <DashboardSidebar
         developer={d.developer}
         projects={d.projects}
@@ -100,7 +100,7 @@ export default function App() {
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 h-14 px-4 sm:px-6 lg:px-8 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-[#09090b]/90 backdrop-blur-sm flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-20 h-14 px-4 sm:px-6 lg:px-8 border-b border-zinc-200/80 dark:border-[#102060] bg-white/90 dark:bg-black/85 backdrop-blur-md flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -140,7 +140,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => d.setShowNewModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md cosmic-cta text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{lang === 'id' ? 'Situs Baru' : 'New Website'}</span>
@@ -179,7 +179,7 @@ export default function App() {
               </button>
             </div>
           ) : (
-            <>
+            <div key={`${tab}-${d.activeId || 'none'}`} className="asterlyth-animate-in">
               {tab === 'overview' && (
                 <OverviewTab
                   projects={d.projects}
@@ -258,7 +258,7 @@ export default function App() {
                   onSelectLog={d.setSelectedLog}
                 />
               )}
-            </>
+            </div>
           )}
         </main>
       </div>

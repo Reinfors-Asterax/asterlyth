@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-const STORAGE_KEY = 'astgat_lang';
+const STORAGE_KEY = 'asterlyth_lang';
 const INDONESIA_TIMEZONES = new Set([
   'asia/jakarta',
   'asia/pontianak',

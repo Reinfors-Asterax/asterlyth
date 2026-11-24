@@ -6,13 +6,13 @@ export function SiteFooter({ lang, setLang, t }) {
   const f = t.footer;
 
   return (
-    <footer className="bg-zinc-950 text-zinc-300 border-t-2 border-emerald-500/80">
+    <footer className="bg-black text-[#F0F0F0]/80 border-t border-[#303090]">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-10">
-        {/* Top Row: Brand + Dashboard CTA (Cloudflare style) */}
+        {/* Top Row: Brand + Dashboard CTA */}
         <div className="flex items-center justify-between gap-4">
           <a
             href="/"
-            className="inline-flex items-center gap-2.5 text-white font-semibold tracking-tight rounded-md"
+            className="inline-flex items-center gap-2.5 text-[#F0F0F0] font-semibold tracking-tight rounded-md"
           >
             <BrandLogo size="md" />
             <span className="text-sm uppercase tracking-wider font-bold">ASTERLYTH</span>
@@ -20,7 +20,7 @@ export function SiteFooter({ lang, setLang, t }) {
 
           <a
             href="/dashboard"
-            className="inline-flex items-center px-4 py-2 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold transition-colors"
+            className="inline-flex items-center px-4 py-2 rounded-full cosmic-cta text-xs font-semibold"
           >
             {f.dashboard}
           </a>
@@ -66,7 +66,7 @@ export function SiteFooter({ lang, setLang, t }) {
         </div>
 
         {/* Bottom Legal + Language Bar */}
-        <div className="pt-6 border-t border-zinc-800/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-xs text-zinc-400">
+        <div className="pt-6 border-t border-[#102060] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-xs text-zinc-400">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
             <span>© {new Date().getFullYear()} {f.copyright}</span>
             <a href="/privacy" className="hover:text-white transition-colors">{f.links.privacyPolicy}</a>

@@ -4,7 +4,7 @@ Standalone anti-bot, anti-alt, browser integrity, and VPN/proxy verification pla
 
 ## What's Inside
 
-- **Drop-in Widget (`/sdk/astgat.js`)**: Shadow DOM verification widget with a background WebWorker SHA-256 Proof-of-Work challenge, automation checks, and hardware/browser signal collection. No third-party CAPTCHA provider required.
+- **Drop-in Widget (`/sdk/asterlyth.js`)**: Shadow DOM verification widget with a background WebWorker SHA-256 Proof-of-Work challenge, automation checks, and hardware/browser signal collection. No third-party CAPTCHA provider required.
 - **Multi-Account / Alt Detection**: Per-project risk scoring across signed device cookies (`aa_device`), hardware fingerprints, GPU/CPU/environment/media hashes, and IP history.
 - **Offline VPN / Proxy / Datacenter Detection**: Reads `Merged-IP.mmdb` locally with optional ProxyCheck fallback.
 - **Developer Dashboard (`/dashboard`)**: Manage multiple website projects, toggle and simulate protection rules, inspect audit logs, manage allowlists, test webhooks, and copy SDK snippets (including an AI prompt tab).
@@ -17,7 +17,7 @@ api/
   index.js                     # Vercel serverless entry point (reuses Express app across warm invocations)
 sdk/
   browser/astgat.js            # Client-side Shadow DOM widget + signal collector + WebWorker PoW
-  node/index.js                # Server-side Node.js SDK (AstgatClient)
+  node/index.js                # Server-side Node.js SDK (AsterlythClient)
 src/
   index.js                     # Local / VPS HTTP server entry point
   config/runtimeConfig.js      # Env var parsing and defaults
@@ -98,15 +98,15 @@ See `.env.example` for the full list. The important ones:
 
 ### 1. Drop-in Widget + `siteverify` (Recommended)
 
-Add the widget to any HTML form using your project's public `siteKey` (`astgat_pk_...`):
+Add the widget to any HTML form using your project's public `siteKey` (`asterlyth_pk_...`):
 
 ```html
-<script src="https://your-astgat-domain.com/sdk/astgat.js" defer></script>
+<script src="https://your-astgat-domain.com/sdk/asterlyth.js" defer></script>
 
 <form action="/signup" method="POST">
   <input type="email" name="email" required />
-  <div class="astgat-widget"
-    data-sitekey="astgat_pk_your_site_key"
+  <div class="asterlyth-widget"
+    data-sitekey="asterlyth_pk_your_site_key"
     data-mode="managed"
     data-theme="auto">
   </div>
@@ -114,18 +114,18 @@ Add the widget to any HTML form using your project's public `siteKey` (`astgat_p
 </form>
 ```
 
-When the check completes, the widget injects a hidden `<input name="astgat-token" value="vtk_...">` into the form. Verify and consume that one-time token on your backend:
+When the check completes, the widget injects a hidden `<input name="asterlyth-token" value="vtk_...">` into the form. Verify and consume that one-time token on your backend:
 
 ```js
-const { AstgatClient } = require('./sdk/node');
+const { AsterlythClient } = require('./sdk/node');
 
-const astgat = new AstgatClient({
-  apiKey: process.env.ASTGAT_API_KEY,
+const astgat = new AsterlythClient({
+  apiKey: process.env.ASTERLYTH_API_KEY,
   baseUrl: 'https://your-astgat-domain.com'
 });
 
 const check = await astgat.siteVerify({
-  token: req.body['astgat-token'],
+  token: req.body['asterlyth-token'],
   userId: user.id
 });
 
@@ -153,5 +153,5 @@ const verified = await astgat.verifyToken(req.query.verification_token);
 
 - **Stateless tokens + DB replay protection**: Challenge nonces and `vtk_` tokens are HMAC-SHA256 signed so any serverless instance can verify them without sticky sessions. One-time consumption is enforced in both memory and the `consumed_tokens` DB table so replay fails across cold starts.
 - **Vercel serverless**: `api/index.js` wraps the Express app and skips eager `Merged-IP.mmdb` loading on boot so cold starts stay fast (the MMDB loads lazily on the first IP check). `vercel.json` pins the function region to `sin1`.
-- **Webhook security**: Outbound webhooks are checked against private/loopback/metadata IP ranges (both syntax and resolved DNS) in `src/services/urlSafety.js`, with `redirect: 'manual'` to block redirect-based SSRF. Requests are signed with `X-ASTGAT-Signature: sha256=<hmac>`.
+- **Webhook security**: Outbound webhooks are checked against private/loopback/metadata IP ranges (both syntax and resolved DNS) in `src/services/urlSafety.js`, with `redirect: 'manual'` to block redirect-based SSRF. Requests are signed with `X-ASTERLYTH-Signature: sha256=<hmac>`.
 - **Dual DB compatibility**: `src/database/db.js` exposes the same async interface for both `better-sqlite3` and `mysql2`. If you add a new query or column, make sure you update both the SQLite and MariaDB branches and run `npm test`.
