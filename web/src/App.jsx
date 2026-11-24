@@ -32,6 +32,7 @@ export default function App() {
   const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' });
   const [authError, setAuthError] = useState('');
   const [authNotice, setAuthNotice] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
 
   // Modals
   const [showNewModal, setShowNewModal] = useState(false);
@@ -59,10 +60,12 @@ export default function App() {
 
   async function loadDashboard() {
     try {
-      const me = await api('/api/dashboard/auth/me');
+      const [me, list] = await Promise.all([
+        api('/api/dashboard/auth/me'),
+        api('/api/dashboard/projects')
+      ]);
       setDeveloper(me.developer);
       setDefaultWeights(me.defaultWeights || {});
-      const list = await api('/api/dashboard/projects');
       const items = list.projects || [];
       setProjects(items);
       setActiveId(prev => (items.some(p => p.id === prev) ? prev : items[0]?.id || null));
@@ -167,6 +170,8 @@ export default function App() {
 
   async function handleAuthSubmit(e) {
     e.preventDefault();
+    if (authLoading) return;
+    setAuthLoading(true);
     setAuthError('');
     setAuthNotice('');
     try {
@@ -206,6 +211,8 @@ export default function App() {
       await loadDashboard();
     } catch (err) {
       setAuthError(err.message);
+    } finally {
+      setAuthLoading(false);
     }
   }
 
@@ -351,6 +358,7 @@ export default function App() {
         setAuthError={setAuthError}
         authNotice={authNotice}
         setAuthNotice={setAuthNotice}
+        authLoading={authLoading}
         onSubmit={handleAuthSubmit}
       />
     );

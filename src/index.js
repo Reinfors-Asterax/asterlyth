@@ -35,7 +35,8 @@ const app = createApp({
   adminSecret: config.adminSecret,
   sessionSecret: config.sessionSecret,
   resendApiKey: config.resendApiKey,
-  emailFrom: config.emailFrom
+  emailFrom: config.emailFrom,
+  allowRegistration: config.allowRegistration
 });
 
 const server = app.listen(config.port, () => {

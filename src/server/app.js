@@ -50,7 +50,8 @@ function createApp({
   sessionSecret = '',
   resendApiKey = '',
   emailFrom = '',
-  mailer = null
+  mailer = null,
+  allowRegistration = true
 }) {
   const app = express();
   app.set('trust proxy', trustProxy);
@@ -125,7 +126,7 @@ function createApp({
 
   app.use('/api/gateway', createGatewayRouter({ db, verificationService }));
   app.use('/api/v1', createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret }));
-  app.use('/api/dashboard', createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret, mailer: resolvedMailer }));
+  app.use('/api/dashboard', createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret, mailer: resolvedMailer, allowRegistration }));
 
   return app;
 }
