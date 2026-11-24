@@ -1,11 +1,13 @@
 (function (root, factory) {
   var api = factory();
   if (typeof window !== 'undefined') {
-    window.AstgatVerify = api;
+    window.AsterlythVerify = api;
+    window.AstgatVerify = api; // legacy alias
   }
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
   } else {
+    root.AsterlythVerify = api;
     root.AstgatVerify = api;
   }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
@@ -437,11 +439,11 @@
   // Standalone Turnstile-style Shadow DOM widget
   function render(target, options = {}) {
     const el = typeof target === 'string' ? document.querySelector(target) : target;
-    if (!el) throw new Error('ASTGAT widget container not found.');
+    if (!el) throw new Error('ASTERLYTH widget container not found.');
     const siteKey = options.siteKey || el.getAttribute('data-sitekey');
-    if (!siteKey) throw new Error('siteKey is required to render ASTGAT widget.');
+    if (!siteKey) throw new Error('siteKey is required to render ASTERLYTH widget.');
     const baseUrl = (options.baseUrl || el.getAttribute('data-baseurl') || '').replace(/\/+$/, '');
-    const inputName = options.inputName || el.getAttribute('data-input-name') || 'astgat-token';
+    const inputName = options.inputName || el.getAttribute('data-input-name') || 'asterlyth-token';
     const mode = (options.mode || el.getAttribute('data-mode') || 'managed').toLowerCase(); // managed | interactive
     const theme = (options.theme || el.getAttribute('data-theme') || 'auto').toLowerCase(); // auto | light | dark
 
@@ -674,9 +676,9 @@
 
   if (typeof document !== 'undefined') {
     const autoMount = () => {
-      document.querySelectorAll('.astgat-widget[data-sitekey]').forEach(el => {
-        if (!el.dataset.astgatMounted) {
-          el.dataset.astgatMounted = '1';
+      document.querySelectorAll('.asterlyth-widget[data-sitekey], .astgat-widget[data-sitekey]').forEach(el => {
+        if (!el.dataset.asterlythMounted) {
+          el.dataset.asterlythMounted = '1';
           render(el);
         }
       });
@@ -697,7 +699,7 @@
     const height = 640;
     const left = Math.max(0, (window.screen.width - width) / 2);
     const top = Math.max(0, (window.screen.height - height) / 2);
-    const popup = window.open(url, 'astgat_verify', `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`);
+    const popup = window.open(url, 'asterlyth_verify', `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`);
 
     if (!popup) {
       const err = new Error('Popup was blocked by the browser.');
@@ -709,7 +711,7 @@
 
     function handleMessage(event) {
       if (event.origin !== expectedOrigin) return;
-      if (event.data && event.data.type === 'astgat:verified') {
+      if (event.data && (event.data.type === 'asterlyth:verified' || event.data.type === 'astgat:verified')) {
         window.removeEventListener('message', handleMessage);
         if (typeof onComplete === 'function') onComplete(event.data.payload);
       }

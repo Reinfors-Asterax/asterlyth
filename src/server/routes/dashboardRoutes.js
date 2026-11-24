@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 const { DEFAULT_SCORING_WEIGHTS, resolveWeights } = require('../../services/browserSignalValidation');
 const { assertPublicWebhookDestination, validateWebhookUrlSyntax } = require('../../services/urlSafety');
 
-const SESSION_COOKIE_NAME = 'astgat_dev_session';
+const SESSION_COOKIE_NAME = 'asterlyth_dev_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 function sanitizeAllowedOrigins(raw) {
@@ -28,11 +28,16 @@ function sanitizeSettings(input = {}) {
   const blockThreshold = Math.max(reviewThreshold, Math.min(100, Number(input.blockThreshold ?? 70)));
   const powDifficulty = Math.max(1, Math.min(5, Math.round(Number(input.powDifficulty ?? 4))));
   const retentionDays = Math.max(1, Math.min(3650, Math.round(Number(input.retentionDays ?? 90))));
+  const defaultHwCap = Math.max(0, Math.min(45, blockThreshold - 5));
+  const hardwareOnlyCap = input.hardwareOnlyCap !== undefined
+    ? Math.max(0, Math.min(blockThreshold - 5, Math.round(Number(input.hardwareOnlyCap))))
+    : defaultHwCap;
 
   return {
     blockVpn: input.blockVpn !== undefined ? Boolean(input.blockVpn) : true,
     requireDesktop: input.requireDesktop !== undefined ? Boolean(input.requireDesktop) : false,
     capHardwareOnly: input.capHardwareOnly !== undefined ? Boolean(input.capHardwareOnly) : true,
+    hardwareOnlyCap: Math.max(0, hardwareOnlyCap),
     powEnabled: input.powEnabled !== undefined ? Boolean(input.powEnabled) : true,
     powDifficulty,
     reviewThreshold,
@@ -45,7 +50,7 @@ function sanitizeSettings(input = {}) {
 }
 
 function deriveDashboardKey(masterSecret, purpose) {
-  return crypto.createHmac('sha256', masterSecret).update(`astgat-dash-v1:${purpose}`).digest();
+  return crypto.createHmac('sha256', masterSecret).update(`asterlyth-dash-v1:${purpose}`).digest();
 }
 
 function createDashboardRouter({
@@ -293,7 +298,7 @@ function createDashboardRouter({
         }
       }
     } catch (err) {
-      console.error('[ASTGAT] Forgot password error:', err.message);
+      console.error('[ASTERLYTH] Forgot password error:', err.message);
     }
 
     return res.json({ success: true, message: genericMessage });
@@ -489,10 +494,10 @@ function createDashboardRouter({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'User-Agent': 'ASTGAT-Webhook-Dispatcher/1.0',
-          'X-ASTGAT-Event': 'verification.test',
-          'X-ASTGAT-Timestamp': String(started),
-          ...(sig ? { 'X-ASTGAT-Signature': sig } : {})
+          'User-Agent': 'ASTERLYTH-Webhook-Dispatcher/1.0',
+          'X-ASTERLYTH-Event': 'verification.test',
+          'X-ASTERLYTH-Timestamp': String(started),
+          ...(sig ? { 'X-ASTERLYTH-Signature': sig } : {})
         },
         body,
         redirect: 'manual',

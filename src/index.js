@@ -11,9 +11,9 @@ const checkVpn = createVpnChecker();
 warmDatabase();
 
 db.ready
-  .then(() => console.log(`[ASTGAT] Database ready (${config.dbType})`))
+  .then(() => console.log(`[ASTERLYTH] Database ready (${config.dbType})`))
   .catch(err => {
-    console.error('[ASTGAT] Database initialization failed:', err.message);
+    console.error('[ASTERLYTH] Database initialization failed:', err.message);
     process.exit(1);
   });
 
@@ -38,10 +38,10 @@ const app = createApp({
 });
 
 const server = app.listen(config.port, () => {
-  console.log(`[ASTGAT] Security-as-a-Service server listening on port ${config.port}`);
-  console.log(`[ASTGAT] Developer Dashboard: ${config.webUrl}/dashboard`);
-  console.log(`[ASTGAT] Hosted Verify UI:    ${config.webUrl}/verify`);
-  console.log(`[ASTGAT] Browser SDK URL:     ${config.webUrl}/sdk/astgat.js`);
+  console.log(`[ASTERLYTH] Verification server listening on port ${config.port}`);
+  console.log(`[ASTERLYTH] Developer Dashboard: ${config.webUrl}/dashboard`);
+  console.log(`[ASTERLYTH] Hosted Verify UI:    ${config.webUrl}/verify`);
+  console.log(`[ASTERLYTH] Browser SDK URL:     ${config.webUrl}/sdk/asterlyth.js`);
 });
 
 function shutdown() {

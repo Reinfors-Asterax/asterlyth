@@ -30,8 +30,8 @@ export function AuthScreen({
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-neutral-100 dark:bg-neutral-950 p-4">
-      <div className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200/80 dark:border-neutral-800 shadow-md p-7">
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-black cosmic-hero-bg p-4">
+      <div className="asterlyth-animate-in w-full max-w-md bg-white dark:bg-[#000020] rounded-2xl border border-slate-200/80 dark:border-[#102060] shadow-xl p-7">
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-3">
             <a

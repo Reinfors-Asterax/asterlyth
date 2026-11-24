@@ -24,33 +24,33 @@ import { BrandLogo } from '../components/BrandLogo';
 const FEATURE_ICONS = [ShieldCheck, Cpu, Fingerprint, GlobeLock];
 
 const CODE_SNIPPETS = {
-  html: `<script src="https://astgat.vercel.app/sdk/astgat.js" defer></script>
+  html: `<script src="https://asterlyth.vercel.app/sdk/asterlyth.js" defer></script>
 
 <form action="/signup" method="POST">
   <input type="email" name="email" required />
-  <div class="astgat-widget"
-    data-sitekey="astgat_pk_your_site_key"
+  <div class="asterlyth-widget"
+    data-sitekey="asterlyth_pk_your_site_key"
     data-mode="managed"
     data-theme="auto">
   </div>
   <button type="submit">Sign Up</button>
 </form>`,
-  node: `const { AstgatClient } = require('./sdk/node');
-const astgat = new AstgatClient({
-  apiKey: process.env.ASTGAT_API_KEY,
-  baseUrl: 'https://astgat.vercel.app'
+  node: `const { AsterlythClient } = require('./sdk/node');
+const asterlyth = new AsterlythClient({
+  apiKey: process.env.ASTERLYTH_API_KEY,
+  baseUrl: 'https://asterlyth.vercel.app'
 });
 
-const check = await astgat.siteVerify({
-  token: req.body['astgat-token'],
+const check = await asterlyth.siteVerify({
+  token: req.body['asterlyth-token'],
   userId: user.id
 });
 
 if (check.status === 'blocked') {
   return res.status(403).json({ error: 'Blocked' });
 }`,
-  curl: `curl -X POST https://astgat.vercel.app/api/v1/siteverify \\
-  -H "Authorization: Bearer astgat_live_your_api_key" \\
+  curl: `curl -X POST https://asterlyth.vercel.app/api/v1/siteverify \\
+  -H "Authorization: Bearer asterlyth_live_your_api_key" \\
   -H "Content-Type: application/json" \\
   -d '{"token":"vtk_...","userId":"user_123"}'`
 };
@@ -117,9 +117,9 @@ export default function LandingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 flex flex-col">
+    <div className="min-h-screen bg-white dark:bg-black text-zinc-900 dark:text-[#F0F0F0] flex flex-col">
       {/* Top Navigation */}
-      <header className="landing-header sticky top-0 z-30 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-[#09090b]/90 backdrop-blur-sm">
+      <header className="landing-header sticky top-0 z-30 border-b border-zinc-200/80 dark:border-[#102060] bg-white/90 dark:bg-black/85 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <a
             href="/"
@@ -135,7 +135,7 @@ export default function LandingPage() {
               type="button"
               {...({ popovertarget: menuId, popovertargetaction: 'toggle' })}
               aria-controls={menuId}
-              className="landing-menu-trigger md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+              className="landing-menu-trigger md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-[#102060] bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
             >
               <Menu className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t.nav.menu}</span>
@@ -182,7 +182,7 @@ export default function LandingPage() {
                   {t.nav.faq}
                 </a>
               </li>
-              <li className="md:hidden pt-2 mt-2 border-t border-zinc-200 dark:border-zinc-800">
+              <li className="md:hidden pt-2 mt-2 border-t border-zinc-200 dark:border-[#102060]">
                 <a
                   href="/dashboard"
                   className="flex items-center justify-center gap-1.5 w-full px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
@@ -209,7 +209,7 @@ export default function LandingPage() {
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              className="p-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+              className="p-1.5 rounded-md border border-zinc-200 dark:border-[#102060] bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
             >
               {theme === 'dark' ? (
                 <Sun className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
@@ -221,7 +221,7 @@ export default function LandingPage() {
               href="/dashboard"
               onMouseEnter={preloadDashboard}
               onFocus={preloadDashboard}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold transition-colors"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md cosmic-cta text-xs font-semibold"
             >
               {t.nav.dashboard}
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -232,14 +232,15 @@ export default function LandingPage() {
 
       <main className="flex-1">
         {/* Hero + Live Standalone Widget Preview */}
-        <section className="max-w-5xl mx-auto px-4 sm:px-6 pt-16 pb-20 sm:pt-24 sm:pb-24">
+        <section className="cosmic-hero-bg">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-16 pb-20 sm:pt-24 sm:pb-24">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <div className="lg:col-span-7 space-y-5">
-              <h1 className="landing-hero-title font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+              <h1 className="landing-hero-title font-semibold tracking-tight text-zinc-900 dark:text-[#F0F0F0]">
                 {t.hero.title}
               </h1>
 
-              <p className="landing-prose text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
+              <p className="landing-prose text-sm sm:text-base text-zinc-600 dark:text-[#F0F0F0]/75">
                 {t.hero.subtitle}
               </p>
 
@@ -248,16 +249,16 @@ export default function LandingPage() {
                   href="/dashboard"
                   onMouseEnter={preloadDashboard}
                   onFocus={preloadDashboard}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md cosmic-cta text-xs font-semibold"
                 >
                   {t.hero.primaryCta}
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </a>
                 <a
                   href="#quickstart"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-zinc-200 dark:border-[#102060] bg-white dark:bg-[#000020] hover:bg-zinc-50 dark:hover:bg-[#102060]/70 text-zinc-800 dark:text-[#F0F0F0] text-xs font-medium"
                 >
-                  <Terminal className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                  <Terminal className="w-3.5 h-3.5 text-[#303090] dark:text-[#A0A0F0]" aria-hidden="true" />
                   {t.hero.secondaryCta}
                 </a>
               </div>
@@ -265,7 +266,7 @@ export default function LandingPage() {
 
             {/* Interactive Standalone Widget Demo */}
             <div className="lg:col-span-5">
-              <div className="rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 p-5 space-y-4">
+              <div className="rounded-lg border border-zinc-200/80 dark:border-[#102060] bg-zinc-50/70 dark:bg-[#000020] p-5 space-y-4">
                 <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
                   <span className="font-medium">{t.hero.demoLabel}</span>
                   {demoState === 'passed' && (
@@ -281,7 +282,7 @@ export default function LandingPage() {
                 </div>
 
                 {/* Standalone ASTGAT Widget Box */}
-                <div className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113]">
+                <div className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-lg border border-zinc-200 dark:border-[#102060] bg-white dark:bg-[#111113]">
                   <div className="flex items-center gap-3 min-w-0">
                     <button
                       type="button"
@@ -338,10 +339,11 @@ export default function LandingPage() {
               </div>
             </div>
           </div>
+          </div>
         </section>
 
         {/* Features */}
-        <section id="features" className="landing-section-auto scroll-mt-16 border-t border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-950/60">
+        <section id="features" className="landing-section-auto scroll-mt-16 border-t border-zinc-200/80 dark:border-[#102060] bg-zinc-50/50 dark:bg-[#000020]">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-16 space-y-8">
             <div className="space-y-1.5">
               <h2 className="landing-section-title font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
@@ -358,9 +360,9 @@ export default function LandingPage() {
                 return (
                   <article
                     key={item.title}
-                    className="landing-card bg-white dark:bg-zinc-900/60 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4"
+                    className="landing-card bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4"
                   >
-                    <Icon className="w-4 h-4 text-zinc-700 dark:text-emerald-400" aria-hidden="true" />
+                    <Icon className="w-4 h-4 text-zinc-700 dark:text-[#A0A0F0]" aria-hidden="true" />
                     <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                       {item.title}
                     </h3>
@@ -375,7 +377,7 @@ export default function LandingPage() {
         </section>
 
         {/* Accessible Tabbed SDK Quick Start */}
-        <section id="quickstart" className="landing-section-auto scroll-mt-16 border-t border-zinc-200/80 dark:border-zinc-800/80">
+        <section id="quickstart" className="landing-section-auto scroll-mt-16 border-t border-zinc-200/80 dark:border-[#102060]">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-16 space-y-6">
             <div className="space-y-1.5">
               <h2 className="landing-section-title font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
@@ -386,8 +388,8 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <div className="rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 overflow-hidden">
-              <div className="flex items-center justify-between gap-2 px-3 border-b border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900">
+            <div className="rounded-lg border border-zinc-200/80 dark:border-[#102060] bg-white dark:bg-[#000020] overflow-hidden">
+              <div className="flex items-center justify-between gap-2 px-3 border-b border-zinc-200/80 dark:border-[#102060] bg-zinc-50/80 dark:bg-zinc-900">
                 <div
                   role="tablist"
                   aria-label={t.sdkTabs.tablistLabel}
@@ -438,7 +440,7 @@ export default function LandingPage() {
                 </pre>
               </div>
 
-              <div className="px-4 py-2.5 border-t border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-3 text-[11px] text-zinc-500 dark:text-zinc-400">
+              <div className="px-4 py-2.5 border-t border-zinc-200/80 dark:border-[#102060] flex items-center justify-between gap-3 text-[11px] text-zinc-500 dark:text-zinc-400">
                 <span>{t.hero.outcomes}</span>
                 <div className="flex items-center gap-3 font-mono text-zinc-700 dark:text-zinc-300">
                   <span className="inline-flex items-center gap-1.5">
@@ -457,7 +459,7 @@ export default function LandingPage() {
         </section>
 
         {/* How it works */}
-        <section id="how-it-works" className="landing-section-auto scroll-mt-16 border-t border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-950/60">
+        <section id="how-it-works" className="landing-section-auto scroll-mt-16 border-t border-zinc-200/80 dark:border-[#102060] bg-zinc-50/50 dark:bg-[#000020]">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-16 space-y-8">
             <div className="space-y-1.5">
               <h2 className="landing-section-title font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
@@ -472,7 +474,7 @@ export default function LandingPage() {
               {t.steps.items.map(item => (
                 <li
                   key={item.step}
-                  className="bg-white dark:bg-zinc-900/60 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 space-y-2"
+                  className="bg-white dark:bg-[#000020] rounded-lg border border-zinc-200/80 dark:border-[#102060] p-4 space-y-2"
                 >
                   <span className="inline-block text-[11px] font-mono font-semibold text-zinc-400 dark:text-zinc-500 tabular-nums">
                     {item.step}
@@ -490,16 +492,16 @@ export default function LandingPage() {
         </section>
 
         {/* Native Animated FAQ Accordion + Bottom CTA */}
-        <section id="faq" className="landing-section-auto scroll-mt-16 border-t border-zinc-200/80 dark:border-zinc-800/80">
+        <section id="faq" className="landing-section-auto scroll-mt-16 border-t border-zinc-200/80 dark:border-[#102060]">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-16 space-y-10">
             <div className="space-y-6">
               <h2 className="landing-section-title font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
                 {t.faq.heading}
               </h2>
 
-              <div className="divide-y divide-zinc-200/80 dark:divide-zinc-800 border-y border-zinc-200/80 dark:border-zinc-800">
+              <div className="divide-y divide-zinc-200/80 dark:divide-zinc-800 border-y border-zinc-200/80 dark:border-[#102060]">
                 {t.faq.items.map(item => (
-                  <details key={item.q} className="astgat-disclosure py-4">
+                  <details key={item.q} className="asterlyth-disclosure py-4">
                     <summary className="flex items-center justify-between gap-4 text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 rounded-md">
                       <span>{item.q}</span>
                       <ChevronDown className="disclosure-chevron w-4 h-4 text-zinc-400 shrink-0" aria-hidden="true" />
@@ -512,7 +514,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="rounded-lg border border-zinc-200/80 dark:border-[#102060] bg-zinc-50/70 dark:bg-[#000020] p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t.steps.ctaTitle}</h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">

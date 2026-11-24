@@ -36,9 +36,9 @@ export default function VerifyPage() {
         setContext(ctx);
 
         const [collected, solved] = await Promise.all([
-          window.AstgatVerify.collectSignals(ctx.nonce),
+          window.AsterlythVerify.collectSignals(ctx.nonce),
           ctx.powChallenge
-            ? window.AstgatVerify.solvePoW(ctx.powChallenge, ctx.powDifficulty || 4)
+            ? window.AsterlythVerify.solvePoW(ctx.powChallenge, ctx.powDifficulty || 4)
             : Promise.resolve('')
         ]);
 
@@ -94,7 +94,7 @@ export default function VerifyPage() {
             }
           } catch {}
         }
-        window.opener.postMessage({ type: 'astgat:verified', payload: data }, targetOrigin);
+        window.opener.postMessage({ type: 'asterlyth:verified', payload: data }, targetOrigin);
         setTimeout(() => window.close(), 900);
       } else if (data.redirectUrl) {
         const target = new URL(data.redirectUrl);
@@ -114,8 +114,8 @@ export default function VerifyPage() {
   const resultStatus = resultData?.result?.status;
 
   return (
-    <main className="min-h-screen bg-zinc-50 dark:bg-[#09090b] flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm p-6 sm:p-7">
+    <main className="min-h-screen bg-slate-50 dark:bg-black cosmic-hero-bg flex items-center justify-center p-4">
+      <div className="asterlyth-animate-in w-full max-w-md bg-white dark:bg-[#000020] rounded-xl border border-zinc-200/80 dark:border-[#102060] shadow-lg p-6 sm:p-7">
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="flex items-center gap-3 min-w-0">
             <BrandLogo size="lg" />
@@ -166,7 +166,7 @@ export default function VerifyPage() {
               type="button"
               disabled={!canSubmit}
               onClick={handleVerify}
-              className="w-full py-2.5 px-4 rounded-lg bg-zinc-900 dark:bg-emerald-500 hover:bg-zinc-800 dark:hover:bg-emerald-400 disabled:opacity-45 disabled:cursor-not-allowed text-white dark:text-zinc-950 text-xs font-semibold tracking-wide cursor-pointer flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 rounded-lg cosmic-cta disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold tracking-wide cursor-pointer flex items-center justify-center gap-2"
             >
               <Lock className="w-3.5 h-3.5" aria-hidden="true" />
               {stage === 'init' && v.btnInit}
@@ -214,7 +214,7 @@ export default function VerifyPage() {
           </div>
         )}
 
-        <details className="astgat-disclosure mt-5 pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
+        <details className="asterlyth-disclosure mt-5 pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
           <summary className="flex items-center justify-between text-xs text-zinc-400 rounded-md py-0.5">
             <span className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-300 font-medium hover:underline">
               <ChevronDown className="disclosure-chevron w-3.5 h-3.5" aria-hidden="true" />

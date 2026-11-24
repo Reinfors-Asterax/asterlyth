@@ -27,11 +27,11 @@ function verifyPassword(password, storedHash) {
 }
 
 function generateApiKey() {
-  return `astgat_live_${crypto.randomBytes(24).toString('base64url')}`;
+  return `asterlyth_live_${crypto.randomBytes(24).toString('base64url')}`;
 }
 
 function generateSiteKey() {
-  return `astgat_pk_${crypto.randomBytes(18).toString('base64url')}`;
+  return `asterlyth_pk_${crypto.randomBytes(18).toString('base64url')}`;
 }
 
 function generateWebhookSecret() {

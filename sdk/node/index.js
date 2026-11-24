@@ -1,12 +1,12 @@
 const crypto = require('node:crypto');
 
-class AstgatClient {
+class AsterlythClient {
   /**
    * @param {{ apiKey: string, baseUrl?: string, timeoutMs?: number }} options
    */
   constructor({ apiKey, baseUrl = 'http://localhost:3000', timeoutMs = 10000 } = {}) {
     if (!apiKey || typeof apiKey !== 'string') {
-      throw new Error('AstgatClient requires a valid apiKey.');
+      throw new Error('AsterlythClient requires a valid apiKey.');
     }
     this.apiKey = apiKey.trim();
     this.baseUrl = String(baseUrl).replace(/\/+$/, '');
@@ -28,7 +28,7 @@ class AstgatClient {
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const err = new Error(data.error || `ASTGAT API error (${res.status})`);
+      const err = new Error(data.error || `ASTERLYTH API error (${res.status})`);
       err.status = res.status;
       err.data = data;
       throw err;
@@ -102,7 +102,7 @@ class AstgatClient {
   }
 
   /**
-   * Verify an incoming ASTGAT webhook signature (HMAC-SHA256).
+   * Verify an incoming ASTERLYTH webhook signature (HMAC-SHA256).
    * @param {{ payload: string | Buffer, signature: string, secret: string }} params
    * @returns {boolean}
    */
@@ -117,5 +117,6 @@ class AstgatClient {
 }
 
 module.exports = {
-  AstgatClient
+  AsterlythClient,
+  AstgatClient: AsterlythClient
 };
