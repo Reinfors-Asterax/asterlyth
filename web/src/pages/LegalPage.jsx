@@ -4,6 +4,7 @@ import { useColorScheme } from '../lib/theme';
 import { useLanguage } from '../lib/i18n';
 import { SiteFooter } from '../components/SiteFooter';
 import { BrandLogo } from '../components/BrandLogo';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 
 export default function LegalPage({ doc = 'privacy' }) {
   const { theme, toggleTheme } = useColorScheme();
@@ -11,66 +12,134 @@ export default function LegalPage({ doc = 'privacy' }) {
   const content = doc === 'terms' ? t.legal.terms : t.legal.privacy;
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-[#09090b]/90 backdrop-blur-sm">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+    <div className="min-h-screen bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] flex flex-col">
+      <header className="sticky top-0 z-30 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2]/92 dark:bg-[#141210]/92 backdrop-blur-md">
+        <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
           <a
             href="/"
-            className="inline-flex items-center gap-2 text-zinc-900 dark:text-zinc-100 font-semibold tracking-tight rounded-md"
+            className="inline-flex items-center gap-2.5 text-[#1c1814] dark:text-[#f3ede2] font-medium tracking-tight rounded-[6px]"
           >
             <BrandLogo size="sm" />
-            <span className="text-sm tracking-wide">ASTERLYTH</span>
+            <span className="text-base font-medium">Asterlyth</span>
           </a>
 
           <div className="flex items-center gap-2">
             <a
               href="/"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+              className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-[8px] text-xs font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#211e1a] transition-colors"
             >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              {t.nav.backHome}
+              <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <span>{t.nav.backHome}</span>
             </a>
+            <LanguageSwitcher
+              lang={lang}
+              setLang={setLang}
+              label={t.footer.languageLabel}
+              compact
+              placement="down"
+              align="right"
+            />
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="p-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+              className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] text-[#574f45] dark:text-[#e7dfd3] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
             >
-              {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-[#e0a458]" strokeWidth={1.5} /> : <Moon className="w-4 h-4" strokeWidth={1.5} />}
             </button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-3xl mx-auto w-full px-4 sm:px-6 py-12 sm:py-16">
-        <article className="space-y-8">
-          <header className="space-y-2 pb-6 border-b border-zinc-200/80 dark:border-zinc-800">
-            <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">{t.legal.lastUpdated}</p>
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-              {content.title}
-            </h1>
-            <p className="landing-prose text-sm text-zinc-600 dark:text-zinc-400 pt-1">
-              {content.intro}
-            </p>
-          </header>
+      <main className="flex-1 max-w-5xl mx-auto w-full px-6 py-12 sm:py-16">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+          {/* Left Sticky Navigation: Document Switcher + Table of Contents */}
+          <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-6">
+            <div>
+              <div className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] mb-2">
+                {t.legal.documentsLabel}
+              </div>
+              <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5">
+                <a
+                  href="/privacy"
+                  aria-current={doc === 'privacy' ? 'page' : undefined}
+                  className={`min-h-9 px-3 py-2 rounded-[8px] text-sm font-medium transition-colors ${
+                    doc === 'privacy'
+                      ? 'bg-[#fffdf9] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_1px_2px_rgba(28,24,20,0.04)]'
+                      : 'text-[#574f45] dark:text-[#b8afa2] border border-transparent hover:bg-[#f3ede3]/70 dark:hover:bg-[#1a1714] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+                  }`}
+                >
+                  {t.legal.privacy.title}
+                </a>
+                <a
+                  href="/terms"
+                  aria-current={doc === 'terms' ? 'page' : undefined}
+                  className={`min-h-9 px-3 py-2 rounded-[8px] text-sm font-medium transition-colors ${
+                    doc === 'terms'
+                      ? 'bg-[#fffdf9] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_1px_2px_rgba(28,24,20,0.04)]'
+                      : 'text-[#574f45] dark:text-[#b8afa2] border border-transparent hover:bg-[#f3ede3]/70 dark:hover:bg-[#1a1714] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+                  }`}
+                >
+                  {t.legal.terms.title}
+                </a>
+              </div>
+            </div>
 
-          <div className="space-y-7">
-            {content.sections.map((section, idx) => (
-              <section
-                key={section.heading}
-                id={doc === 'privacy' && idx === 3 ? 'data-protection' : undefined}
-                className="space-y-2 scroll-mt-20"
-              >
-                <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                  {section.heading}
-                </h2>
-                <p className="landing-prose text-sm text-zinc-600 dark:text-zinc-400">
-                  {section.body}
-                </p>
-              </section>
-            ))}
-          </div>
-        </article>
+            <nav aria-label={t.legal.tocLabel} className="hidden lg:block pt-5 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+              <div className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] mb-2.5">
+                {t.legal.tocLabel}
+              </div>
+              <ol className="space-y-1.5">
+                {content.sections.map((section, idx) => {
+                  const anchor = section.id || `section-${idx + 1}`;
+                  return (
+                    <li key={anchor}>
+                      <a
+                        href={`#${anchor}`}
+                        className="block py-1 text-xs text-[#574f45] dark:text-[#b8afa2] hover:text-[#156946] dark:hover:text-[#4cc38a] transition-colors leading-snug"
+                      >
+                        {section.heading}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+          </aside>
+
+          {/* Right Reading Column */}
+          <article className="lg:col-span-8 space-y-8">
+            <header className="space-y-3 pb-7 border-b border-[#1c1814]/12 dark:border-[#f3ede2]/12">
+              <p className="text-xs font-mono text-[#635b50] dark:text-[#948b7e]">{t.legal.lastUpdated}</p>
+              <h1 className="landing-section-title font-serif font-normal text-[#1c1814] dark:text-[#f3ede2]">
+                {content.title}
+              </h1>
+              <p className="landing-prose text-sm sm:text-base text-[#574f45] dark:text-[#b8afa2] max-w-[65ch] pt-1">
+                {content.intro}
+              </p>
+            </header>
+
+            <div className="divide-y divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
+              {content.sections.map((section, idx) => {
+                const anchor = section.id || `section-${idx + 1}`;
+                return (
+                  <section
+                    key={anchor}
+                    id={anchor}
+                    className="py-7 first:pt-0 last:pb-0 space-y-2.5 scroll-mt-24"
+                  >
+                    <h2 className="font-serif font-normal text-xl sm:text-2xl leading-[1.2] text-[#1c1814] dark:text-[#f3ede2]">
+                      {section.heading}
+                    </h2>
+                    <p className="landing-prose text-sm sm:text-base text-[#574f45] dark:text-[#b8afa2] max-w-[65ch]">
+                      {section.body}
+                    </p>
+                  </section>
+                );
+              })}
+            </div>
+          </article>
+        </div>
       </main>
 
       <SiteFooter lang={lang} setLang={setLang} t={t} />
