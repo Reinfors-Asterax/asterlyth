@@ -434,16 +434,57 @@
     return data;
   }
 
+  const WIDGET_I18N = {
+    en: {
+      groupLabel: 'Asterlyth Security Verification',
+      idle: 'Verify you are human',
+      verifying: 'Checking browser...',
+      passed: 'Verified',
+      review: 'Additional check required',
+      blocked: 'Verification blocked',
+      error: 'Failed. Click to retry',
+      privacy: 'Privacy',
+      terms: 'Terms',
+      ariaReview: 'Verification requires additional review',
+      ariaRetry: 'Retry verification'
+    },
+    id: {
+      groupLabel: 'Verifikasi Keamanan Asterlyth',
+      idle: 'Verifikasi Anda bukan bot',
+      verifying: 'Memeriksa browser...',
+      passed: 'Terverifikasi',
+      review: 'Perlu verifikasi tambahan',
+      blocked: 'Verifikasi diblokir',
+      error: 'Gagal. Klik untuk ulangi',
+      privacy: 'Privasi',
+      terms: 'Ketentuan',
+      ariaReview: 'Verifikasi memerlukan tinjauan tambahan',
+      ariaRetry: 'Ulangi verifikasi'
+    }
+  };
+
+  function resolveWidgetLang(explicitLang) {
+    const raw = String(explicitLang || 'auto').toLowerCase();
+    if (raw === 'id' || raw === 'en') return raw;
+    const docLang = typeof document !== 'undefined' ? String(document.documentElement?.lang || '').toLowerCase() : '';
+    if (docLang === 'id' || docLang.startsWith('id-')) return 'id';
+    const navLang = typeof navigator !== 'undefined' ? String(navigator.language || '').toLowerCase() : '';
+    if (navLang === 'id' || navLang.startsWith('id-')) return 'id';
+    return 'en';
+  }
+
   // Standalone Turnstile-style Shadow DOM widget
   function render(target, options = {}) {
     const el = typeof target === 'string' ? document.querySelector(target) : target;
-    if (!el) throw new Error('ASTERLYTH widget container not found.');
+    if (!el) throw new Error('Asterlyth widget container not found.');
     const siteKey = options.siteKey || el.getAttribute('data-sitekey');
-    if (!siteKey) throw new Error('siteKey is required to render ASTERLYTH widget.');
+    if (!siteKey) throw new Error('siteKey is required to render Asterlyth widget.');
     const baseUrl = (options.baseUrl || el.getAttribute('data-baseurl') || '').replace(/\/+$/, '');
     const inputName = options.inputName || el.getAttribute('data-input-name') || 'asterlyth-token';
     const mode = (options.mode || el.getAttribute('data-mode') || 'managed').toLowerCase(); // managed | interactive
     const theme = (options.theme || el.getAttribute('data-theme') || 'auto').toLowerCase(); // auto | light | dark
+    const langCode = resolveWidgetLang(options.lang || el.getAttribute('data-lang'));
+    const txt = WIDGET_I18N[langCode] || WIDGET_I18N.en;
 
     el.innerHTML = '';
 
@@ -462,9 +503,9 @@
       <style>
         :host {
           display: block;
-          max-width: 320px;
+          max-width: 340px;
           width: 100%;
-          font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+          font-family: "Instrument Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           color-scheme: ${theme === 'dark' ? 'dark' : theme === 'light' ? 'light' : 'light dark'};
         }
         .card {
@@ -472,12 +513,12 @@
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          min-height: 62px;
-          padding: 10px 14px;
-          border-radius: 8px;
-          border: 1px solid ${theme === 'dark' ? '#27272a' : theme === 'light' ? '#e4e4e7' : 'light-dark(#e4e4e7, #27272a)'};
-          background: ${theme === 'dark' ? '#111113' : theme === 'light' ? '#ffffff' : 'light-dark(#ffffff, #111113)'};
-          color: ${theme === 'dark' ? '#f4f4f5' : theme === 'light' ? '#18181b' : 'light-dark(#18181b, #f4f4f5)'};
+          min-height: 64px;
+          padding: 12px 14px;
+          border-radius: 10px;
+          border: 1px solid ${theme === 'dark' ? 'rgba(243,237,226,0.14)' : theme === 'light' ? 'rgba(28,24,20,0.14)' : 'light-dark(rgba(28,24,20,0.14), rgba(243,237,226,0.14))'};
+          background: ${theme === 'dark' ? '#1c1916' : theme === 'light' ? '#fffdf9' : 'light-dark(#fffdf9, #1c1916)'};
+          color: ${theme === 'dark' ? '#f3ede2' : theme === 'light' ? '#1c1814' : 'light-dark(#1c1814, #f3ede2)'};
           box-sizing: border-box;
         }
         .left {
@@ -495,7 +536,7 @@
           height: 28px;
           padding: 0;
           border-radius: 6px;
-          border: 1.5px solid ${theme === 'dark' ? '#52525b' : theme === 'light' ? '#d4d4d8' : 'light-dark(#d4d4d8, #52525b)'};
+          border: 1.5px solid ${theme === 'dark' ? 'rgba(243,237,226,0.45)' : theme === 'light' ? 'rgba(28,24,20,0.38)' : 'light-dark(rgba(28,24,20,0.38), rgba(243,237,226,0.45))'};
           background: transparent;
           color: inherit;
           cursor: pointer;
@@ -510,21 +551,21 @@
           cursor: wait;
         }
         .trigger[data-state="passed"] {
-          border-color: #10b981;
-          background: #10b981;
-          color: #ffffff;
+          border-color: #156946;
+          background: #156946;
+          color: #faf7f2;
           cursor: default;
         }
         .trigger[data-state="review"] {
-          border-color: #f59e0b;
-          background: rgba(245, 158, 11, 0.14);
-          color: #f59e0b;
+          border-color: #b45309;
+          background: rgba(180, 83, 9, 0.14);
+          color: ${theme === 'dark' ? '#e0a458' : '#b45309'};
         }
         .trigger[data-state="blocked"],
         .trigger[data-state="error"] {
-          border-color: #ef4444;
-          background: rgba(239, 68, 68, 0.12);
-          color: #ef4444;
+          border-color: #b91c1c;
+          background: rgba(185, 28, 28, 0.12);
+          color: ${theme === 'dark' ? '#e5484d' : '#b91c1c'};
         }
         .spinner {
           width: 18px;
@@ -545,9 +586,6 @@
           font-size: 13px;
           font-weight: 500;
           line-height: 1.3;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
         }
         .brand {
           display: flex;
@@ -560,15 +598,14 @@
         .brand-row {
           display: inline-flex;
           align-items: center;
-          gap: 4px;
-          font-size: 10px;
-          font-weight: 700;
-          letter-spacing: 0.06em;
+          gap: 5px;
+          font-size: 11px;
+          font-weight: 500;
           opacity: 0.85;
         }
         .links {
-          font-size: 9px;
-          opacity: 0.6;
+          font-size: 10px;
+          opacity: 0.65;
         }
         .links a {
           color: inherit;
@@ -578,19 +615,19 @@
           text-decoration: underline;
         }
       </style>
-      <div class="card" role="group" aria-label="ASTERLYTH Security Verification">
+      <div class="card" role="group" aria-label="${txt.groupLabel}">
         <div class="left">
-          <button type="button" class="trigger" data-state="idle" aria-label="Verify you are human"></button>
-          <span class="label" role="status" aria-live="polite">Verify you are human</span>
+          <button type="button" class="trigger" data-state="idle" aria-label="${txt.idle}"></button>
+          <span class="label" role="status" aria-live="polite">${txt.idle}</span>
         </div>
         <div class="brand">
           <span class="brand-row">
-            <img src="${logoSrc}" alt="" width="14" height="14" style="border-radius:3px;object-fit:cover;background:#000" />
-            ASTERLYTH
+            <img src="${logoSrc}" alt="" width="14" height="14" style="border-radius:3px;object-fit:cover;background:#141210" />
+            Asterlyth
           </span>
           <span class="links">
-            <a href="${privacyHref}" target="_blank" rel="noopener">Privacy</a> &middot;
-            <a href="${termsHref}" target="_blank" rel="noopener">Terms</a>
+            <a href="${privacyHref}" target="_blank" rel="noopener">${txt.privacy}</a> &middot;
+            <a href="${termsHref}" target="_blank" rel="noopener">${txt.terms}</a>
           </span>
         </div>
       </div>
@@ -600,8 +637,8 @@
     const label = shadow.querySelector('.label');
     let running = false;
 
-    const CHECK_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
-    const FAIL_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    const CHECK_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+    const FAIL_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
     function setState(state, text) {
       trigger.setAttribute('data-state', state);
@@ -615,11 +652,11 @@
       } else if (state === 'review') {
         trigger.innerHTML = '<span aria-hidden="true" style="font-size:13px;font-weight:700">!</span>';
         trigger.disabled = false;
-        trigger.setAttribute('aria-label', 'Verification requires additional review');
+        trigger.setAttribute('aria-label', txt.ariaReview);
       } else if (state === 'blocked' || state === 'error') {
         trigger.innerHTML = FAIL_SVG;
         trigger.disabled = false;
-        trigger.setAttribute('aria-label', 'Retry verification');
+        trigger.setAttribute('aria-label', txt.ariaRetry);
       } else {
         trigger.innerHTML = '';
         trigger.disabled = false;
@@ -630,7 +667,7 @@
       if (running) return;
       running = true;
       hidden.value = '';
-      setState('verifying', 'Verifying...');
+      setState('verifying', txt.verifying);
 
       verify({ baseUrl, siteKey })
         .then(data => {
@@ -640,16 +677,16 @@
           }
           // Never treat "review" as a successful pass in the widget UI
           if (status === 'passed') {
-            setState('passed', 'Success!');
+            setState('passed', txt.passed);
           } else if (status === 'review') {
-            setState('review', 'Additional check required');
+            setState('review', txt.review);
           } else {
-            setState('blocked', 'Verification blocked');
+            setState('blocked', txt.blocked);
           }
           if (typeof options.onVerify === 'function') options.onVerify(data.verificationToken, data);
         })
         .catch(err => {
-          setState('error', 'Failed. Click to retry');
+          setState('error', txt.error);
           if (typeof options.onError === 'function') options.onError(err);
         })
         .finally(() => {

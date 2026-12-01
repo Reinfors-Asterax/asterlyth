@@ -60,6 +60,15 @@ function createApp({
   const app = express();
   app.set('trust proxy', trustProxy);
 
+  // Daily background retention cleanup (UU PDP Art. 43 / GDPR Art. 5(1)(e) / PDPA)
+  if (db && typeof db.purgeAllExpiredVerifications === 'function' && process.env.NODE_ENV !== 'test') {
+    const runRetentionPurge = () => {
+      db.purgeAllExpiredVerifications().catch(() => {});
+    };
+    setTimeout(runRetentionPurge, 60_000).unref();
+    setInterval(runRetentionPurge, 24 * 60 * 60 * 1000).unref();
+  }
+
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');

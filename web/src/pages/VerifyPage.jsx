@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, Lock, XCircle } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
@@ -13,51 +13,13 @@ export default function VerifyPage() {
   const { lang, setLang, t } = useLanguage();
   const v = t.verify;
 
-  const [context, setContext] = useState(null);
-  const [signals, setSignals] = useState(null);
-  const [powSolution, setPowSolution] = useState('');
+  const [siteName, setSiteName] = useState('Asterlyth');
   const [consent, setConsent] = useState(false);
-  const [stage, setStage] = useState('init'); // init | ready | submitting | done | error
+  const [stage, setStage] = useState('idle'); // idle | submitting | done | error
   const [errorMsg, setErrorMsg] = useState('');
   const [resultData, setResultData] = useState(null);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function boot() {
-      try {
-        const ctxUrl = `/api/gateway/context${sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''}`;
-        const res = await fetch(ctxUrl, { credentials: 'include' });
-        const ctx = await res.json();
-        if (!res.ok || !ctx.success) {
-          throw new Error(ctx.error || v.errInvalidSession);
-        }
-        if (cancelled) return;
-        setContext(ctx);
-
-        const [collected, solved] = await Promise.all([
-          window.AsterlythVerify.collectSignals(ctx.nonce),
-          ctx.powChallenge
-            ? window.AsterlythVerify.solvePoW(ctx.powChallenge, ctx.powDifficulty || 4)
-            : Promise.resolve('')
-        ]);
-
-        if (cancelled) return;
-        setSignals(collected);
-        setPowSolution(solved);
-        setStage('ready');
-      } catch (err) {
-        if (cancelled) return;
-        setErrorMsg(err.message || v.errInit);
-        setStage('error');
-      }
-    }
-
-    boot();
-    return () => { cancelled = true; };
-  }, [sessionId]);
-
-  const canSubmit = stage === 'ready' && Boolean(signals) && consent;
+  const canSubmit = consent && stage !== 'submitting' && stage !== 'done';
 
   async function handleVerify() {
     if (!canSubmit) return;
@@ -65,15 +27,31 @@ export default function VerifyPage() {
     setErrorMsg('');
 
     try {
+      // Only request context cookie and collect browser/hardware signals after explicit user consent
+      const ctxUrl = `/api/gateway/context${sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''}`;
+      const ctxRes = await fetch(ctxUrl, { credentials: 'include' });
+      const ctx = await ctxRes.json();
+      if (!ctxRes.ok || !ctx.success) {
+        throw new Error(ctx.error || v.errInvalidSession);
+      }
+      if (ctx.siteName) setSiteName(ctx.siteName);
+
+      const [signals, powSolution] = await Promise.all([
+        window.AsterlythVerify.collectSignals(ctx.nonce),
+        ctx.powChallenge
+          ? window.AsterlythVerify.solvePoW(ctx.powChallenge, ctx.powDifficulty || 4)
+          : Promise.resolve('')
+      ]);
+
       const res = await fetch('/api/gateway/verify', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...signals,
-          csrf_nonce: context.nonce,
+          csrf_nonce: ctx.nonce,
           pow_solution: powSolution,
-          device_token: context.deviceToken
+          device_token: ctx.deviceToken
         })
       });
       const data = await res.json();
@@ -114,16 +92,16 @@ export default function VerifyPage() {
   const resultStatus = resultData?.result?.status;
 
   return (
-    <main className="min-h-screen bg-zinc-50 dark:bg-[#09090b] flex items-center justify-center p-4">
-      <div className="asterlyth-animate-in w-full max-w-md bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm p-6 sm:p-7">
+    <main className="min-h-screen bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] flex items-center justify-center p-4">
+      <div className="asterlyth-animate-in w-full max-w-md bg-[#fffdf9] dark:bg-[#1c1916] rounded-[16px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-6 sm:p-7">
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="flex items-center gap-3 min-w-0">
             <BrandLogo size="lg" />
             <div className="min-w-0">
-              <span className="inline-block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                {context?.siteName || 'ASTERLYTH'}
+              <span className="inline-block text-xs font-mono text-[#635b50] dark:text-[#948b7e] truncate">
+                {siteName}
               </span>
-              <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 leading-tight">
+              <h1 className="font-serif font-normal text-xl text-[#1c1814] dark:text-[#f3ede2] leading-tight mt-0.5">
                 {v.title}
               </h1>
             </div>
@@ -140,24 +118,25 @@ export default function VerifyPage() {
           />
         </div>
 
-        <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed mb-4">
+        <p className="text-xs text-[#574f45] dark:text-[#b8afa2] leading-relaxed mb-4">
           {v.subtitle}
         </p>
 
-        <div className="rounded-lg bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/80 dark:border-zinc-800 p-3.5 text-xs text-zinc-600 dark:text-zinc-300 mb-4 space-y-1">
-          <div className="font-semibold text-zinc-800 dark:text-zinc-100">{v.checksHeading}</div>
-          <div>• {v.check1}</div>
-          <div>• {v.check2}</div>
+        <div className="rounded-[10px] bg-[#faf7f2] dark:bg-[#141210]/70 border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-3.5 text-xs text-[#574f45] dark:text-[#b8afa2] mb-4 space-y-1">
+          <div className="font-medium text-[#1c1814] dark:text-[#f3ede2]">{v.checksHeading}</div>
+          <div>· {v.check1}</div>
+          <div>· {v.check2}</div>
         </div>
 
         {stage !== 'done' && (
           <>
-            <label className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-300 mb-5 cursor-pointer">
+            <label className="flex items-start gap-2.5 text-xs text-[#574f45] dark:text-[#b8afa2] mb-5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={consent}
+                disabled={stage === 'submitting'}
                 onChange={e => setConsent(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-zinc-900 dark:accent-emerald-500"
+                className="mt-0.5 w-4 h-4 accent-[#156946] dark:accent-[#4cc38a]"
               />
               <span>{v.consent}</span>
             </label>
@@ -165,14 +144,12 @@ export default function VerifyPage() {
             <button
               type="button"
               disabled={!canSubmit}
+              aria-busy={stage === 'submitting'}
               onClick={handleVerify}
-              className="w-full py-2.5 px-4 rounded-lg bg-zinc-900 dark:bg-emerald-500 hover:bg-zinc-800 dark:hover:bg-emerald-400 disabled:opacity-45 disabled:cursor-not-allowed text-white dark:text-zinc-950 text-xs font-semibold tracking-wide cursor-pointer flex items-center justify-center gap-2"
+              className="w-full min-h-11 py-2.5 px-4 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2"
             >
-              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-              {stage === 'init' && v.btnInit}
-              {stage === 'ready' && v.btnReady}
-              {stage === 'submitting' && v.btnSubmitting}
-              {stage === 'error' && v.btnError}
+              <Lock className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+              {stage === 'submitting' ? v.btnSubmitting : v.btnReady}
             </button>
           </>
         )}
@@ -180,9 +157,9 @@ export default function VerifyPage() {
         {errorMsg && (
           <div
             role="alert"
-            className="mt-4 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300 flex items-start gap-2"
+            className="mt-4 p-3 rounded-[8px] bg-[#b91c1c]/8 dark:bg-[#e5484d]/12 border border-[#b91c1c]/25 dark:border-[#e5484d]/30 text-xs text-[#991b1b] dark:text-[#fca5a5] flex items-start gap-2"
           >
-            <XCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <XCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -190,47 +167,50 @@ export default function VerifyPage() {
         {stage === 'done' && resultData?.result && (
           <div
             role="status"
-            className={`mt-4 p-4 rounded-lg border text-xs flex items-start gap-2.5 ${
+            className={`mt-4 p-4 rounded-[10px] border text-xs flex items-start gap-2.5 ${
               resultStatus === 'passed'
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-200'
+                ? 'bg-[#156946]/8 dark:bg-[#4cc38a]/12 border-[#156946]/25 dark:border-[#4cc38a]/30 text-[#156946] dark:text-[#86efac]'
                 : resultStatus === 'review'
-                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/60 text-amber-800 dark:text-amber-200'
-                  : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/60 text-red-800 dark:text-red-200'
+                  ? 'bg-[#b45309]/8 dark:bg-[#e0a458]/12 border-[#b45309]/25 dark:border-[#e0a458]/30 text-[#b45309] dark:text-[#fcd34d]'
+                  : 'bg-[#b91c1c]/8 dark:bg-[#e5484d]/12 border-[#b91c1c]/25 dark:border-[#e5484d]/30 text-[#991b1b] dark:text-[#fca5a5]'
             }`}
           >
             {resultStatus === 'passed' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
             ) : resultStatus === 'review' ? (
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
             ) : (
-              <XCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" aria-hidden="true" />
+              <XCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
             )}
             <div>
-              <div className="font-bold uppercase tracking-wide tabular-nums">
+              <div className="font-mono font-medium tabular-nums">
                 {resultStatus} ({v.riskScore}: {resultData.result.riskScore}/100)
               </div>
-              <div className="mt-1">{resultData.result.reason}</div>
+              <div className="mt-1 text-[#574f45] dark:text-[#b8afa2]">{resultData.result.reason}</div>
             </div>
           </div>
         )}
 
-        <details className="asterlyth-disclosure mt-5 pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
-          <summary className="flex items-center justify-between text-xs text-zinc-400 rounded-md py-0.5">
-            <span className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-300 font-medium hover:underline">
-              <ChevronDown className="disclosure-chevron w-3.5 h-3.5" aria-hidden="true" />
+        <details className="asterlyth-disclosure mt-5 pt-4 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+          <summary className="flex items-center justify-between text-xs text-[#635b50] dark:text-[#948b7e] rounded py-0.5">
+            <span className="inline-flex items-center gap-1.5 text-[#574f45] dark:text-[#b8afa2] font-medium hover:underline">
+              <ChevronDown className="disclosure-chevron w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
               {v.privacySummary}
             </span>
+            <a href="/privacy" target="_blank" rel="noopener" className="hover:underline">
+              {t.footer.links.privacyPolicy}
+            </a>
           </summary>
 
-          <div className="mt-3 p-3.5 rounded-lg bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/80 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-300 space-y-2 leading-relaxed">
+          <div className="mt-3 p-3.5 rounded-[10px] bg-[#faf7f2] dark:bg-[#141210]/70 border border-[#1c1814]/10 dark:border-[#f3ede2]/10 text-xs text-[#574f45] dark:text-[#b8afa2] space-y-2 leading-relaxed">
             <div>
-              <strong className="text-zinc-800 dark:text-zinc-100">{v.privacyProcessedLabel}</strong> {v.privacyProcessed}
+              <strong className="text-[#1c1814] dark:text-[#f3ede2] font-medium">{v.privacyProcessedLabel}</strong> {v.privacyProcessed}
             </div>
             <div>
-              <strong className="text-zinc-800 dark:text-zinc-100">{v.privacyNeverLabel}</strong> {v.privacyNever}
+              <strong className="text-[#1c1814] dark:text-[#f3ede2] font-medium">{v.privacyNeverLabel}</strong> {v.privacyNever}
             </div>
             <div>
-              <strong className="text-zinc-800 dark:text-zinc-100">{v.privacyRetentionLabel}</strong> {v.privacyRetention}
+              <strong className="text-[#1c1814] dark:text-[#f3ede2] font-medium">{v.privacyRetentionLabel}</strong> {v.privacyRetention}
             </div>
           </div>
         </details>

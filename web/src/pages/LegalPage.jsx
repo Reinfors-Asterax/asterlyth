@@ -105,6 +105,28 @@ export default function LegalPage({ doc = 'privacy' }) {
                 })}
               </ol>
             </nav>
+
+            <div className="p-4 rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 bg-[#fffdf9] dark:bg-[#1c1916] space-y-2 text-xs">
+              <div className="font-mono text-[#635b50] dark:text-[#948b7e]">{t.legal.contactHeading}</div>
+              <div className="font-medium text-[#1c1814] dark:text-[#f3ede2]">{t.legal.contactOperator}</div>
+              <p className="text-[#574f45] dark:text-[#b8afa2] leading-relaxed">{t.legal.contactNote}</p>
+              <div className="pt-1 space-y-1 font-mono">
+                <a
+                  href="mailto:support@asterax.xyz"
+                  className="block text-[#156946] dark:text-[#4cc38a] hover:underline"
+                >
+                  support@asterax.xyz
+                </a>
+                <a
+                  href="https://asterax.xyz"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] hover:underline"
+                >
+                  asterax.xyz
+                </a>
+              </div>
+            </div>
           </aside>
 
           {/* Right Reading Column */}

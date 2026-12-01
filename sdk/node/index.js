@@ -102,6 +102,16 @@ class AsterlythClient {
   }
 
   /**
+   * Erase all verification and allowlist records for a specific User ID (UU PDP / GDPR / CCPA).
+   * @param {string} userId
+   */
+  deleteUser(userId) {
+    const clean = String(userId || '').trim();
+    if (!clean) throw new Error('userId is required for deleteUser.');
+    return this._request('DELETE', `/api/v1/users/${encodeURIComponent(clean)}`);
+  }
+
+  /**
    * Verify an incoming ASTERLYTH webhook signature (HMAC-SHA256).
    * @param {{ payload: string | Buffer, signature: string, secret: string }} params
    * @returns {boolean}

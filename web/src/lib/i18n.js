@@ -226,10 +226,13 @@ export const TRANSLATIONS = {
       lastUpdated: 'Last updated: December 1, 2026',
       tocLabel: 'On this page',
       documentsLabel: 'Legal documents',
+      contactHeading: 'Privacy & Legal Contact',
+      contactOperator: 'Operated by AsteraX',
+      contactNote: 'For UU PDP, GDPR, CCPA, or PDPA data requests and security notices:',
       privacy: {
         title: 'Privacy Policy',
         intro:
-          'ASTERLYTH Security Cloud ("ASTERLYTH") helps website operators detect bots, VPN abuse, and duplicate accounts. This page explains what data ASTERLYTH processes, why it is processed, and how we support compliance with Indonesian and international data protection laws.',
+          'ASTERLYTH Security Cloud ("ASTERLYTH"), operated by AsteraX (asterax.xyz), helps website operators detect bots, VPN abuse, and duplicate accounts. This page explains what data ASTERLYTH processes, why it is processed, and how we support compliance with Indonesian and international data protection laws.',
         sections: [
           {
             id: 'data-collected',
@@ -248,25 +251,30 @@ export const TRANSLATIONS = {
           },
           {
             id: 'data-protection',
-            heading: '4. Retention, IP masking, and security',
-            body: 'Each website operator configures their own log retention window (90 days by default) and can enable IP octet masking so the last IPv4 octet or IPv6 suffix is truncated before storage. Operators can purge expired logs from the dashboard at any time.'
+            heading: '4. Automatic retention, IP masking & consent-first controls',
+            body: 'Each website operator sets their own log retention window (90 days by default), which ASTERLYTH enforces automatically via a daily background purge in addition to manual purge from the dashboard. Operators can enable IP masking so the last IPv4 octet or IPv6 suffix is truncated before storage. On hosted /verify pages, no device cookies or browser/hardware signals are collected until the user checks consent and initiates verification; embedded forms also support click-to-verify mode (data-mode="interactive").'
           },
           {
             id: 'indonesia-compliance',
             heading: '5. Indonesian Law Compliance (UU PDP, UU ITE & PP PSTE)',
-            body: 'For operators and end users in Indonesia, ASTERLYTH supports compliance with Law No. 27 of 2022 on Personal Data Protection (UU PDP), Law No. 11 of 2008 as amended by Law No. 19 of 2016 and Law No. 1 of 2024 on Electronic Information and Transactions (UU ITE), and Government Regulation No. 71 of 2019 (PP PSTE). Website operators remain responsible for obtaining lawful basis or user notice before embedding verification. Under UU PDP, data subjects may request access, correction, restriction, withdrawal of consent, or erasure through the website operator, who can erase all records for a User ID in one click from the dashboard.'
+            body: 'For operators and end users in Indonesia, ASTERLYTH supports compliance with Law No. 27 of 2022 on Personal Data Protection (UU PDP), Law No. 11 of 2008 as amended by Law No. 19 of 2016 and Law No. 1 of 2024 on Electronic Information and Transactions (UU ITE), and Government Regulation No. 71 of 2019 (PP PSTE). Under UU PDP, data subjects may request access, correction, restriction, withdrawal of consent, or erasure through the website operator, who can erase all verification logs and user allowlist entries for a User ID in one click from the dashboard or programmatically via DELETE /api/v1/users/:userId.'
           },
           {
             id: 'international-compliance',
             heading: '6. International Compliance (GDPR, UK GDPR, CCPA/CPRA & PDPA)',
-            body: 'For international deployments, ASTERLYTH supports key requirements under the EU GDPR (Regulation 2016/679) and UK GDPR (data minimization via one-way hashes, IP masking, configurable retention, and Article 17 right to erasure), the California Consumer Privacy Act / CPRA (no sale or sharing of personal information and right to deletion), and the Singapore Personal Data Protection Act (PDPA) purpose and retention limitation obligations.'
+            body: 'For international deployments, ASTERLYTH supports key requirements under the EU GDPR (Regulation 2016/679) and UK GDPR (data minimization via one-way hashes, IP masking, daily automatic retention cleanup, consent-first /verify flow, and Article 17 right to erasure via dashboard or API), the California Consumer Privacy Act / CPRA (no sale or sharing of personal information and right to deletion), and the Singapore Personal Data Protection Act (PDPA) purpose and retention limitation obligations.'
+          },
+          {
+            id: 'contact',
+            heading: '7. Operator & Data Protection Contact',
+            body: 'ASTERLYTH is operated by AsteraX (https://asterax.xyz). For data subject access, correction, erasure requests, or data protection inquiries under UU PDP, GDPR, CCPA, or PDPA, contact our privacy team at support@asterax.xyz.'
           }
         ]
       },
       terms: {
         title: 'Terms of Service',
         intro:
-          'By using ASTERLYTH Security Cloud, its APIs, SDKs, or Developer Dashboard, you agree to these terms.',
+          'By using ASTERLYTH Security Cloud (operated by AsteraX, https://asterax.xyz), its APIs, SDKs, or Developer Dashboard, you agree to these terms.',
         sections: [
           {
             id: 'allowed-use',
@@ -285,8 +293,8 @@ export const TRANSLATIONS = {
           },
           {
             id: 'operator-responsibility',
-            heading: '4. Operator compliance & lawful notice',
-            body: 'As the website operator (data controller), you are responsible for informing your end users in your own privacy notice that device and network integrity checks are used for security, and for handling end-user access or erasure requests under UU PDP, GDPR, CCPA, or local law.'
+            heading: '4. Operator compliance, consent & erasure API',
+            body: 'As the website operator (data controller), you are responsible for disclosing security verification in your privacy notice, choosing an appropriate widget mode (such as click-to-verify data-mode="interactive" where prior consent is required), and fulfilling end-user erasure requests using the dashboard or DELETE /api/v1/users/:userId (asterlyth.deleteUser) under UU PDP, GDPR, CCPA, or local law.'
           },
           {
             id: 'no-warranty',
@@ -295,8 +303,8 @@ export const TRANSLATIONS = {
           },
           {
             id: 'governing-law',
-            heading: '6. Governing law, suspension & updates',
-            body: 'These terms are governed by the laws of the Republic of Indonesia without excluding mandatory consumer or data protection rights applicable in your jurisdiction. We may suspend accounts that abuse service limits or breach these terms. Continuing to use ASTERLYTH after an update means you accept the revised terms.'
+            heading: '6. Governing law, suspension & contact',
+            body: 'These terms are governed by the laws of the Republic of Indonesia without excluding mandatory consumer or data protection rights applicable in your jurisdiction. AsteraX may suspend accounts that abuse service limits or breach these terms. For legal or compliance inquiries, contact support@asterax.xyz.'
           }
         ]
       }
@@ -480,10 +488,13 @@ export const TRANSLATIONS = {
       lastUpdated: 'Terakhir diperbarui: 1 Desember 2026',
       tocLabel: 'Di halaman ini',
       documentsLabel: 'Dokumen hukum',
+      contactHeading: 'Kontak Privasi & Hukum',
+      contactOperator: 'Dikelola oleh AsteraX',
+      contactNote: 'Untuk permintaan data UU PDP, GDPR, CCPA, PDPA, atau pelaporan keamanan:',
       privacy: {
         title: 'Kebijakan Privasi',
         intro:
-          'ASTERLYTH Security Cloud ("ASTERLYTH") membantu pemilik situs mendeteksi bot, penyalahgunaan VPN, dan akun ganda. Halaman ini menjelaskan data yang kami proses, tujuannya, serta kepatuhan terhadap peraturan pelindungan data di Indonesia dan internasional.',
+          'ASTERLYTH Security Cloud ("ASTERLYTH"), yang dikelola oleh AsteraX (asterax.xyz), membantu pemilik situs mendeteksi bot, penyalahgunaan VPN, dan akun ganda. Halaman ini menjelaskan data yang kami proses, tujuannya, serta kepatuhan terhadap peraturan pelindungan data di Indonesia dan internasional.',
         sections: [
           {
             id: 'data-collected',
@@ -502,25 +513,30 @@ export const TRANSLATIONS = {
           },
           {
             id: 'data-protection',
-            heading: '4. Masa simpan, penyamaran IP, dan keamanan',
-            body: 'Setiap pemilik situs mengatur lama penyimpanan log sendiri (bawaan 90 hari) dan dapat mengaktifkan penyamaran IP agar oktet terakhir IPv4 atau akhiran IPv6 dipotong sebelum disimpan. Log lama bisa dihapus kapan saja dari dasbor.'
+            heading: '4. Retensi otomatis, penyamaran IP & kontrol persetujuan',
+            body: 'Setiap pemilik situs mengatur lama penyimpanan log sendiri (bawaan 90 hari), yang dijalankan otomatis oleh ASTERLYTH lewat pembersihan harian di latar belakang selain tombol hapus manual di dasbor. Penyamaran IP memotong oktet terakhir IPv4 atau akhiran IPv6 sebelum disimpan. Di halaman /verify, cookie perangkat dan sinyal browser/hardware tidak diambil sebelum pengguna mencentang persetujuan dan menekan tombol verifikasi; formulir embed juga mendukung mode klik-untuk-verifikasi (data-mode="interactive").'
           },
           {
             id: 'indonesia-compliance',
             heading: '5. Kepatuhan Hukum Indonesia (UU PDP, UU ITE & PP PSTE)',
-            body: 'Untuk penyelenggara dan pengguna di Indonesia, ASTERLYTH dirancang mendukung kepatuhan terhadap UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP), UU No. 11 Tahun 2008 beserta perubahannya UU No. 19 Tahun 2016 dan UU No. 1 Tahun 2024 tentang Informasi dan Transaksi Elektronik (UU ITE), serta PP No. 71 Tahun 2019 tentang Penyelenggaraan Sistem dan Transaksi Elektronik (PP PSTE). Sesuai UU PDP, subjek data berhak meminta akses, perbaikan, pembatasan, penarikan persetujuan, atau penghapusan data melalui pemilik situs, yang dapat menghapus seluruh catatan untuk satu User ID dalam sekali klik dari dasbor.'
+            body: 'Untuk penyelenggara dan pengguna di Indonesia, ASTERLYTH dirancang mendukung kepatuhan terhadap UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP), UU No. 11 Tahun 2008 beserta perubahannya UU No. 19 Tahun 2016 dan UU No. 1 Tahun 2024 tentang Informasi dan Transaksi Elektronik (UU ITE), serta PP No. 71 Tahun 2019 tentang Penyelenggaraan Sistem dan Transaksi Elektronik (PP PSTE). Sesuai UU PDP, subjek data berhak meminta akses, perbaikan, pembatasan, penarikan persetujuan, atau penghapusan data melalui pemilik situs, yang dapat menghapus seluruh log verifikasi dan daftar izin (allowlist) untuk satu User ID lewat dasbor maupun secara otomatis via DELETE /api/v1/users/:userId.'
           },
           {
             id: 'international-compliance',
             heading: '6. Kepatuhan Internasional (GDPR, UK GDPR, CCPA/CPRA & PDPA)',
-            body: 'Untuk pengguna dan situs lintas negara, ASTERLYTH mendukung prinsip utama EU GDPR (Regulasi 2016/679) dan UK GDPR (minimalisasi data melalui hash satu arah, penyamaran IP, retensi terjadwal, dan hak penghapusan Pasal 17), California Consumer Privacy Act / CPRA (tidak menjual atau membagikan data pribadi untuk iklan serta hak penghapusan), dan Singapore Personal Data Protection Act (PDPA) terkait pembatasan tujuan dan masa simpan data.'
+            body: 'Untuk pengguna dan situs lintas negara, ASTERLYTH mendukung prinsip utama EU GDPR (Regulasi 2016/679) dan UK GDPR (minimalisasi data melalui hash satu arah, penyamaran IP, pembersihan retensi harian otomatis, alur /verify berbasis persetujuan awal, dan hak penghapusan Pasal 17 lewat dasbor atau API), California Consumer Privacy Act / CPRA (tidak menjual atau membagikan data pribadi untuk iklan serta hak penghapusan), dan Singapore Personal Data Protection Act (PDPA) terkait pembatasan tujuan dan masa simpan data.'
+          },
+          {
+            id: 'contact',
+            heading: '7. Pengelola & Kontak Pelindungan Data',
+            body: 'ASTERLYTH berada di bawah naungan grup AsteraX (https://asterax.xyz). Untuk permintaan akses, perbaikan, penghapusan data pribadi, atau pertanyaan pelindungan data berdasarkan UU PDP, GDPR, CCPA, maupun PDPA, silakan hubungi kami melalui email support@asterax.xyz.'
           }
         ]
       },
       terms: {
         title: 'Ketentuan Layanan',
         intro:
-          'Dengan menggunakan ASTERLYTH Security Cloud, API, SDK, atau Dasbor Pengembang, Anda menyetujui ketentuan di bawah ini.',
+          'Dengan menggunakan ASTERLYTH Security Cloud (dikelola oleh AsteraX, https://asterax.xyz), API, SDK, atau Dasbor Pengembang, Anda menyetujui ketentuan di bawah ini.',
         sections: [
           {
             id: 'allowed-use',
@@ -539,8 +555,8 @@ export const TRANSLATIONS = {
           },
           {
             id: 'operator-responsibility',
-            heading: '4. Kewajiban pemilik situs (Pengendali Data)',
-            body: 'Sebagai pemilik situs (pengendali data), Anda bertanggung jawab mencantumkan pemberitahuan privasi kepada pengguna akhir bahwa pemeriksaan perangkat dan jaringan dipakai untuk keamanan, serta menindaklanjuti permintaan akses atau penghapusan data sesuai UU PDP, GDPR, CCPA, atau hukum setempat.'
+            heading: '4. Kewajiban pemilik situs, persetujuan & API penghapusan',
+            body: 'Sebagai pemilik situs (pengendali data), Anda bertanggung jawab mencantumkan pemberitahuan privasi terkait verifikasi keamanan, memilih mode widget yang sesuai (seperti data-mode="interactive" bila persetujuan awal diperlukan), serta memenuhi permintaan penghapusan data pengguna melalui dasbor atau DELETE /api/v1/users/:userId (asterlyth.deleteUser) sesuai UU PDP, GDPR, CCPA, atau hukum setempat.'
           },
           {
             id: 'no-warranty',
@@ -549,8 +565,8 @@ export const TRANSLATIONS = {
           },
           {
             id: 'governing-law',
-            heading: '6. Hukum yang berlaku, penangguhan & pembaruan',
-            body: 'Ketentuan ini tunduk pada hukum Republik Indonesia tanpa mengurangi hak wajib pelindungan data atau konsumen yang berlaku di yurisdiksi pengguna. Kami dapat menangguhkan akun yang menyalahgunakan batas layanan atau melanggar ketentuan ini. Penggunaan lanjutan setelah pembaruan berarti Anda menyetujui versi terbaru.'
+            heading: '6. Hukum yang berlaku, penangguhan & kontak',
+            body: 'Ketentuan ini tunduk pada hukum Republik Indonesia tanpa mengurangi hak wajib pelindungan data atau konsumen yang berlaku di yurisdiksi pengguna. AsteraX dapat menangguhkan akun yang menyalahgunakan batas layanan atau melanggar ketentuan ini. Untuk pertanyaan hukum atau kepatuhan, hubungi support@asterax.xyz.'
           }
         ]
       }
