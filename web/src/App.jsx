@@ -298,6 +298,7 @@ export default function App() {
       />
 
       <AuditLogModal
+        lang={lang}
         selectedLog={d.selectedLog}
         onClose={() => d.setSelectedLog(null)}
         onInspectIp={ip => { d.setSelectedLog(null); setTab('logs'); d.inspectIpAddress(ip); }}

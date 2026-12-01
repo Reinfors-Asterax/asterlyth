@@ -223,31 +223,43 @@ export const TRANSLATIONS = {
       copyright: 'ASTERLYTH Security Cloud.'
     },
     legal: {
-      lastUpdated: 'Last updated: November 24, 2026',
+      lastUpdated: 'Last updated: December 1, 2026',
+      tocLabel: 'On this page',
+      documentsLabel: 'Legal documents',
       privacy: {
         title: 'Privacy Policy',
         intro:
-          'ASTERLYTH Security Cloud ("ASTERLYTH") helps website operators detect bots, VPN abuse, and duplicate accounts. This page explains what data ASTERLYTH collects, why it is collected, and how operators can delete it.',
+          'ASTERLYTH Security Cloud ("ASTERLYTH") helps website operators detect bots, VPN abuse, and duplicate accounts. This page explains what data ASTERLYTH processes, why it is processed, and how we support compliance with Indonesian and international data protection laws.',
         sections: [
           {
-            heading: '1. Data we collect',
-            body: 'When a user completes a check on a protected site, ASTERLYTH hashes browser and hardware attributes (such as WebGL renderer, Canvas output, AudioContext, screen size, and CPU count) and records the connection IP address and a signed device cookie. For developer accounts, we store your name, email address, and a salted scrypt password hash.'
+            id: 'data-collected',
+            heading: '1. Data we process',
+            body: 'When a user completes a verification check on a protected site, ASTERLYTH generates one-way hashes of browser and hardware attributes (such as WebGL renderer, Canvas output, AudioContext, screen size, and CPU count) and records the connection IP address and a signed device cookie. For developer accounts, we store your name, email address, and a salted scrypt password hash.'
           },
           {
+            id: 'data-not-collected',
             heading: '2. Data we do not collect',
-            body: 'ASTERLYTH does not collect end-user passwords, local files, contacts, browsing history on other websites, or advertising IDs. We do not sell verification records to third parties.'
+            body: 'ASTERLYTH does not collect end-user passwords, local files, contacts, browsing history on other websites, or advertising IDs. We do not sell or share verification records for cross-context behavioral advertising.'
           },
           {
+            id: 'purpose',
             heading: '3. How data is used',
-            body: 'We process verification records on behalf of the website operator to flag bots, VPN or Tor connections, tampered browsers, and repeat signups from the same device.'
+            body: 'ASTERLYTH acts as a data processor on behalf of the website operator (the data controller) solely to flag automated bots, VPN or Tor connections, tampered browsers, and repeat signups from the same device.'
           },
           {
-            heading: '4. Retention and IP masking',
-            body: 'Each website operator sets their own log retention period (90 days by default) and can turn on IP masking so the last octet is truncated before storage. Operators can purge expired logs from the dashboard at any time.'
+            id: 'data-protection',
+            heading: '4. Retention, IP masking, and security',
+            body: 'Each website operator configures their own log retention window (90 days by default) and can enable IP octet masking so the last IPv4 octet or IPv6 suffix is truncated before storage. Operators can purge expired logs from the dashboard at any time.'
           },
           {
-            heading: '5. Erasure requests (GDPR and CCPA)',
-            body: 'End users can ask the website operator to delete their verification history. Operators can remove all records for a specific User ID directly from the ASTERLYTH dashboard.'
+            id: 'indonesia-compliance',
+            heading: '5. Indonesian Law Compliance (UU PDP, UU ITE & PP PSTE)',
+            body: 'For operators and end users in Indonesia, ASTERLYTH supports compliance with Law No. 27 of 2022 on Personal Data Protection (UU PDP), Law No. 11 of 2008 as amended by Law No. 19 of 2016 and Law No. 1 of 2024 on Electronic Information and Transactions (UU ITE), and Government Regulation No. 71 of 2019 (PP PSTE). Website operators remain responsible for obtaining lawful basis or user notice before embedding verification. Under UU PDP, data subjects may request access, correction, restriction, withdrawal of consent, or erasure through the website operator, who can erase all records for a User ID in one click from the dashboard.'
+          },
+          {
+            id: 'international-compliance',
+            heading: '6. International Compliance (GDPR, UK GDPR, CCPA/CPRA & PDPA)',
+            body: 'For international deployments, ASTERLYTH supports key requirements under the EU GDPR (Regulation 2016/679) and UK GDPR (data minimization via one-way hashes, IP masking, configurable retention, and Article 17 right to erasure), the California Consumer Privacy Act / CPRA (no sale or sharing of personal information and right to deletion), and the Singapore Personal Data Protection Act (PDPA) purpose and retention limitation obligations.'
           }
         ]
       },
@@ -257,24 +269,34 @@ export const TRANSLATIONS = {
           'By using ASTERLYTH Security Cloud, its APIs, SDKs, or Developer Dashboard, you agree to these terms.',
         sections: [
           {
+            id: 'allowed-use',
             heading: '1. Allowed use',
-            body: 'You may use ASTERLYTH for bot mitigation, fraud prevention, and multi-account detection on websites and apps that you own or have permission to protect.'
+            body: 'You may use ASTERLYTH for bot mitigation, fraud prevention, and multi-account detection on websites and applications that you own or have written authorization to protect.'
           },
           {
+            id: 'credentials',
             heading: '2. Credentials and API keys',
-            body: 'Keep your developer login, API keys, and webhook secrets private. If an API key leaks, rotate it in the dashboard right away.'
+            body: 'Keep your developer login, API keys, and webhook secrets confidential. If an API key is exposed, rotate it immediately from the dashboard.'
           },
           {
+            id: 'prohibited-use',
             heading: '3. Prohibited use',
-            body: 'Do not use ASTERLYTH for ad tracking, do not violate local privacy laws, and do not attempt to overload or disrupt the service.'
+            body: 'Do not use ASTERLYTH for advertising tracking, unlawful surveillance, or any activity that violates Indonesian law (including UU ITE and UU PDP) or applicable international privacy and computer-misuse laws. Do not attempt to overload or disrupt the service.'
           },
           {
-            heading: '4. No warranty',
-            body: 'ASTERLYTH is provided "as is". Risk scores and IP lookups are signals to help your backend decide what to do; you remain responsible for your own access and moderation decisions.'
+            id: 'operator-responsibility',
+            heading: '4. Operator compliance & lawful notice',
+            body: 'As the website operator (data controller), you are responsible for informing your end users in your own privacy notice that device and network integrity checks are used for security, and for handling end-user access or erasure requests under UU PDP, GDPR, CCPA, or local law.'
           },
           {
-            heading: '5. Suspension and updates',
-            body: 'We may suspend accounts that abuse service limits or break these terms. If we update these terms, continuing to use ASTERLYTH means you accept the updated version.'
+            id: 'no-warranty',
+            heading: '5. No warranty & limitation of liability',
+            body: 'ASTERLYTH is provided "as is". Risk scores and IP lookups are technical signals to assist your backend; you remain solely responsible for your final access, moderation, and account enforcement decisions.'
+          },
+          {
+            id: 'governing-law',
+            heading: '6. Governing law, suspension & updates',
+            body: 'These terms are governed by the laws of the Republic of Indonesia without excluding mandatory consumer or data protection rights applicable in your jurisdiction. We may suspend accounts that abuse service limits or breach these terms. Continuing to use ASTERLYTH after an update means you accept the revised terms.'
           }
         ]
       }
@@ -455,31 +477,43 @@ export const TRANSLATIONS = {
       copyright: 'ASTERLYTH Security Cloud.'
     },
     legal: {
-      lastUpdated: 'Terakhir diperbarui: 24 November 2026',
+      lastUpdated: 'Terakhir diperbarui: 1 Desember 2026',
+      tocLabel: 'Di halaman ini',
+      documentsLabel: 'Dokumen hukum',
       privacy: {
         title: 'Kebijakan Privasi',
         intro:
-          'ASTERLYTH Security Cloud ("ASTERLYTH") membantu pemilik situs mendeteksi bot, penyalahgunaan VPN, dan akun ganda. Halaman ini menjelaskan data yang kami kumpulkan, kegunaannya, dan cara menghapusnya.',
+          'ASTERLYTH Security Cloud ("ASTERLYTH") membantu pemilik situs mendeteksi bot, penyalahgunaan VPN, dan akun ganda. Halaman ini menjelaskan data yang kami proses, tujuannya, serta kepatuhan terhadap peraturan pelindungan data di Indonesia dan internasional.',
         sections: [
           {
-            heading: '1. Data yang kami kumpulkan',
+            id: 'data-collected',
+            heading: '1. Data yang kami proses',
             body: 'Saat pengguna melewati pemeriksaan di situs yang dilindungi, ASTERLYTH membuat hash satu arah dari atribut browser dan perangkat keras (seperti renderer WebGL, output Canvas, AudioContext, ukuran layar, dan jumlah CPU), lalu mencatat alamat IP serta cookie perangkat bertanda tangan. Untuk akun pengembang, kami menyimpan nama, email, dan hash kata sandi scrypt.'
           },
           {
+            id: 'data-not-collected',
             heading: '2. Data yang tidak kami kumpulkan',
-            body: 'ASTERLYTH tidak mengambil kata sandi pengguna akhir, file lokal, kontak, riwayat kunjungan di situs lain, ataupun ID iklan. Kami tidak menjual data verifikasi ke pihak mana pun.'
+            body: 'ASTERLYTH tidak mengambil kata sandi pengguna akhir, file lokal, kontak, riwayat kunjungan di situs lain, ataupun ID iklan. Kami tidak menjual atau membagikan data verifikasi untuk pelacakan iklan lintas situs.'
           },
           {
-            heading: '3. Kegunaan data',
-            body: 'Data verifikasi diproses atas nama pemilik situs untuk menandai bot, koneksi VPN atau Tor, browser yang dimanipulasi, dan pendaftaran berulang dari perangkat yang sama.'
+            id: 'purpose',
+            heading: '3. Peran dan kegunaan data',
+            body: 'ASTERLYTH bertindak sebagai prosesor data atas nama pemilik situs (pengendali data) semata-mata untuk menandai bot otomatis, koneksi VPN atau Tor, browser yang dimanipulasi, dan pendaftaran berulang dari perangkat yang sama.'
           },
           {
-            heading: '4. Masa simpan dan penyamaran IP',
-            body: 'Setiap pemilik situs dapat mengatur lama penyimpanan log sendiri (bawaan 90 hari) dan mengaktifkan penyamaran IP agar oktet terakhir dipotong sebelum disimpan. Log lama bisa dihapus kapan saja dari dasbor.'
+            id: 'data-protection',
+            heading: '4. Masa simpan, penyamaran IP, dan keamanan',
+            body: 'Setiap pemilik situs mengatur lama penyimpanan log sendiri (bawaan 90 hari) dan dapat mengaktifkan penyamaran IP agar oktet terakhir IPv4 atau akhiran IPv6 dipotong sebelum disimpan. Log lama bisa dihapus kapan saja dari dasbor.'
           },
           {
-            heading: '5. Permintaan penghapusan data (GDPR dan CCPA)',
-            body: 'Pengguna akhir dapat meminta penghapusan riwayat verifikasi melalui pemilik situs. Pemilik situs bisa langsung menghapus semua catatan berdasarkan User ID dari dasbor ASTERLYTH.'
+            id: 'indonesia-compliance',
+            heading: '5. Kepatuhan Hukum Indonesia (UU PDP, UU ITE & PP PSTE)',
+            body: 'Untuk penyelenggara dan pengguna di Indonesia, ASTERLYTH dirancang mendukung kepatuhan terhadap UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP), UU No. 11 Tahun 2008 beserta perubahannya UU No. 19 Tahun 2016 dan UU No. 1 Tahun 2024 tentang Informasi dan Transaksi Elektronik (UU ITE), serta PP No. 71 Tahun 2019 tentang Penyelenggaraan Sistem dan Transaksi Elektronik (PP PSTE). Sesuai UU PDP, subjek data berhak meminta akses, perbaikan, pembatasan, penarikan persetujuan, atau penghapusan data melalui pemilik situs, yang dapat menghapus seluruh catatan untuk satu User ID dalam sekali klik dari dasbor.'
+          },
+          {
+            id: 'international-compliance',
+            heading: '6. Kepatuhan Internasional (GDPR, UK GDPR, CCPA/CPRA & PDPA)',
+            body: 'Untuk pengguna dan situs lintas negara, ASTERLYTH mendukung prinsip utama EU GDPR (Regulasi 2016/679) dan UK GDPR (minimalisasi data melalui hash satu arah, penyamaran IP, retensi terjadwal, dan hak penghapusan Pasal 17), California Consumer Privacy Act / CPRA (tidak menjual atau membagikan data pribadi untuk iklan serta hak penghapusan), dan Singapore Personal Data Protection Act (PDPA) terkait pembatasan tujuan dan masa simpan data.'
           }
         ]
       },
@@ -489,24 +523,34 @@ export const TRANSLATIONS = {
           'Dengan menggunakan ASTERLYTH Security Cloud, API, SDK, atau Dasbor Pengembang, Anda menyetujui ketentuan di bawah ini.',
         sections: [
           {
+            id: 'allowed-use',
             heading: '1. Penggunaan yang diizinkan',
-            body: 'Anda dapat memakai ASTERLYTH untuk menahan bot, mencegah penyalahgunaan, dan mendeteksi akun ganda di situs atau aplikasi yang Anda miliki atau berhak Anda lindungi.'
+            body: 'Anda dapat memakai ASTERLYTH untuk menahan bot, mencegah penyalahgunaan, dan mendeteksi akun ganda di situs atau aplikasi yang Anda miliki atau berhak Anda lindungi secara sah.'
           },
           {
+            id: 'credentials',
             heading: '2. Keamanan akun dan API key',
             body: 'Jaga kerahasiaan akun pengembang, API key, dan webhook secret Anda. Jika API key bocor, segera ganti lewat fitur rotasi di dasbor.'
           },
           {
-            heading: '3. Larangan',
-            body: 'Jangan gunakan ASTERLYTH untuk pelacakan iklan, jangan melanggar aturan privasi yang berlaku, dan jangan mencoba membebani atau mengganggu layanan.'
+            id: 'prohibited-use',
+            heading: '3. Larangan penggunaan',
+            body: 'Jangan gunakan ASTERLYTH untuk pelacakan iklan, pengawasan tanpa dasar hukum, atau tindakan yang melanggar hukum Indonesia (termasuk UU ITE dan UU PDP) maupun aturan privasi dan keamanan siber internasional. Jangan mencoba membebani atau mengganggu layanan.'
           },
           {
-            heading: '4. Tanpa jaminan',
-            body: 'ASTERLYTH disediakan apa adanya. Skor risiko dan hasil cek IP bersifat membantu keputusan backend Anda; keputusan akhir untuk mengizinkan atau memblokir pengguna tetap berada di tangan Anda.'
+            id: 'operator-responsibility',
+            heading: '4. Kewajiban pemilik situs (Pengendali Data)',
+            body: 'Sebagai pemilik situs (pengendali data), Anda bertanggung jawab mencantumkan pemberitahuan privasi kepada pengguna akhir bahwa pemeriksaan perangkat dan jaringan dipakai untuk keamanan, serta menindaklanjuti permintaan akses atau penghapusan data sesuai UU PDP, GDPR, CCPA, atau hukum setempat.'
           },
           {
-            heading: '5. Penangguhan dan pembaruan',
-            body: 'Kami dapat menangguhkan akun yang menyalahgunakan batas layanan atau melanggar ketentuan ini. Jika ketentuan diperbarui, penggunaan layanan selanjutnya berarti Anda menyetujui versi terbaru.'
+            id: 'no-warranty',
+            heading: '5. Tanpa jaminan & batas tanggung jawab',
+            body: 'ASTERLYTH disediakan apa adanya. Skor risiko dan hasil cek IP bersifat sinyal teknis untuk membantu backend Anda; keputusan akhir untuk mengizinkan, meninjau, atau memblokir pengguna tetap berada di tangan Anda.'
+          },
+          {
+            id: 'governing-law',
+            heading: '6. Hukum yang berlaku, penangguhan & pembaruan',
+            body: 'Ketentuan ini tunduk pada hukum Republik Indonesia tanpa mengurangi hak wajib pelindungan data atau konsumen yang berlaku di yurisdiksi pengguna. Kami dapat menangguhkan akun yang menyalahgunakan batas layanan atau melanggar ketentuan ini. Penggunaan lanjutan setelah pembaruan berarti Anda menyetujui versi terbaru.'
           }
         ]
       }
