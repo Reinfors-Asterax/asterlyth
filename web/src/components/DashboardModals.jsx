@@ -589,20 +589,34 @@ export function ProjectSettingsModal({ open, onClose, project, onSave, onDelete 
   );
 }
 
-export function AccountSettingsModal({ open, onClose, developer, onUpdateProfile, onChangePassword }) {
+export function AccountSettingsModal({
+  open,
+  onClose,
+  developer,
+  onUpdateProfile,
+  onChangePassword,
+  onScheduleDeletion,
+  onCancelDeletion
+}) {
   const titleId = useId();
   const nameId = useId();
   const currentPwId = useId();
   const newPwId = useId();
+  const deletePwId = useId();
   const dialogRef = useModalDialog(open, onClose, true);
   const [name, setName] = useState(developer?.name || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [showDeleteForm, setShowDeleteForm] = useState(false);
+  const [deletionBusy, setDeletionBusy] = useState(false);
 
   useEffect(() => {
     if (developer) setName(developer.name || '');
     setCurrentPassword('');
     setNewPassword('');
+    setDeletePassword('');
+    setShowDeleteForm(false);
   }, [developer?.name, open]);
 
   async function handleSaveName(e) {
@@ -618,6 +632,41 @@ export function AccountSettingsModal({ open, onClose, developer, onUpdateProfile
       setNewPassword('');
     }
   }
+
+  async function handleRequestDeletion(e) {
+    e.preventDefault();
+    if (!onScheduleDeletion || !deletePassword) return;
+    setDeletionBusy(true);
+    try {
+      const ok = await onScheduleDeletion(deletePassword);
+      if (ok) {
+        setDeletePassword('');
+        setShowDeleteForm(false);
+      }
+    } finally {
+      setDeletionBusy(false);
+    }
+  }
+
+  async function handleCancelScheduled() {
+    if (!onCancelDeletion) return;
+    setDeletionBusy(true);
+    try {
+      await onCancelDeletion();
+    } finally {
+      setDeletionBusy(false);
+    }
+  }
+
+  const deletionDateLabel = developer?.deleteScheduledAt
+    ? new Date(developer.deleteScheduledAt).toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      })
+    : '';
 
   return (
     <dialog
@@ -708,6 +757,84 @@ export function AccountSettingsModal({ open, onClose, developer, onUpdateProfile
               Update Password
             </button>
           </form>
+
+          <div className="space-y-3 pt-4 border-t border-red-200/70 dark:border-red-900/40">
+            <div className="text-xs font-semibold text-red-700 dark:text-red-400">Delete Account</div>
+
+            {developer.deleteScheduledAt ? (
+              <div className="p-3 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50/70 dark:bg-red-950/30 space-y-2.5">
+                <p className="text-xs text-red-800 dark:text-red-300 leading-relaxed">
+                  {developer.deleteInitiatedBy === 'admin'
+                    ? `An administrator scheduled your account for permanent deletion on ${deletionDateLabel}.`
+                    : `Your account is scheduled for permanent deletion on ${deletionDateLabel}.`}
+                </p>
+                {developer.deleteReason && (
+                  <p className="text-[11px] text-red-700 dark:text-red-300/90">
+                    Reason: {developer.deleteReason}
+                  </p>
+                )}
+                {developer.deleteInitiatedBy === 'admin' ? (
+                  <p className="text-[11px] font-medium text-red-700 dark:text-red-400">
+                    This deletion was initiated by an administrator and cannot be cancelled from your profile.
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={deletionBusy}
+                    onClick={handleCancelScheduled}
+                    className="w-full py-2 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                  >
+                    {deletionBusy ? 'Cancelling...' : 'Cancel Scheduled Deletion'}
+                  </button>
+                )}
+              </div>
+            ) : !showDeleteForm ? (
+              <div className="space-y-2">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                  Permanently delete your account, projects, API keys, and verification logs after a 7-day grace period. You can cancel anytime within 7 days.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteForm(true)}
+                  className="w-full py-2 rounded-md border border-red-300 dark:border-red-800/70 text-xs font-semibold text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                >
+                  Delete Account (7-Day Grace Period)
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleRequestDeletion} className="space-y-2.5 p-3 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/20">
+                <label htmlFor={deletePwId} className="block text-[11px] font-medium text-red-800 dark:text-red-300">
+                  Confirm your password to schedule deletion in 7 days
+                </label>
+                <input
+                  id={deletePwId}
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={deletePassword}
+                  onChange={e => setDeletePassword(e.target.value)}
+                  placeholder="Current password"
+                  className="w-full px-3 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-red-300 dark:border-red-800 text-zinc-900 dark:text-zinc-100 rounded-md"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setShowDeleteForm(false); setDeletePassword(''); }}
+                    className="flex-1 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={deletionBusy}
+                    className="flex-1 py-1.5 rounded-md bg-red-700 hover:bg-red-800 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  >
+                    {deletionBusy ? 'Scheduling...' : 'Confirm 7-Day Deletion'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       )}
     </dialog>

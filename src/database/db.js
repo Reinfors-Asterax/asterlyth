@@ -56,6 +56,8 @@ function formatApiKeyRow(row) {
 
 function formatDeveloperRow(row) {
   if (!row) return null;
+  const deleteScheduledAt = row.delete_scheduled_at || null;
+  const deleteInitiatedBy = row.delete_initiated_by || null;
   return {
     id: row.id,
     name: row.name,
@@ -63,6 +65,11 @@ function formatDeveloperRow(row) {
     status: row.status || 'active',
     suspendedAt: row.suspended_at || null,
     suspendedReason: row.suspended_reason || null,
+    deleteRequestedAt: row.delete_requested_at || null,
+    deleteScheduledAt,
+    deleteInitiatedBy,
+    deleteReason: row.delete_reason || null,
+    canCancelDeletion: Boolean(deleteScheduledAt && deleteInitiatedBy !== 'admin'),
     tokenVersion: Number(row.token_version || 1),
     createdAt: row.created_at
   };
@@ -115,6 +122,10 @@ function createDatabase(configOrPath = {}) {
             status VARCHAR(20) NOT NULL DEFAULT 'active',
             suspended_at VARCHAR(40) NULL,
             suspended_reason TEXT NULL,
+            delete_requested_at VARCHAR(40) NULL,
+            delete_scheduled_at VARCHAR(40) NULL,
+            delete_initiated_by VARCHAR(16) NULL,
+            delete_reason TEXT NULL,
             token_version INT NOT NULL DEFAULT 1,
             created_at VARCHAR(40) NOT NULL
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
@@ -246,6 +257,18 @@ function createDatabase(configOrPath = {}) {
             if (!names.has('suspended_reason')) {
               await pool.query('ALTER TABLE developers ADD COLUMN suspended_reason TEXT NULL AFTER suspended_at');
             }
+            if (!names.has('delete_requested_at')) {
+              await pool.query('ALTER TABLE developers ADD COLUMN delete_requested_at VARCHAR(40) NULL AFTER suspended_reason');
+            }
+            if (!names.has('delete_scheduled_at')) {
+              await pool.query('ALTER TABLE developers ADD COLUMN delete_scheduled_at VARCHAR(40) NULL AFTER delete_requested_at');
+            }
+            if (!names.has('delete_initiated_by')) {
+              await pool.query('ALTER TABLE developers ADD COLUMN delete_initiated_by VARCHAR(16) NULL AFTER delete_scheduled_at');
+            }
+            if (!names.has('delete_reason')) {
+              await pool.query('ALTER TABLE developers ADD COLUMN delete_reason TEXT NULL AFTER delete_initiated_by');
+            }
           })
           .catch(() => {}),
         pool.query("SHOW COLUMNS FROM api_keys LIKE 'site_key'")
@@ -280,6 +303,10 @@ function createDatabase(configOrPath = {}) {
         status TEXT NOT NULL DEFAULT 'active',
         suspended_at TEXT,
         suspended_reason TEXT,
+        delete_requested_at TEXT,
+        delete_scheduled_at TEXT,
+        delete_initiated_by TEXT,
+        delete_reason TEXT,
         token_version INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL
       );
@@ -404,6 +431,18 @@ function createDatabase(configOrPath = {}) {
       if (!devCols.some(c => c.name === 'suspended_reason')) {
         sqlite.exec(`ALTER TABLE developers ADD COLUMN suspended_reason TEXT`);
       }
+      if (!devCols.some(c => c.name === 'delete_requested_at')) {
+        sqlite.exec(`ALTER TABLE developers ADD COLUMN delete_requested_at TEXT`);
+      }
+      if (!devCols.some(c => c.name === 'delete_scheduled_at')) {
+        sqlite.exec(`ALTER TABLE developers ADD COLUMN delete_scheduled_at TEXT`);
+      }
+      if (!devCols.some(c => c.name === 'delete_initiated_by')) {
+        sqlite.exec(`ALTER TABLE developers ADD COLUMN delete_initiated_by TEXT`);
+      }
+      if (!devCols.some(c => c.name === 'delete_reason')) {
+        sqlite.exec(`ALTER TABLE developers ADD COLUMN delete_reason TEXT`);
+      }
       const cols = sqlite.prepare(`PRAGMA table_info(api_keys)`).all();
       if (!cols.some(c => c.name === 'developer_id')) {
         sqlite.exec(`ALTER TABLE api_keys ADD COLUMN developer_id TEXT`);
@@ -473,6 +512,11 @@ function createDatabase(configOrPath = {}) {
       status: 'active',
       suspendedAt: null,
       suspendedReason: null,
+      deleteRequestedAt: null,
+      deleteScheduledAt: null,
+      deleteInitiatedBy: null,
+      deleteReason: null,
+      canCancelDeletion: false,
       tokenVersion: 1,
       createdAt
     };
@@ -488,7 +532,7 @@ function createDatabase(configOrPath = {}) {
   async function findDeveloperById(id) {
     if (!id) return null;
     const row = await queryOne(
-      'SELECT id, name, email, status, suspended_at, suspended_reason, token_version, created_at FROM developers WHERE id = ?',
+      'SELECT id, name, email, status, suspended_at, suspended_reason, delete_requested_at, delete_scheduled_at, delete_initiated_by, delete_reason, token_version, created_at FROM developers WHERE id = ?',
       [id]
     );
     return formatDeveloperRow(row);
@@ -498,7 +542,7 @@ function createDatabase(configOrPath = {}) {
     const cleanEmail = String(email || '').trim().toLowerCase();
     if (!cleanEmail) return null;
     const row = await queryOne(
-      'SELECT id, name, email, status, suspended_at, suspended_reason, token_version, created_at FROM developers WHERE email = ?',
+      'SELECT id, name, email, status, suspended_at, suspended_reason, delete_requested_at, delete_scheduled_at, delete_initiated_by, delete_reason, token_version, created_at FROM developers WHERE email = ?',
       [cleanEmail]
     );
     return formatDeveloperRow(row);
@@ -995,7 +1039,8 @@ function createDatabase(configOrPath = {}) {
         SELECT
           COUNT(*) AS totalDevelopers,
           SUM(CASE WHEN COALESCE(status, 'active') = 'active' THEN 1 ELSE 0 END) AS activeDevelopers,
-          SUM(CASE WHEN status = 'suspended' THEN 1 ELSE 0 END) AS suspendedDevelopers
+          SUM(CASE WHEN status = 'suspended' THEN 1 ELSE 0 END) AS suspendedDevelopers,
+          SUM(CASE WHEN delete_scheduled_at IS NOT NULL THEN 1 ELSE 0 END) AS pendingDeletionDevelopers
         FROM developers
       `),
       queryOne(`
@@ -1017,6 +1062,7 @@ function createDatabase(configOrPath = {}) {
       totalDevelopers: Number(devRow?.totalDevelopers || 0),
       activeDevelopers: Number(devRow?.activeDevelopers || 0),
       suspendedDevelopers: Number(devRow?.suspendedDevelopers || 0),
+      pendingDeletionDevelopers: Number(devRow?.pendingDeletionDevelopers || 0),
       totalProjects: Number(keyRow?.totalProjects || 0),
       activeProjects: Number(keyRow?.activeProjects || 0),
       revokedProjects: Number(keyRow?.revokedProjects || 0),
@@ -1035,6 +1081,8 @@ function createDatabase(configOrPath = {}) {
       where.push("COALESCE(d.status, 'active') = 'active'");
     } else if (status === 'suspended') {
       where.push("d.status = 'suspended'");
+    } else if (status === 'deleting') {
+      where.push('d.delete_scheduled_at IS NOT NULL');
     }
 
     const q = String(search || '').trim().toLowerCase();
@@ -1055,6 +1103,10 @@ function createDatabase(configOrPath = {}) {
         COALESCE(d.status, 'active') AS status,
         d.suspended_at,
         d.suspended_reason,
+        d.delete_requested_at,
+        d.delete_scheduled_at,
+        d.delete_initiated_by,
+        d.delete_reason,
         d.token_version,
         d.created_at,
         (SELECT COUNT(*) FROM api_keys k WHERE k.developer_id = d.id) AS project_count,
@@ -1130,6 +1182,66 @@ function createDatabase(configOrPath = {}) {
     );
 
     return findDeveloperById(developerId);
+  }
+
+  async function scheduleDeveloperDeletion(developerId, { initiatedBy = 'user', reason = '', graceDays = 7 } = {}) {
+    const existing = await findDeveloperById(developerId);
+    if (!existing) return null;
+    const actor = initiatedBy === 'admin' ? 'admin' : 'user';
+    const days = Math.max(1, Math.min(Number(graceDays) || 7, 90));
+    const now = new Date();
+    const requestedAt = now.toISOString();
+    const scheduledAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
+    const cleanReason = String(reason || '').trim().slice(0, 500) || null;
+
+    await execute(
+      `UPDATE developers
+       SET delete_requested_at = ?, delete_scheduled_at = ?, delete_initiated_by = ?, delete_reason = ?
+       WHERE id = ?`,
+      [requestedAt, scheduledAt, actor, cleanReason, developerId]
+    );
+
+    return findDeveloperById(developerId);
+  }
+
+  async function cancelDeveloperDeletion(developerId) {
+    const existing = await findDeveloperById(developerId);
+    if (!existing) return null;
+    await execute(
+      `UPDATE developers
+       SET delete_requested_at = NULL, delete_scheduled_at = NULL, delete_initiated_by = NULL, delete_reason = NULL
+       WHERE id = ?`,
+      [developerId]
+    );
+    return findDeveloperById(developerId);
+  }
+
+  async function permanentlyDeleteDeveloper(developerId) {
+    const existing = await queryOne('SELECT id FROM developers WHERE id = ?', [developerId]);
+    if (!existing) return false;
+    const projects = await queryAll('SELECT id FROM api_keys WHERE developer_id = ?', [developerId]);
+    for (const proj of projects) {
+      await execute('DELETE FROM verifications WHERE site_id = ?', [proj.id]);
+      await execute('DELETE FROM whitelists WHERE site_id = ?', [proj.id]);
+    }
+    await execute('DELETE FROM api_keys WHERE developer_id = ?', [developerId]);
+    await execute('DELETE FROM password_reset_tokens WHERE developer_id = ?', [developerId]);
+    const res = await execute('DELETE FROM developers WHERE id = ?', [developerId]);
+    return res.affectedRows > 0;
+  }
+
+  async function purgeDueAccountDeletions(nowIso = new Date().toISOString()) {
+    const dueRows = await queryAll(
+      'SELECT id FROM developers WHERE delete_scheduled_at IS NOT NULL AND delete_scheduled_at <= ?',
+      [nowIso]
+    );
+    let purged = 0;
+    for (const row of dueRows) {
+      if (await permanentlyDeleteDeveloper(row.id)) {
+        purged += 1;
+      }
+    }
+    return purged;
   }
 
   async function adminSetApiKeyStatus(keyId, status) {
@@ -1227,6 +1339,10 @@ function createDatabase(configOrPath = {}) {
     listDevelopersForAdmin,
     getDeveloperDetailsForAdmin,
     setDeveloperSuspension,
+    scheduleDeveloperDeletion,
+    cancelDeveloperDeletion,
+    permanentlyDeleteDeveloper,
+    purgeDueAccountDeletions,
     adminSetApiKeyStatus,
     recordAdminAuditLog,
     listAdminAuditLogs,

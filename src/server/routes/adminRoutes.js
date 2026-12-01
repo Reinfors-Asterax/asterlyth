@@ -18,6 +18,7 @@ function hashAdminSecret(adminSecret) {
 function createAdminRouter({
   db,
   getBaseUrl,
+  mailer = null,
   adminSecret = '',
   sessionSecret = '',
   cookiePath = '/'
@@ -147,6 +148,9 @@ function createAdminRouter({
 
   router.get('/overview', requireAdminSession, async (_req, res) => {
     try {
+      if (typeof db.purgeDueAccountDeletions === 'function') {
+        await db.purgeDueAccountDeletions().catch(() => {});
+      }
       const stats = await db.getAdminOverviewStats();
       return res.json({ success: true, stats });
     } catch (err) {
@@ -159,7 +163,7 @@ function createAdminRouter({
     try {
       const search = String(req.query.search || '').trim().slice(0, 120);
       const rawStatus = String(req.query.status || 'all').toLowerCase();
-      const status = ['all', 'active', 'suspended'].includes(rawStatus) ? rawStatus : 'all';
+      const status = ['all', 'active', 'suspended', 'deleting'].includes(rawStatus) ? rawStatus : 'all';
       const limit = Math.max(1, Math.min(Number(req.query.limit) || 50, 200));
       const offset = Math.max(0, Number(req.query.offset) || 0);
       const data = await db.listDevelopersForAdmin({ search, status, limit, offset });
@@ -226,6 +230,125 @@ function createAdminRouter({
     } catch (err) {
       console.error('[ASTERLYTH] Admin unsuspend developer error:', err.message);
       return res.status(500).json({ success: false, error: 'Failed to restore account.' });
+    }
+  });
+
+  router.post('/developers/:id/schedule-deletion', requireAdminSession, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const reason = String(req.body?.reason || '').trim().slice(0, 500);
+      const silent = Boolean(req.body?.silent);
+      const updated = await db.scheduleDeveloperDeletion(id, {
+        initiatedBy: 'admin',
+        reason,
+        graceDays: 7
+      });
+      if (!updated) {
+        return res.status(404).json({ success: false, error: 'Developer account not found.' });
+      }
+      await db.recordAdminAuditLog({
+        action: silent ? 'schedule_deletion_silent' : 'schedule_deletion',
+        targetType: 'developer',
+        targetId: updated.id,
+        targetLabel: `${updated.name} <${updated.email}>`,
+        reason: reason || (silent ? '7-day silent deletion' : '7-day mandatory deletion'),
+        ipAddress: getClientIp(req)
+      });
+
+      let emailResult = { delivered: false, mode: silent ? 'silent' : 'noop' };
+      if (!silent && mailer?.sendAccountDeletionNotice) {
+        try {
+          emailResult = await mailer.sendAccountDeletionNotice({
+            to: updated.email,
+            name: updated.name,
+            scheduledAt: updated.deleteScheduledAt,
+            initiatedBy: 'admin',
+            reason
+          });
+        } catch (mailErr) {
+          console.error('[ASTERLYTH] Admin deletion email error:', mailErr.message);
+        }
+      }
+
+      return res.json({
+        success: true,
+        developer: updated,
+        silent,
+        emailDelivered: Boolean(emailResult?.delivered),
+        emailMode: emailResult?.mode || (silent ? 'silent' : 'noop')
+      });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin schedule deletion error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to schedule account deletion.' });
+    }
+  });
+
+  router.post('/developers/:id/cancel-deletion', requireAdminSession, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const reason = String(req.body?.reason || '').trim().slice(0, 500);
+      const updated = await db.cancelDeveloperDeletion(id);
+      if (!updated) {
+        return res.status(404).json({ success: false, error: 'Developer account not found.' });
+      }
+      await db.recordAdminAuditLog({
+        action: 'cancel_deletion',
+        targetType: 'developer',
+        targetId: updated.id,
+        targetLabel: `${updated.name} <${updated.email}>`,
+        reason: reason || null,
+        ipAddress: getClientIp(req)
+      });
+
+      if (mailer?.sendAccountDeletionCancelled) {
+        mailer.sendAccountDeletionCancelled({
+          to: updated.email,
+          name: updated.name
+        }).catch(mailErr => console.error('[ASTERLYTH] Admin cancel deletion email error:', mailErr.message));
+      }
+
+      return res.json({ success: true, developer: updated });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin cancel deletion error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to cancel scheduled deletion.' });
+    }
+  });
+
+  router.post('/developers/:id/delete-now', requireAdminSession, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const confirmEmail = String(req.body?.confirmEmail || '').trim().toLowerCase();
+      const reason = String(req.body?.reason || '').trim().slice(0, 500);
+
+      const existing = await db.findDeveloperById(id);
+      if (!existing) {
+        return res.status(404).json({ success: false, error: 'Developer account not found.' });
+      }
+      if (!confirmEmail || confirmEmail !== existing.email.toLowerCase()) {
+        return res.status(400).json({
+          success: false,
+          error: 'Confirmation email does not match this account.'
+        });
+      }
+
+      const deleted = await db.permanentlyDeleteDeveloper(existing.id);
+      if (!deleted) {
+        return res.status(404).json({ success: false, error: 'Developer account not found.' });
+      }
+
+      await db.recordAdminAuditLog({
+        action: 'instant_delete_account',
+        targetType: 'developer',
+        targetId: existing.id,
+        targetLabel: `${existing.name} <${existing.email}>`,
+        reason: reason || 'Instant permanent deletion',
+        ipAddress: getClientIp(req)
+      });
+
+      return res.json({ success: true, deletedId: existing.id, email: existing.email });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin instant delete error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to permanently delete account.' });
     }
   });
 

@@ -15,6 +15,7 @@ import {
   Search,
   ShieldAlert,
   Sun,
+  Trash2,
   Users,
   X
 } from 'lucide-react';
@@ -64,6 +65,8 @@ export default function AdminPortalPage() {
   const secretInputId = useId();
   const searchInputId = useId();
   const reasonInputId = useId();
+  const deleteReasonInputId = useId();
+  const instantConfirmInputId = useId();
 
   const [booting, setBooting] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
@@ -85,6 +88,10 @@ export default function AdminPortalPage() {
   const [loadingDetails, setLoadingDetails] = useState(false);
 
   const [suspendReason, setSuspendReason] = useState('');
+  const [deleteReason, setDeleteReason] = useState('');
+  const [silentDelete, setSilentDelete] = useState(false);
+  const [showInstantDelete, setShowInstantDelete] = useState(false);
+  const [instantConfirmEmail, setInstantConfirmEmail] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
@@ -144,6 +151,10 @@ export default function AdminPortalPage() {
     setSelectedDevId(devId);
     setLoadingDetails(true);
     setSuspendReason('');
+    setDeleteReason('');
+    setSilentDelete(false);
+    setShowInstantDelete(false);
+    setInstantConfirmEmail('');
     try {
       const data = await adminApiFetch(`/developers/${encodeURIComponent(devId)}`);
       setSelectedDetails(data);
@@ -269,6 +280,74 @@ export default function AdminPortalPage() {
           : `Restored API key for "${project.siteName}".`
       );
       await Promise.all([loadOverview(), loadDevelopers(), loadDeveloperDetails(selectedDevId)]);
+    } catch (err) {
+      showNotice('error', err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function handleAdminScheduleDeletion(dev) {
+    setActionLoading(true);
+    setFeedback(null);
+    try {
+      const res = await adminApiFetch(`/developers/${encodeURIComponent(dev.id)}/schedule-deletion`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: deleteReason.trim(), silent: silentDelete })
+      });
+      setDeleteReason('');
+      const mailNote = res.silent
+        ? 'Silent mode — no email sent.'
+        : res.emailDelivered
+          ? 'Email notification sent via Resend.'
+          : 'Email logged to server console (RESEND_API_KEY not configured).';
+      showNotice('success', `Scheduled permanent deletion for ${dev.email} in 7 days (non-cancellable by user). ${mailNote}`);
+      await Promise.all([loadOverview(), loadDevelopers(), loadDeveloperDetails(dev.id)]);
+    } catch (err) {
+      showNotice('error', err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function handleAdminCancelDeletion(dev) {
+    setActionLoading(true);
+    setFeedback(null);
+    try {
+      await adminApiFetch(`/developers/${encodeURIComponent(dev.id)}/cancel-deletion`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: deleteReason.trim() })
+      });
+      setDeleteReason('');
+      showNotice('success', `Cancelled scheduled deletion for ${dev.email}.`);
+      await Promise.all([loadOverview(), loadDevelopers(), loadDeveloperDetails(dev.id)]);
+    } catch (err) {
+      showNotice('error', err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function handleAdminInstantDelete(e, dev) {
+    e.preventDefault();
+    if (instantConfirmEmail.trim().toLowerCase() !== dev.email.toLowerCase()) return;
+    setActionLoading(true);
+    setFeedback(null);
+    try {
+      await adminApiFetch(`/developers/${encodeURIComponent(dev.id)}/delete-now`, {
+        method: 'POST',
+        body: JSON.stringify({
+          confirmEmail: instantConfirmEmail.trim(),
+          reason: deleteReason.trim()
+        })
+      });
+      setShowInstantDelete(false);
+      setInstantConfirmEmail('');
+      setDeleteReason('');
+      setSelectedDevId(null);
+      setSelectedDetails(null);
+      showNotice('success', `Permanently deleted ${dev.email} and all associated projects & logs.`);
+      await Promise.all([loadOverview(), loadDevelopers()]);
     } catch (err) {
       showNotice('error', err.message);
     } finally {
@@ -488,7 +567,7 @@ export default function AdminPortalPage() {
                   />
                 </form>
                 <div className="inline-flex rounded-[9px] bg-[#f3ede3] dark:bg-[#141210] p-0.5 border border-[#1c1814]/10 dark:border-[#f3ede2]/10">
-                  {['all', 'active', 'suspended'].map(st => (
+                  {['all', 'active', 'suspended', 'deleting'].map(st => (
                     <button
                       key={st}
                       type="button"
@@ -538,6 +617,12 @@ export default function AdminPortalPage() {
                               {isSuspended ? <Ban className="w-2.5 h-2.5" /> : <CheckCircle2 className="w-2.5 h-2.5" />}
                               {isSuspended ? 'Suspended' : 'Active'}
                             </span>
+                            {dev.deleteScheduledAt && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono uppercase bg-[#d97706]/15 text-[#b45309] dark:bg-[#fbbf24]/15 dark:text-[#fbbf24]">
+                                <Trash2 className="w-2.5 h-2.5" />
+                                {dev.deleteInitiatedBy === 'admin' ? 'Admin Delete' : 'Deleting'}
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] truncate mt-0.5">{dev.email}</p>
                           {isSuspended && dev.suspendedReason && (
@@ -663,6 +748,131 @@ export default function AdminPortalPage() {
                     )}
                   </div>
 
+                  {/* Scheduled Permanent Deletion (7 Days) */}
+                  <div className="rounded-[12px] border border-[#b42318]/25 dark:border-[#f87171]/25 bg-[#b42318]/5 dark:bg-[#f87171]/8 p-4 space-y-3">
+                    {selectedDetails.developer.deleteScheduledAt ? (
+                      <>
+                        <div className="flex items-start gap-2 text-xs text-[#b42318] dark:text-[#f87171]">
+                          <Trash2 className="w-4 h-4 shrink-0 mt-0.5" />
+                          <div>
+                            <p className="font-medium">
+                              {selectedDetails.developer.deleteInitiatedBy === 'admin'
+                                ? 'Mandatory Deletion Scheduled (Admin)'
+                                : 'User-Requested Deletion Scheduled'}
+                            </p>
+                            <p className="text-[11px] opacity-85 mt-0.5">
+                              Permanent deletion on {formatDate(selectedDetails.developer.deleteScheduledAt)}
+                            </p>
+                            {selectedDetails.developer.deleteReason && (
+                              <p className="text-[11px] mt-1">Reason: {selectedDetails.developer.deleteReason}</p>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => handleAdminCancelDeletion(selectedDetails.developer)}
+                          className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-[9px] border border-[#1c1814]/20 dark:border-[#f3ede2]/20 bg-[#fffdf9] dark:bg-[#1c1916] text-xs font-medium hover:bg-[#f3ede3] dark:hover:bg-[#26221e] disabled:opacity-50 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          {actionLoading ? 'Updating...' : 'Cancel Scheduled Deletion'}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <label htmlFor={deleteReasonInputId} className="block text-[11px] font-medium text-[#912018] dark:text-[#fca5a5] mb-1">
+                            Permanent Deletion Reason {silentDelete ? '(internal / profile notice)' : '(emailed via Resend)'}
+                          </label>
+                          <input
+                            id={deleteReasonInputId}
+                            type="text"
+                            value={deleteReason}
+                            onChange={e => setDeleteReason(e.target.value)}
+                            placeholder="e.g., Severe policy breach / compliance removal"
+                            className="w-full h-9 px-3 rounded-[8px] border border-[#b42318]/25 dark:border-[#f87171]/25 bg-[#fffdf9] dark:bg-[#1c1916] text-xs"
+                          />
+                        </div>
+                        <label className="flex items-center gap-2 text-xs text-[#574f45] dark:text-[#b8afa2] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={silentDelete}
+                            onChange={e => setSilentDelete(e.target.checked)}
+                            className="rounded border-[#1c1814]/30 dark:border-[#f3ede2]/30 accent-[#912018] cursor-pointer"
+                          />
+                          <span>Silent delete (do not send email notification)</span>
+                        </label>
+                        <p className="text-[11px] text-[#635b50] dark:text-[#948b7e]">
+                          {silentDelete
+                            ? 'Schedules permanent account & data deletion in 7 days silently without emailing the user. Cannot be cancelled by the user.'
+                            : 'Schedules permanent account & data deletion in 7 days. The user is notified by email via Resend and cannot cancel it.'}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => handleAdminScheduleDeletion(selectedDetails.developer)}
+                          className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-[9px] bg-[#912018] text-white text-xs font-medium hover:opacity-92 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          {actionLoading ? 'Scheduling...' : silentDelete ? 'Silent Delete (7 Days)' : 'Schedule Deletion (7 Days)'}
+                        </button>
+                      </>
+                    )}
+
+                    <div className="pt-3 border-t border-[#b42318]/20 dark:border-[#f87171]/20">
+                      {!showInstantDelete ? (
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => { setShowInstantDelete(true); setInstantConfirmEmail(''); }}
+                          className="w-full h-8 inline-flex items-center justify-center gap-1.5 rounded-[8px] border border-[#b42318]/40 dark:border-[#f87171]/40 text-[11px] font-medium text-[#b42318] dark:text-[#f87171] hover:bg-[#b42318]/10 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Instant Permanent Delete...
+                        </button>
+                      ) : (
+                        <form onSubmit={e => handleAdminInstantDelete(e, selectedDetails.developer)} className="space-y-2.5">
+                          <div className="text-[11px] text-[#912018] dark:text-[#fca5a5] leading-relaxed">
+                            <span className="font-semibold">Irreversible action.</span> Immediately wipes this account, all projects, API keys, whitelists, and verification logs with no grace period.
+                          </div>
+                          <div>
+                            <label htmlFor={instantConfirmInputId} className="block text-[11px] font-medium text-[#912018] dark:text-[#fca5a5] mb-1">
+                              Type <span className="font-mono select-all">{selectedDetails.developer.email}</span> to confirm
+                            </label>
+                            <input
+                              id={instantConfirmInputId}
+                              type="text"
+                              autoComplete="off"
+                              value={instantConfirmEmail}
+                              onChange={e => setInstantConfirmEmail(e.target.value)}
+                              placeholder={selectedDetails.developer.email}
+                              className="w-full h-9 px-3 rounded-[8px] border border-[#b42318]/40 dark:border-[#f87171]/40 bg-[#fffdf9] dark:bg-[#1c1916] text-xs font-mono"
+                            />
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => { setShowInstantDelete(false); setInstantConfirmEmail(''); }}
+                              className="flex-1 h-8 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/20 bg-[#fffdf9] dark:bg-[#1c1916] text-xs font-medium cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={
+                                actionLoading ||
+                                instantConfirmEmail.trim().toLowerCase() !== selectedDetails.developer.email.toLowerCase()
+                              }
+                              className="flex-1 h-8 rounded-[8px] bg-[#b42318] text-white text-xs font-semibold hover:opacity-92 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                              {actionLoading ? 'Deleting...' : 'Delete Permanently'}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  </div>
+
                   {/* Developer Projects / API Keys */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -741,12 +951,12 @@ export default function AdminPortalPage() {
                         <td className="py-3 px-4 font-mono whitespace-nowrap">
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] uppercase ${
-                              log.action.includes('suspend') && !log.action.includes('unsuspend') || log.action === 'revoke_key'
+                              (log.action.includes('suspend') && !log.action.includes('unsuspend')) || log.action === 'revoke_key' || log.action.startsWith('schedule_deletion') || log.action === 'instant_delete_account'
                                 ? 'bg-[#b42318]/12 text-[#b42318] dark:bg-[#f87171]/15 dark:text-[#f87171]'
                                 : 'bg-[#1b6b45]/12 text-[#1b6b45] dark:bg-[#4ade80]/15 dark:text-[#4ade80]'
                             }`}
                           >
-                            {log.action.replace('_', ' ')}
+                            {log.action.replaceAll('_', ' ')}
                           </span>
                         </td>
                         <td className="py-3 px-4">
