@@ -333,7 +333,7 @@ export default function LandingPage() {
                     })}
                   </div>
 
-                  {/* Standalone ASTGAT Widget Box */}
+                  {/* Standalone Asterlyth Widget Box */}
                   <div className="rounded-[10px] border border-[#f3ede2]/12 bg-[#201d19] p-4 space-y-3">
                     <div className="flex items-center gap-3.5">
                       <button

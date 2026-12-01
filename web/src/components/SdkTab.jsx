@@ -25,8 +25,8 @@ export function SdkTab({
   const webhookSecretId = useId();
   const webhookUrlId = useId();
 
-  const siteKey = activeProject.siteKey || 'astgat_pk_...';
-  const displayedApiKey = showSecret ? activeProject.apiKey : 'astgat_live_••••••••••••••••••••••••';
+  const siteKey = activeProject.siteKey || 'asterlyth_pk_...';
+  const displayedApiKey = showSecret ? activeProject.apiKey : 'asterlyth_live_••••••••••••••••••••••••';
 
   const browserSnippet = `<script src="${origin}/sdk/asterlyth.js" defer></script>
 <!-- Drop inside your <form> (auto-fills input[name="asterlyth-token"]) -->
@@ -195,8 +195,8 @@ Body:
           </div>
 
           <details
-            className="astgat-disclosure pt-3 border-t border-zinc-200/70 dark:border-zinc-800"
-            defaultOpen={Boolean(activeProject.webhookUrl)}
+            className="asterlyth-disclosure pt-3 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10"
+            open={Boolean(activeProject.webhookUrl)}
           >
             <summary className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md py-0.5">
               <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-zinc-400 shrink-0" />
@@ -251,7 +251,7 @@ Body:
                     type="url"
                     value={webhookInput}
                     onChange={e => setWebhookInput(e.target.value)}
-                    placeholder="https://yourwebsite.com/webhooks/astgat"
+                    placeholder="https://yourwebsite.com/webhooks/asterlyth"
                     className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 rounded-md"
                   />
                   <button

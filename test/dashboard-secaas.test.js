@@ -5,7 +5,7 @@ const { createDatabase } = require('../src/database/db');
 const { createVerificationService } = require('../src/services/verificationService');
 const { createApp } = require('../src/server/app');
 const { expectedIntegrityHash } = require('../src/services/browserSignalValidation');
-const { AstgatClient } = require('../sdk/node');
+const { AsterlythClient } = require('../sdk/node');
 
 function solvePowSync(challenge, difficulty = 2) {
   const prefix = '0'.repeat(difficulty);
@@ -132,7 +132,7 @@ test('Developer Auth, SecaaS Dashboard, and Custom Scoring Weights', async () =>
     assert.equal(patchRes.status, 200);
 
     // 6. Verify user_1 and user_2 with same hardware: custom weights keep score at 15 (< 80), so user_2 passes!
-    const sdk = new AstgatClient({ apiKey: project.apiKey, baseUrl });
+    const sdk = new AsterlythClient({ apiKey: project.apiKey, baseUrl });
     const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0';
 
     for (const userId of ['u_1', 'u_2']) {
@@ -180,7 +180,7 @@ test('Developer Auth, SecaaS Dashboard, and Custom Scoring Weights', async () =>
     });
     assert.equal(wlRes.status, 201);
 
-    const sWl = await new AstgatClient({ apiKey: rotated.project.apiKey, baseUrl }).createSession({ userId: 'u_whitelisted' });
+    const sWl = await new AsterlythClient({ apiKey: rotated.project.apiKey, baseUrl }).createSession({ userId: 'u_whitelisted' });
     const ctxWl = await (await fetch(`${baseUrl}/api/gateway/context?session=${encodeURIComponent(sWl.sessionId)}`, {
       headers: { 'User-Agent': ua }
     })).json();

@@ -125,7 +125,7 @@ export function NewProjectModal({ open, onClose, newProj, setNewProj, onSubmit }
               type="url"
               value={newProj.webhookUrl}
               onChange={e => setNewProj({ ...newProj, webhookUrl: e.target.value })}
-              placeholder="https://myapp.com/webhooks/astgat"
+              placeholder="https://myapp.com/webhooks/asterlyth"
               className="w-full px-3 py-2 text-sm bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 rounded-lg"
             />
           </div>

@@ -1,59 +1,54 @@
-import React, { useId, useRef } from 'react';
-import { ChevronDown, RotateCcw, Shield, Sliders } from 'lucide-react';
+import React, { useId, useRef, useState } from 'react';
+import { ChevronDown, FlaskConical, RotateCcw } from 'lucide-react';
 import { WEIGHT_GROUPS } from '../lib/api';
 import { RangeSlider, ThresholdPreview, ToggleSwitch } from './PolicyControls';
 import { PolicySimulator } from './PolicySimulator';
 
 const COPY = {
   en: {
-    unsaved: 'You have unsaved changes to your protection rules.',
+    unsaved: 'Unsaved changes to protection rules.',
     discard: 'Discard',
     saveChanges: 'Save Changes',
-    presetsTitle: 'Quick Presets',
-    presetsDesc: 'Pick a starting profile, then adjust individual rules below.',
+    presetsTitle: 'Profile',
     presetLow: 'Low Friction',
-    presetBalanced: 'Balanced (Default)',
-    presetStrict: 'Strict Anti-Alt',
-    accessTitle: 'Access Policies',
-    accessDesc: 'Rules that immediately allow, challenge, or block a session.',
+    presetBalanced: 'Balanced',
+    presetStrict: 'Strict',
+    testRules: 'Test Rules',
+    accessTitle: 'Core Policies',
     blockVpnTitle: 'Block VPN / Proxy / Tor',
-    blockVpnDesc: 'Block traffic from VPNs, proxies, Tor exit nodes, and cloud datacenters.',
-    desktopTitle: 'Require Desktop Browser',
-    desktopDesc: 'Reject phones and tablets. Good for desktop-only apps, games, or admin panels.',
-    capHardwareTitle: 'Prevent Same-Specs False Positives',
-    capHardwareDesc: 'Cap hardware-only matches below Block Threshold when there is no shared cookie, IP, or /24 subnet.',
-    powTitle: 'Proof-of-Work Challenge',
-    powDesc: 'Run a short SHA-256 check in a background WebWorker to slow down bot floods.',
-    powDifficulty: 'PoW Difficulty',
+    blockVpnDesc: 'Reject VPN, Tor, and datacenter IPs.',
+    desktopTitle: 'Desktop only',
+    desktopDesc: 'Block phones and tablets.',
+    capHardwareTitle: 'Cap hardware-only matches',
+    capHardwareDesc: 'Avoid false blocks when only specs match.',
+    powTitle: 'Proof-of-Work',
+    powDesc: 'Short SHA-256 check to slow down bots.',
+    powDifficulty: 'PoW difficulty',
     zeroes: 'zeroes',
     powHints: {
-      1: '~5 ms, very light check',
-      2: '~20 ms, light spam filter',
-      3: '~80 ms, good for busy forms',
-      4: '~250 ms, recommended default',
-      5: '~1.2 s, heavy bot defense'
+      1: '~5 ms',
+      2: '~20 ms',
+      3: '~80 ms',
+      4: '~250 ms (default)',
+      5: '~1.2 s'
     },
-    reviewThreshold: 'Review Threshold',
-    reviewDescPre: 'Scores at or above this return',
-    reviewDescPost: 'so your app can ask for extra verification.',
-    blockThreshold: 'Block Threshold',
-    blockDescPre: 'Scores at or above this return',
-    blockDescPost: 'and fail verification.',
+    thresholdsTitle: 'Score Thresholds',
+    reviewThreshold: 'Review',
+    blockThreshold: 'Block',
     corsTitle: 'Allowed Domains (CORS)',
-    corsDescPre: 'Limit which websites can use your public',
-    corsDescPost: '. One domain per line (leave empty to allow all). Wildcards work, like',
-    retentionSection: 'Data Retention & Masking',
-    maskIpTitle: 'Mask IPs in Logs',
-    maskIpDesc: 'Drop the last IPv4 octet (or IPv6 suffix) before saving logs.',
-    retentionPeriod: 'Retention Period',
+    corsDesc: 'One domain per line (empty = allow all). Supports *.domain.com.',
+    retentionSection: 'Log Retention & IP Masking',
+    maskIpTitle: 'Mask IPs in logs',
+    maskIpDesc: 'Truncate last octet before saving.',
+    retentionPeriod: 'Retention',
     days: 'days',
-    purgeBtn: days => `Purge Logs Older Than ${days} Days`,
-    signalsTitle: 'Detection Signals & Weights',
-    signalsDesc: 'Turn any rule on or off. Enabled rules add their points to the risk score (max 100).',
+    purgeBtn: days => `Purge logs older than ${days}d`,
+    signalsTitle: 'Detection Signals',
+    signalsHint: 'Click any row to edit weight or read details.',
     active: 'active',
-    resetDefaults: 'Reset Defaults',
-    enableAll: 'Enable all',
-    disableAll: 'Disable all',
+    resetDefaults: 'Reset',
+    enableAll: 'All on',
+    disableAll: 'All off',
     off: 'Off',
     pts: 'pts',
     impactLow: 'Low',
@@ -61,52 +56,47 @@ const COPY = {
     impactHigh: 'High'
   },
   id: {
-    unsaved: 'Perubahan aturan proteksi belum disimpan.',
+    unsaved: 'Perubahan aturan belum disimpan.',
     discard: 'Batalkan',
-    saveChanges: 'Simpan Perubahan',
-    presetsTitle: 'Preset Cepat',
-    presetsDesc: 'Pilih profil awal, lalu ubah aturan satu per satu di bawah.',
+    saveChanges: 'Simpan',
+    presetsTitle: 'Profil',
     presetLow: 'Ringan',
-    presetBalanced: 'Seimbang (Default)',
-    presetStrict: 'Anti-Alt Ketat',
-    accessTitle: 'Kebijakan Akses',
-    accessDesc: 'Aturan langsung untuk mengizinkan, menguji, atau memblokir sesi.',
+    presetBalanced: 'Seimbang',
+    presetStrict: 'Ketat',
+    testRules: 'Uji Aturan',
+    accessTitle: 'Kebijakan Utama',
     blockVpnTitle: 'Blokir VPN / Proxy / Tor',
-    blockVpnDesc: 'Blokir trafik dari VPN, proxy, Tor, dan jaringan datacenter.',
-    desktopTitle: 'Khusus Browser Desktop',
-    desktopDesc: 'Tolak ponsel dan tablet. Cocok untuk game desktop, aplikasi PC, atau panel admin.',
-    capHardwareTitle: 'Cegah Salah Blokir Spek Sama',
-    capHardwareDesc: 'Batasi skor kecocokan hardware saja di bawah Batas Blokir jika tidak ada cookie, IP, atau subnet /24 yang sama.',
-    powTitle: 'Tantangan Proof-of-Work',
-    powDesc: 'Jalankan perhitungan SHA-256 singkat di background browser untuk menghambat spam bot.',
+    blockVpnDesc: 'Tolak koneksi VPN, Tor, dan IP datacenter.',
+    desktopTitle: 'Khusus Desktop',
+    desktopDesc: 'Tolak akses dari HP dan tablet.',
+    capHardwareTitle: 'Cegah salah blokir spek sama',
+    capHardwareDesc: 'Batasi skor jika hanya hardware yang cocok.',
+    powTitle: 'Proof-of-Work',
+    powDesc: 'Cek SHA-256 singkat untuk memperlambat bot.',
     powDifficulty: 'Tingkat PoW',
     zeroes: 'nol',
     powHints: {
-      1: '~5 ms, pemeriksaan sangat ringan',
-      2: '~20 ms, filter spam ringan',
-      3: '~80 ms, cocok untuk form ramai',
-      4: '~250 ms, rekomendasi default',
-      5: '~1,2 dtk, perlindungan ketat terhadap bot'
+      1: '~5 ms',
+      2: '~20 ms',
+      3: '~80 ms',
+      4: '~250 ms (default)',
+      5: '~1,2 dtk'
     },
-    reviewThreshold: 'Batas Tinjau',
-    reviewDescPre: 'Skor di atas batas ini berstatus',
-    reviewDescPost: 'agar aplikasi Anda bisa meminta verifikasi tambahan.',
-    blockThreshold: 'Batas Blokir',
-    blockDescPre: 'Skor di atas batas ini berstatus',
-    blockDescPost: 'dan langsung ditolak.',
+    thresholdsTitle: 'Ambang Skor',
+    reviewThreshold: 'Tinjau',
+    blockThreshold: 'Blokir',
     corsTitle: 'Domain Diizinkan (CORS)',
-    corsDescPre: 'Batasi situs yang boleh memakai',
-    corsDescPost: 'publik Anda. Satu domain per baris (kosongkan untuk izinkan semua). Mendukung wildcard seperti',
-    retentionSection: 'Penyimpanan Log & Masking IP',
-    maskIpTitle: 'Samarkan IP di Log',
-    maskIpDesc: 'Potong bagian akhir IPv4/IPv6 sebelum menyimpan log ke database.',
-    retentionPeriod: 'Masa Simpan Log',
+    corsDesc: 'Satu domain per baris (kosong = izinkan semua). Mendukung *.domain.com.',
+    retentionSection: 'Retensi Log & Samarkan IP',
+    maskIpTitle: 'Samarkan IP di log',
+    maskIpDesc: 'Potong oktet terakhir sebelum disimpan.',
+    retentionPeriod: 'Masa simpan',
     days: 'hari',
-    purgeBtn: days => `Hapus Log di Atas ${days} Hari`,
-    signalsTitle: 'Sinyal Deteksi & Bobot',
-    signalsDesc: 'Aktifkan atau matikan aturan sesuai kebutuhan. Aturan aktif menambah poin ke skor risiko (maksimal 100).',
+    purgeBtn: days => `Hapus log > ${days} hari`,
+    signalsTitle: 'Sinyal Deteksi',
+    signalsHint: 'Klik baris mana saja untuk ubah bobot atau lihat detail.',
     active: 'aktif',
-    resetDefaults: 'Reset Default',
+    resetDefaults: 'Reset',
     enableAll: 'Aktifkan semua',
     disableAll: 'Matikan semua',
     off: 'Mati',
@@ -124,15 +114,18 @@ function MiniSwitch({ checked, onChange, label }) {
       role="switch"
       aria-checked={checked}
       aria-label={`Toggle ${label}`}
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer ${
-        checked ? 'bg-zinc-900 dark:bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700'
+      onClick={e => {
+        e.stopPropagation();
+        onChange(!checked);
+      }}
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer ${
+        checked ? 'bg-[#156946] dark:bg-[#4cc38a]' : 'bg-[#1c1814]/20 dark:bg-[#f3ede2]/20'
       }`}
     >
       <span
         aria-hidden="true"
-        className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-sm transition-transform duration-150 ${
-          checked ? 'translate-x-[16px]' : 'translate-x-[3px]'
+        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#fffdf9] shadow-sm transition-transform duration-150 ${
+          checked ? 'translate-x-[18px]' : 'translate-x-[3px]'
         }`}
       />
     </button>
@@ -149,6 +142,8 @@ export function ScoringTab({
   onDiscardPolicy,
   onPurgeExpired
 }) {
+  const [showSimulator, setShowSimulator] = useState(false);
+  const [expandedRule, setExpandedRule] = useState(null);
   const originsId = useId();
   const savedWeightsRef = useRef({});
   const c = COPY[lang] || COPY.en;
@@ -245,32 +240,41 @@ export function ScoringTab({
     }
   }
 
+  const activePreset =
+    policyForm.reviewThreshold === 55 && policyForm.blockThreshold === 85 && !policyForm.blockVpn
+      ? 'low-friction'
+      : policyForm.reviewThreshold === 30 && policyForm.blockThreshold === 55
+        ? 'strict'
+        : policyForm.reviewThreshold === 40 && policyForm.blockThreshold === 70
+          ? 'balanced'
+          : null;
+
   const allRuleKeys = WEIGHT_GROUPS.flatMap(g => g.items.map(i => i.key));
   const enabledCount = allRuleKeys.filter(k => getWeight(k) > 0).length;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Unsaved Changes Banner */}
       {hasUnsavedPolicy && (
         <div
           role="status"
-          className="sticky top-16 z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg border border-amber-300/80 dark:border-amber-800/70 bg-amber-50/95 dark:bg-amber-950/90 backdrop-blur-sm text-xs shadow-sm"
+          className="sticky top-16 z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-[10px] border border-[#b45309]/30 dark:border-[#e0a458]/30 bg-[#faf7f2]/95 dark:bg-[#211e1a]/95 backdrop-blur-sm text-xs shadow-sm"
         >
-          <span className="font-medium text-amber-900 dark:text-amber-200">
+          <span className="font-medium text-[#b45309] dark:text-[#e0a458]">
             {c.unsaved}
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onDiscardPolicy}
-              className="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 hover:bg-amber-100/70 dark:hover:bg-amber-900/40 font-medium cursor-pointer"
+              className="min-h-8 px-3 py-1 rounded-[6px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] font-medium transition-colors cursor-pointer"
             >
               {c.discard}
             </button>
             <button
               type="button"
               onClick={onSavePolicy}
-              className="px-3 py-1 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
+              className="min-h-8 px-3.5 py-1 rounded-[6px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer"
             >
               {c.saveChanges}
             </button>
@@ -278,63 +282,77 @@ export function ScoringTab({
         </div>
       )}
 
-      {/* Quick Presets Bar */}
+      {/* Compact Top Bar: Profile Presets + On-demand Simulator Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-[12px] bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/12 dark:border-[#f3ede2]/10">
-        <div className="flex items-center gap-2.5">
-          <span className="w-7 h-7 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0">
-            <Shield className="w-3.5 h-3.5" aria-hidden="true" />
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] mr-1">
+            {c.presetsTitle}
           </span>
-          <div>
-            <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{c.presetsTitle}</div>
-            <div className="text-xs text-zinc-500 dark:text-zinc-400">
-              {c.presetsDesc}
-            </div>
+          <div className="inline-flex rounded-[8px] bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-0.5">
+            {[
+              { id: 'low-friction', label: c.presetLow },
+              { id: 'balanced', label: c.presetBalanced },
+              { id: 'strict', label: c.presetStrict }
+            ].map(item => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={activePreset === item.id}
+                onClick={() => applyPreset(item.id)}
+                className={`min-h-8 px-3 py-1 rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
+                  activePreset === item.id
+                    ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] shadow-[0_1px_2px_rgba(28,24,20,0.06)]'
+                    : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => applyPreset('low-friction')}
-            className="px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+            aria-expanded={showSimulator}
+            onClick={() => setShowSimulator(v => !v)}
+            className={`inline-flex items-center gap-1.5 min-h-8 px-3 py-1.5 rounded-[8px] border text-xs font-medium transition-colors cursor-pointer ${
+              showSimulator
+                ? 'border-[#156946]/40 dark:border-[#4cc38a]/40 bg-[#156946]/8 dark:bg-[#4cc38a]/10 text-[#156946] dark:text-[#4cc38a]'
+                : 'border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621]'
+            }`}
           >
-            {c.presetLow}
+            <FlaskConical className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+            <span>{c.testRules}</span>
           </button>
           <button
             type="button"
-            onClick={() => applyPreset('balanced')}
-            className="px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+            onClick={onSavePolicy}
+            className="min-h-8 px-3.5 py-1.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer"
           >
-            {c.presetBalanced}
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('strict')}
-            className="px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
-          >
-            {c.presetStrict}
+            {c.saveChanges}
           </button>
         </div>
       </div>
 
-      {/* Interactive Risk Simulator & Score Calculator */}
-      <PolicySimulator
-        lang={lang}
-        policyForm={policyForm}
-        setPolicyForm={setPolicyForm}
-        defaultWeights={defaultWeights}
-        hasUnsavedPolicy={hasUnsavedPolicy}
-        onSavePolicy={onSavePolicy}
-      />
+      {/* On-demand Risk Simulator */}
+      {showSimulator && (
+        <div className="asterlyth-animate-in">
+          <PolicySimulator
+            lang={lang}
+            policyForm={policyForm}
+            setPolicyForm={setPolicyForm}
+            defaultWeights={defaultWeights}
+            hasUnsavedPolicy={hasUnsavedPolicy}
+            onSavePolicy={onSavePolicy}
+          />
+        </div>
+      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-        {/* Left Column: Hard Policies & Thresholds */}
-        <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-5">
-          <div>
-            <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{c.accessTitle}</h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              {c.accessDesc}
-            </p>
-          </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left 5/12: Core Policies & Thresholds */}
+        <section className="lg:col-span-5 bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-5">
+          <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">{c.accessTitle}</h2>
 
           <div>
             <ToggleSwitch
@@ -363,17 +381,14 @@ export function ScoringTab({
             />
           </div>
 
-          <div className="space-y-4 pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
+          <div className="space-y-4 pt-4 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10">
             <div className={policyForm.powEnabled ? '' : 'opacity-45 pointer-events-none'}>
-              <div className="flex justify-between items-center text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
-                <span>{c.powDifficulty}</span>
-                <span className="font-mono text-xs text-zinc-600 dark:text-zinc-300 tabular-nums">
-                  {policyForm.powDifficulty ?? 4} {c.zeroes}
+              <div className="flex justify-between items-center text-xs mb-1.5">
+                <span className="font-medium text-[#1c1814] dark:text-[#f3ede2]">{c.powDifficulty}</span>
+                <span className="font-mono text-[#635b50] dark:text-[#948b7e] tabular-nums">
+                  {policyForm.powDifficulty ?? 4} {c.zeroes} · {c.powHints[policyForm.powDifficulty ?? 4] || c.powHints[4]}
                 </span>
               </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
-                {c.powHints[policyForm.powDifficulty ?? 4] || c.powHints[4]}
-              </p>
               <RangeSlider
                 ariaLabel={c.powDifficulty}
                 min={1}
@@ -384,68 +399,66 @@ export function ScoringTab({
               />
             </div>
 
-            <div>
-              <div className="flex justify-between items-center text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
-                <span>{c.reviewThreshold}</span>
-                <span className="font-mono text-xs text-amber-600 dark:text-amber-400 tabular-nums">
-                  {policyForm.reviewThreshold ?? 40}/100
-                </span>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
-                {c.reviewDescPre} <code className="font-mono">review</code> {c.reviewDescPost}
-              </p>
-              <RangeSlider
-                ariaLabel={c.reviewThreshold}
-                min={0}
-                max={100}
-                step={5}
-                value={policyForm.reviewThreshold ?? 40}
-                colorClass="bg-amber-500"
-                onChange={val => setPolicyForm({
-                  ...policyForm,
-                  reviewThreshold: val,
-                  blockThreshold: Math.max(val, policyForm.blockThreshold ?? 70)
-                })}
+            <div className="pt-2 space-y-3">
+              <div className="text-xs font-mono text-[#635b50] dark:text-[#948b7e]">{c.thresholdsTitle}</div>
+              <ThresholdPreview
+                reviewThreshold={policyForm.reviewThreshold ?? 40}
+                blockThreshold={policyForm.blockThreshold ?? 70}
               />
+
+              <div className="grid grid-cols-2 gap-4 pt-1">
+                <div>
+                  <div className="flex justify-between items-center text-xs mb-1">
+                    <span className="text-[#574f45] dark:text-[#b8afa2]">{c.reviewThreshold}</span>
+                    <span className="font-mono text-[#b45309] dark:text-[#e0a458] tabular-nums">
+                      {policyForm.reviewThreshold ?? 40}
+                    </span>
+                  </div>
+                  <RangeSlider
+                    ariaLabel={c.reviewThreshold}
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={policyForm.reviewThreshold ?? 40}
+                    colorClass="bg-amber-500"
+                    onChange={val => setPolicyForm({
+                      ...policyForm,
+                      reviewThreshold: val,
+                      blockThreshold: Math.max(val, policyForm.blockThreshold ?? 70)
+                    })}
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between items-center text-xs mb-1">
+                    <span className="text-[#574f45] dark:text-[#b8afa2]">{c.blockThreshold}</span>
+                    <span className="font-mono text-[#b91c1c] dark:text-[#e5484d] tabular-nums">
+                      {policyForm.blockThreshold ?? 70}
+                    </span>
+                  </div>
+                  <RangeSlider
+                    ariaLabel={c.blockThreshold}
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={policyForm.blockThreshold ?? 70}
+                    colorClass="bg-red-500"
+                    onChange={val => setPolicyForm({
+                      ...policyForm,
+                      blockThreshold: Math.max(val, policyForm.reviewThreshold ?? 40)
+                    })}
+                  />
+                </div>
+              </div>
             </div>
 
-            <div>
-              <div className="flex justify-between items-center text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
-                <span>{c.blockThreshold}</span>
-                <span className="font-mono text-xs text-red-600 dark:text-red-400 tabular-nums">
-                  {policyForm.blockThreshold ?? 70}/100
-                </span>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
-                {c.blockDescPre} <code className="font-mono">blocked</code> {c.blockDescPost}
-              </p>
-              <RangeSlider
-                ariaLabel={c.blockThreshold}
-                min={0}
-                max={100}
-                step={5}
-                value={policyForm.blockThreshold ?? 70}
-                colorClass="bg-red-500"
-                onChange={val => setPolicyForm({
-                  ...policyForm,
-                  blockThreshold: Math.max(val, policyForm.reviewThreshold ?? 40)
-                })}
-              />
-            </div>
-
-            <ThresholdPreview
-              reviewThreshold={policyForm.reviewThreshold ?? 40}
-              blockThreshold={policyForm.blockThreshold ?? 70}
-            />
-
-            <details className="asterlyth-disclosure pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
-              <summary className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md py-0.5">
-                <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-zinc-400 shrink-0" />
+            <details className="asterlyth-disclosure pt-4 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+              <summary className="flex items-center gap-2 text-xs font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] rounded py-0.5">
+                <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-[#635b50] dark:text-[#948b7e] shrink-0" strokeWidth={1.5} />
                 <span>{c.corsTitle}</span>
               </summary>
-              <div className="mt-3 space-y-1.5">
-                <label htmlFor={originsId} className="block text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                  {c.corsDescPre} <code className="font-mono">siteKey</code>{c.corsDescPost} <code className="font-mono">*.myapp.com</code>.
+              <div className="mt-3 space-y-2">
+                <label htmlFor={originsId} className="block text-xs text-[#635b50] dark:text-[#948b7e]">
+                  {c.corsDesc}
                 </label>
                 <textarea
                   id={originsId}
@@ -457,14 +470,14 @@ export function ScoringTab({
                     allowedOrigins: e.target.value.split('\n').map(v => v.trim()).filter(Boolean)
                   })}
                   placeholder={'myapp.com\n*.myapp.com'}
-                  className="w-full px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 rounded-md resize-y"
+                  className="w-full px-3 py-2 text-xs font-mono bg-[#faf7f2] dark:bg-[#141210] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 rounded-[8px] resize-y"
                 />
               </div>
             </details>
 
-            <details className="asterlyth-disclosure pt-4 border-t border-zinc-200/70 dark:border-zinc-800">
-              <summary className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md py-0.5">
-                <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-zinc-400 shrink-0" />
+            <details className="asterlyth-disclosure pt-4 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+              <summary className="flex items-center gap-2 text-xs font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] rounded py-0.5">
+                <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-[#635b50] dark:text-[#948b7e] shrink-0" strokeWidth={1.5} />
                 <span>{c.retentionSection}</span>
               </summary>
 
@@ -476,9 +489,9 @@ export function ScoringTab({
                   description={c.maskIpDesc}
                 />
                 <div>
-                  <div className="flex justify-between items-center text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1.5">
-                    <span>{c.retentionPeriod}</span>
-                    <span className="font-mono text-xs text-zinc-600 dark:text-zinc-300 tabular-nums">
+                  <div className="flex justify-between items-center text-xs mb-1.5">
+                    <span className="font-medium text-[#1c1814] dark:text-[#f3ede2]">{c.retentionPeriod}</span>
+                    <span className="font-mono text-[#635b50] dark:text-[#948b7e] tabular-nums">
                       {policyForm.retentionDays ?? 90} {c.days}
                     </span>
                   </div>
@@ -494,7 +507,7 @@ export function ScoringTab({
                 <button
                   type="button"
                   onClick={onPurgeExpired}
-                  className="w-full py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+                  className="w-full min-h-9 py-1.5 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] transition-colors cursor-pointer"
                 >
                   {c.purgeBtn(policyForm.retentionDays ?? 90)}
                 </button>
@@ -503,162 +516,162 @@ export function ScoringTab({
           </div>
         </section>
 
-        {/* Right Column: Toggleable Detection Rules & Weights */}
-        <section className="lg:col-span-2 bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200/70 dark:border-zinc-800">
-            <div className="flex items-start gap-2.5">
-              <span className="w-7 h-7 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0 mt-0.5">
-                <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
-              </span>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{c.signalsTitle}</h2>
-                  <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-xs font-mono text-zinc-600 dark:text-zinc-300 tabular-nums">
-                    {enabledCount}/{allRuleKeys.length} {c.active}
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  {c.signalsDesc}
-                </p>
+        {/* Right 7/12: Compact Expand-on-Click Detection Rules */}
+        <section className="lg:col-span-7 bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">{c.signalsTitle}</h2>
+                <span className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] tabular-nums">
+                  {enabledCount}/{allRuleKeys.length} {c.active}
+                </span>
               </div>
+              <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5">{c.signalsHint}</p>
             </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => applyPreset('balanced')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                {c.resetDefaults}
-              </button>
-              <button
-                type="button"
-                onClick={onSavePolicy}
-                className="px-3.5 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
-              >
-                {c.saveChanges}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => applyPreset('balanced')}
+              className="inline-flex items-center gap-1.5 min-h-8 px-2.5 py-1 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+              {c.resetDefaults}
+            </button>
           </div>
 
-          {WEIGHT_GROUPS.map(group => {
-            const activeInGroup = group.items.filter(({ key }) => getWeight(key) > 0).length;
-            const allEnabled = activeInGroup === group.items.length;
-            const groupTitle = isId && group.titleId ? group.titleId : group.title;
-            const groupDesc = isId && group.descriptionId ? group.descriptionId : group.description;
+          <div className="divide-y divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
+            {WEIGHT_GROUPS.map((group, groupIdx) => {
+              const activeInGroup = group.items.filter(({ key }) => getWeight(key) > 0).length;
+              const allEnabled = activeInGroup === group.items.length;
+              const groupTitle = isId && group.titleId ? group.titleId : group.title;
 
-            return (
-              <div key={group.title} className="space-y-3">
-                <div className="flex flex-wrap items-end justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
-                        {groupTitle}
-                      </h3>
-                      <span className="text-xs font-mono text-zinc-400 tabular-nums">
+              return (
+                <details
+                  key={group.title}
+                  className="asterlyth-disclosure"
+                  open={groupIdx < 2}
+                >
+                  <summary className="px-5 py-3.5 bg-[#f3ede3]/55 dark:bg-[#211e1a]/70 flex items-center justify-between gap-3 hover:bg-[#f3ede3]/80 dark:hover:bg-[#211e1a] transition-colors">
+                    <span className="inline-flex items-center gap-2 text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">
+                      <ChevronDown className="disclosure-chevron w-4 h-4 text-[#635b50] dark:text-[#948b7e]" strokeWidth={1.5} />
+                      <span>{groupTitle}</span>
+                      <span className="font-mono text-[#635b50] dark:text-[#948b7e] tabular-nums">
                         {activeInGroup}/{group.items.length}
                       </span>
-                    </div>
-                    {groupDesc && (
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                        {groupDesc}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleGroup(group, !allEnabled)}
-                    className="text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
-                  >
-                    {allEnabled ? c.disableAll : c.enableAll}
-                  </button>
-                </div>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={e => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        toggleGroup(group, !allEnabled);
+                      }}
+                      className="text-xs font-medium text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
+                    >
+                      {allEnabled ? c.disableAll : c.enableAll}
+                    </button>
+                  </summary>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {group.items.map(item => {
-                    const { key } = item;
-                    const label = isId && item.labelId ? item.labelId : item.label;
-                    const description = isId && item.descriptionId ? item.descriptionId : item.description;
-                    const val = getWeight(key);
-                    const enabled = val > 0;
-                    const color = val >= 40 ? 'bg-red-500' : val >= 20 ? 'bg-amber-500' : 'bg-emerald-600';
+                  <ul className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
+                    {group.items.map(item => {
+                      const { key } = item;
+                      const label = isId && item.labelId ? item.labelId : item.label;
+                      const description = isId && item.descriptionId ? item.descriptionId : item.description;
+                      const val = getWeight(key);
+                      const enabled = val > 0;
+                      const isExpanded = expandedRule === key;
+                      const color = val >= 40 ? 'bg-red-500' : val >= 20 ? 'bg-amber-500' : 'bg-emerald-600';
 
-                    return (
-                      <div
-                        key={key}
-                        className={`p-3.5 rounded-lg border transition-colors ${
-                          enabled
-                            ? 'bg-zinc-50/70 dark:bg-zinc-900/80 border-zinc-200/80 dark:border-zinc-800'
-                            : 'bg-zinc-50/30 dark:bg-zinc-950/40 border-zinc-200/50 dark:border-zinc-800/50 opacity-65'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      return (
+                        <li key={key} className="bg-[#fffdf9] dark:bg-[#1c1916]">
+                          <div
+                            onClick={() => setExpandedRule(isExpanded ? null : key)}
+                            className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-[#f3ede3]/35 dark:hover:bg-[#26221e]/50 transition-colors cursor-pointer"
+                          >
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              onClick={e => {
+                                e.stopPropagation();
+                                setExpandedRule(isExpanded ? null : key);
+                              }}
+                              className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
+                            >
+                              <ChevronDown
+                                className={`w-3.5 h-3.5 text-[#635b50] dark:text-[#948b7e] shrink-0 transition-transform duration-150 ${
+                                  isExpanded ? 'rotate-180' : ''
+                                }`}
+                                strokeWidth={1.5}
+                                aria-hidden="true"
+                              />
+                              <span className={`text-xs font-medium truncate ${enabled ? 'text-[#1c1814] dark:text-[#f3ede2]' : 'text-[#635b50] dark:text-[#948b7e]'}`}>
                                 {label}
                               </span>
+                            </button>
+
+                            <div className="flex items-center gap-3 shrink-0">
                               <span
-                                className={`font-mono text-xs font-semibold px-1.5 py-0.5 rounded tabular-nums ${
-                                  enabled
-                                    ? 'bg-zinc-200/70 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200'
-                                    : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-400'
+                                className={`font-mono text-xs tabular-nums ${
+                                  enabled ? 'text-[#574f45] dark:text-[#b8afa2]' : 'text-[#635b50]/70 dark:text-[#948b7e]/70'
                                 }`}
                               >
                                 {enabled ? `+${val} ${c.pts}` : c.off}
                               </span>
+                              <MiniSwitch
+                                checked={enabled}
+                                onChange={next => toggleRule(key, next)}
+                                label={label}
+                              />
                             </div>
-                            <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mt-1">
-                              {description}
-                            </p>
                           </div>
-                          <MiniSwitch
-                            checked={enabled}
-                            onChange={next => toggleRule(key, next)}
-                            label={label}
-                          />
-                        </div>
 
-                        {enabled && (
-                          <div className="mt-3 pt-2.5 border-t border-zinc-200/60 dark:border-zinc-800/80 space-y-2">
-                            <RangeSlider
-                              ariaLabel={`${label} weight`}
-                              min={5}
-                              max={100}
-                              step={5}
-                              value={val}
-                              colorClass={color}
-                              onChange={nextVal => setWeight(key, nextVal)}
-                            />
-                            <div className="flex items-center justify-end gap-1">
-                              {[
-                                { label: c.impactLow, pts: 10 },
-                                { label: c.impactMed, pts: 25 },
-                                { label: c.impactHigh, pts: 45 }
-                              ].map(level => (
-                                <button
-                                  key={level.pts}
-                                  type="button"
-                                  onClick={() => setWeight(key, level.pts)}
-                                  className={`px-1.5 py-0.5 rounded text-xs font-medium border cursor-pointer transition-colors ${
-                                    val === level.pts
-                                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
-                                      : 'bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
-                                  }`}
-                                >
-                                  {level.label}
-                                </button>
-                              ))}
+                          {isExpanded && (
+                            <div className="px-5 pb-4 pt-1 pl-10 space-y-3 bg-[#faf7f2]/60 dark:bg-[#141210]/40 border-t border-[#1c1814]/6 dark:border-[#f3ede2]/6">
+                              <p className="text-xs text-[#574f45] dark:text-[#b8afa2] leading-relaxed">
+                                {description}
+                              </p>
+                              {enabled && (
+                                <div className="space-y-2 max-w-md">
+                                  <RangeSlider
+                                    ariaLabel={`${label} weight`}
+                                    min={5}
+                                    max={100}
+                                    step={5}
+                                    value={val}
+                                    colorClass={color}
+                                    onChange={nextVal => setWeight(key, nextVal)}
+                                  />
+                                  <div className="flex items-center gap-1.5">
+                                    {[
+                                      { label: c.impactLow, pts: 10 },
+                                      { label: c.impactMed, pts: 25 },
+                                      { label: c.impactHigh, pts: 45 }
+                                    ].map(level => (
+                                      <button
+                                        key={level.pts}
+                                        type="button"
+                                        onClick={() => setWeight(key, level.pts)}
+                                        className={`min-h-7 px-2.5 py-0.5 rounded-[6px] text-xs font-medium border transition-colors cursor-pointer ${
+                                          val === level.pts
+                                            ? 'bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] border-[#1c1814] dark:border-[#f3ede2]'
+                                            : 'bg-[#fffdf9] dark:bg-[#211e1a] text-[#574f45] dark:text-[#b8afa2] border-[#1c1814]/20 dark:border-[#f3ede2]/15 hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+                                        }`}
+                                      >
+                                        {level.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
                             </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </details>
+              );
+            })}
+          </div>
         </section>
       </div>
     </div>
