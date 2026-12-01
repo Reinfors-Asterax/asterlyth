@@ -54,6 +54,20 @@ function formatApiKeyRow(row) {
   };
 }
 
+function formatDeveloperRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    status: row.status || 'active',
+    suspendedAt: row.suspended_at || null,
+    suspendedReason: row.suspended_reason || null,
+    tokenVersion: Number(row.token_version || 1),
+    createdAt: row.created_at
+  };
+}
+
 function createDatabase(configOrPath = {}) {
   const opts = typeof configOrPath === 'string'
     ? { dbType: 'sqlite', dbPath: configOrPath }
@@ -98,6 +112,9 @@ function createDatabase(configOrPath = {}) {
             name VARCHAR(120) NOT NULL,
             email VARCHAR(255) NOT NULL UNIQUE,
             password_hash VARCHAR(255) NOT NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'active',
+            suspended_at VARCHAR(40) NULL,
+            suspended_reason TEXT NULL,
             token_version INT NOT NULL DEFAULT 1,
             created_at VARCHAR(40) NOT NULL
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
@@ -168,6 +185,19 @@ function createDatabase(configOrPath = {}) {
             expires_at BIGINT NOT NULL,
             INDEX idx_consumed_exp (expires_at)
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        `),
+        pool.query(`
+          CREATE TABLE IF NOT EXISTS admin_audit_logs (
+            id VARCHAR(64) PRIMARY KEY,
+            action VARCHAR(64) NOT NULL,
+            target_type VARCHAR(32) NOT NULL,
+            target_id VARCHAR(64) NOT NULL,
+            target_label VARCHAR(255) NULL,
+            reason TEXT NULL,
+            ip_address VARCHAR(64) NULL,
+            created_at VARCHAR(40) NOT NULL,
+            INDEX idx_admin_audit_created (created_at)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         `)
       ]);
 
@@ -201,10 +231,20 @@ function createDatabase(configOrPath = {}) {
             CONSTRAINT fk_sessions_api_key FOREIGN KEY (api_key_id) REFERENCES api_keys(id) ON DELETE CASCADE
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         `),
-        pool.query("SHOW COLUMNS FROM developers LIKE 'token_version'")
+        pool.query("SHOW COLUMNS FROM developers")
           .then(async ([devCols]) => {
-            if (!devCols.length) {
+            const names = new Set(devCols.map(c => c.Field));
+            if (!names.has('token_version')) {
               await pool.query('ALTER TABLE developers ADD COLUMN token_version INT NOT NULL DEFAULT 1 AFTER password_hash');
+            }
+            if (!names.has('status')) {
+              await pool.query("ALTER TABLE developers ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'active' AFTER password_hash");
+            }
+            if (!names.has('suspended_at')) {
+              await pool.query('ALTER TABLE developers ADD COLUMN suspended_at VARCHAR(40) NULL AFTER status');
+            }
+            if (!names.has('suspended_reason')) {
+              await pool.query('ALTER TABLE developers ADD COLUMN suspended_reason TEXT NULL AFTER suspended_at');
             }
           })
           .catch(() => {}),
@@ -237,6 +277,9 @@ function createDatabase(configOrPath = {}) {
         name TEXT NOT NULL,
         email TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        suspended_at TEXT,
+        suspended_reason TEXT,
         token_version INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL
       );
@@ -332,12 +375,34 @@ function createDatabase(configOrPath = {}) {
       );
 
       CREATE INDEX IF NOT EXISTS idx_consumed_exp ON consumed_tokens(expires_at);
+
+      CREATE TABLE IF NOT EXISTS admin_audit_logs (
+        id TEXT PRIMARY KEY,
+        action TEXT NOT NULL,
+        target_type TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        target_label TEXT,
+        reason TEXT,
+        ip_address TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_logs(created_at DESC);
     `);
 
     try {
       const devCols = sqlite.prepare(`PRAGMA table_info(developers)`).all();
       if (!devCols.some(c => c.name === 'token_version')) {
         sqlite.exec(`ALTER TABLE developers ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1`);
+      }
+      if (!devCols.some(c => c.name === 'status')) {
+        sqlite.exec(`ALTER TABLE developers ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`);
+      }
+      if (!devCols.some(c => c.name === 'suspended_at')) {
+        sqlite.exec(`ALTER TABLE developers ADD COLUMN suspended_at TEXT`);
+      }
+      if (!devCols.some(c => c.name === 'suspended_reason')) {
+        sqlite.exec(`ALTER TABLE developers ADD COLUMN suspended_reason TEXT`);
       }
       const cols = sqlite.prepare(`PRAGMA table_info(api_keys)`).all();
       if (!cols.some(c => c.name === 'developer_id')) {
@@ -398,50 +463,45 @@ function createDatabase(configOrPath = {}) {
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
     await execute(
-      'INSERT INTO developers (id, name, email, password_hash, token_version, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [id, String(name).trim(), cleanEmail, hashPassword(password), 1, createdAt]
+      'INSERT INTO developers (id, name, email, password_hash, status, token_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [id, String(name).trim(), cleanEmail, hashPassword(password), 'active', 1, createdAt]
     );
-    return { id, name: String(name).trim(), email: cleanEmail, tokenVersion: 1, createdAt };
+    return {
+      id,
+      name: String(name).trim(),
+      email: cleanEmail,
+      status: 'active',
+      suspendedAt: null,
+      suspendedReason: null,
+      tokenVersion: 1,
+      createdAt
+    };
   }
 
   async function authenticateDeveloper({ email, password }) {
     const cleanEmail = String(email || '').trim().toLowerCase();
     const row = await queryOne('SELECT * FROM developers WHERE email = ?', [cleanEmail]);
     if (!row || !verifyPassword(password, row.password_hash)) return null;
-    return {
-      id: row.id,
-      name: row.name,
-      email: row.email,
-      tokenVersion: Number(row.token_version || 1),
-      createdAt: row.created_at
-    };
+    return formatDeveloperRow(row);
   }
 
   async function findDeveloperById(id) {
     if (!id) return null;
-    const row = await queryOne('SELECT id, name, email, token_version, created_at FROM developers WHERE id = ?', [id]);
-    if (!row) return null;
-    return {
-      id: row.id,
-      name: row.name,
-      email: row.email,
-      tokenVersion: Number(row.token_version || 1),
-      createdAt: row.created_at
-    };
+    const row = await queryOne(
+      'SELECT id, name, email, status, suspended_at, suspended_reason, token_version, created_at FROM developers WHERE id = ?',
+      [id]
+    );
+    return formatDeveloperRow(row);
   }
 
   async function findDeveloperByEmail(email) {
     const cleanEmail = String(email || '').trim().toLowerCase();
     if (!cleanEmail) return null;
-    const row = await queryOne('SELECT id, name, email, token_version, created_at FROM developers WHERE email = ?', [cleanEmail]);
-    if (!row) return null;
-    return {
-      id: row.id,
-      name: row.name,
-      email: row.email,
-      tokenVersion: Number(row.token_version || 1),
-      createdAt: row.created_at
-    };
+    const row = await queryOne(
+      'SELECT id, name, email, status, suspended_at, suspended_reason, token_version, created_at FROM developers WHERE email = ?',
+      [cleanEmail]
+    );
+    return formatDeveloperRow(row);
   }
 
   async function createPasswordResetToken(developerId, ttlMs = 20 * 60 * 1000) {
@@ -536,13 +596,29 @@ function createDatabase(configOrPath = {}) {
 
   async function findApiKey(rawKey) {
     if (!rawKey || typeof rawKey !== 'string') return null;
-    const row = await queryOne("SELECT * FROM api_keys WHERE api_key = ? AND status = 'active'", [rawKey.trim()]);
+    const row = await queryOne(
+      `SELECT k.*
+       FROM api_keys k
+       LEFT JOIN developers d ON d.id = k.developer_id
+       WHERE k.api_key = ?
+         AND k.status = 'active'
+         AND (d.id IS NULL OR COALESCE(d.status, 'active') = 'active')`,
+      [rawKey.trim()]
+    );
     return formatApiKeyRow(row);
   }
 
   async function findApiKeyBySiteKey(rawSiteKey) {
     if (!rawSiteKey || typeof rawSiteKey !== 'string') return null;
-    const row = await queryOne("SELECT * FROM api_keys WHERE site_key = ? AND status = 'active'", [rawSiteKey.trim()]);
+    const row = await queryOne(
+      `SELECT k.*
+       FROM api_keys k
+       LEFT JOIN developers d ON d.id = k.developer_id
+       WHERE k.site_key = ?
+         AND k.status = 'active'
+         AND (d.id IS NULL OR COALESCE(d.status, 'active') = 'active')`,
+      [rawSiteKey.trim()]
+    );
     return formatApiKeyRow(row);
   }
 
@@ -913,6 +989,198 @@ function createDatabase(configOrPath = {}) {
     }
   }
 
+  async function getAdminOverviewStats() {
+    const [devRow, keyRow, verRow] = await Promise.all([
+      queryOne(`
+        SELECT
+          COUNT(*) AS totalDevelopers,
+          SUM(CASE WHEN COALESCE(status, 'active') = 'active' THEN 1 ELSE 0 END) AS activeDevelopers,
+          SUM(CASE WHEN status = 'suspended' THEN 1 ELSE 0 END) AS suspendedDevelopers
+        FROM developers
+      `),
+      queryOne(`
+        SELECT
+          COUNT(*) AS totalProjects,
+          SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS activeProjects,
+          SUM(CASE WHEN status = 'revoked' THEN 1 ELSE 0 END) AS revokedProjects
+        FROM api_keys
+      `),
+      queryOne(`
+        SELECT
+          COUNT(*) AS totalVerifications,
+          SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blockedVerifications
+        FROM verifications
+      `)
+    ]);
+
+    return {
+      totalDevelopers: Number(devRow?.totalDevelopers || 0),
+      activeDevelopers: Number(devRow?.activeDevelopers || 0),
+      suspendedDevelopers: Number(devRow?.suspendedDevelopers || 0),
+      totalProjects: Number(keyRow?.totalProjects || 0),
+      activeProjects: Number(keyRow?.activeProjects || 0),
+      revokedProjects: Number(keyRow?.revokedProjects || 0),
+      totalVerifications: Number(verRow?.totalVerifications || 0),
+      blockedVerifications: Number(verRow?.blockedVerifications || 0)
+    };
+  }
+
+  async function listDevelopersForAdmin({ search = '', status = 'all', limit = 50, offset = 0 } = {}) {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+    const safeOffset = Math.max(0, Number(offset) || 0);
+    const where = [];
+    const params = [];
+
+    if (status === 'active') {
+      where.push("COALESCE(d.status, 'active') = 'active'");
+    } else if (status === 'suspended') {
+      where.push("d.status = 'suspended'");
+    }
+
+    const q = String(search || '').trim().toLowerCase();
+    if (q) {
+      where.push('(LOWER(d.name) LIKE ? OR LOWER(d.email) LIKE ? OR LOWER(d.id) LIKE ?)');
+      const like = `%${q}%`;
+      params.push(like, like, like);
+    }
+
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const countRow = await queryOne(`SELECT COUNT(*) AS total FROM developers d ${whereSql}`, params);
+
+    const rows = await queryAll(
+      `SELECT
+        d.id,
+        d.name,
+        d.email,
+        COALESCE(d.status, 'active') AS status,
+        d.suspended_at,
+        d.suspended_reason,
+        d.token_version,
+        d.created_at,
+        (SELECT COUNT(*) FROM api_keys k WHERE k.developer_id = d.id) AS project_count,
+        (SELECT COUNT(*) FROM api_keys k WHERE k.developer_id = d.id AND k.status = 'active') AS active_project_count,
+        (SELECT COUNT(*) FROM verifications v INNER JOIN api_keys k ON k.id = v.site_id WHERE k.developer_id = d.id) AS verification_count
+      FROM developers d
+      ${whereSql}
+      ORDER BY d.created_at DESC
+      LIMIT ? OFFSET ?`,
+      [...params, safeLimit, safeOffset]
+    );
+
+    return {
+      total: Number(countRow?.total || 0),
+      developers: rows.map(row => ({
+        ...formatDeveloperRow(row),
+        projectCount: Number(row.project_count || 0),
+        activeProjectCount: Number(row.active_project_count || 0),
+        verificationCount: Number(row.verification_count || 0)
+      }))
+    };
+  }
+
+  async function getDeveloperDetailsForAdmin(developerId) {
+    const dev = await findDeveloperById(developerId);
+    if (!dev) return null;
+
+    const projectRows = await queryAll(
+      `SELECT
+        k.id,
+        k.site_name,
+        k.site_key,
+        k.webhook_url,
+        k.status,
+        k.created_at,
+        (SELECT COUNT(*) FROM verifications v WHERE v.site_id = k.id) AS verification_count,
+        (SELECT COUNT(*) FROM verifications v WHERE v.site_id = k.id AND v.status = 'blocked') AS blocked_count
+      FROM api_keys k
+      WHERE k.developer_id = ?
+      ORDER BY k.created_at DESC`,
+      [developerId]
+    );
+
+    return {
+      developer: dev,
+      projects: projectRows.map(row => ({
+        id: row.id,
+        siteName: row.site_name,
+        siteKey: row.site_key || null,
+        webhookConfigured: Boolean(row.webhook_url),
+        status: row.status,
+        effectiveStatus: dev.status === 'suspended' && row.status === 'active' ? 'suspended_by_account' : row.status,
+        verificationCount: Number(row.verification_count || 0),
+        blockedCount: Number(row.blocked_count || 0),
+        createdAt: row.created_at
+      }))
+    };
+  }
+
+  async function setDeveloperSuspension(developerId, { suspended, reason = '' }) {
+    const existing = await findDeveloperById(developerId);
+    if (!existing) return null;
+
+    const nextStatus = suspended ? 'suspended' : 'active';
+    const suspendedAt = suspended ? new Date().toISOString() : null;
+    const cleanReason = suspended ? String(reason || '').trim().slice(0, 500) || null : null;
+
+    await execute(
+      `UPDATE developers
+       SET status = ?, suspended_at = ?, suspended_reason = ?, token_version = COALESCE(token_version, 1) + 1
+       WHERE id = ?`,
+      [nextStatus, suspendedAt, cleanReason, developerId]
+    );
+
+    return findDeveloperById(developerId);
+  }
+
+  async function adminSetApiKeyStatus(keyId, status) {
+    if (!['active', 'revoked'].includes(status)) return null;
+    const existing = await findApiKeyById(keyId);
+    if (!existing) return null;
+    await execute('UPDATE api_keys SET status = ? WHERE id = ?', [status, keyId]);
+    return findApiKeyById(keyId);
+  }
+
+  async function recordAdminAuditLog({ action, targetType, targetId, targetLabel = null, reason = null, ipAddress = null }) {
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    await execute(
+      `INSERT INTO admin_audit_logs (id, action, target_type, target_id, target_label, reason, ip_address, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        String(action || '').slice(0, 64),
+        String(targetType || '').slice(0, 32),
+        String(targetId || '').slice(0, 64),
+        targetLabel ? String(targetLabel).slice(0, 255) : null,
+        reason ? String(reason).slice(0, 500) : null,
+        ipAddress ? String(ipAddress).slice(0, 64) : null,
+        createdAt
+      ]
+    );
+    return { id, action, targetType, targetId, targetLabel, reason, ipAddress, createdAt };
+  }
+
+  async function listAdminAuditLogs(limit = 50) {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+    const rows = await queryAll(
+      `SELECT id, action, target_type, target_id, target_label, reason, ip_address, created_at
+       FROM admin_audit_logs
+       ORDER BY created_at DESC
+       LIMIT ?`,
+      [safeLimit]
+    );
+    return rows.map(row => ({
+      id: row.id,
+      action: row.action,
+      targetType: row.target_type,
+      targetId: row.target_id,
+      targetLabel: row.target_label || null,
+      reason: row.reason || null,
+      ipAddress: row.ip_address || null,
+      createdAt: row.created_at
+    }));
+  }
+
   async function close() {
     await readyPromise.catch(() => {});
     if (pool) await pool.end();
@@ -955,6 +1223,13 @@ function createDatabase(configOrPath = {}) {
     purgeOldVerifications,
     purgeAllExpiredVerifications,
     claimOneTimeToken,
+    getAdminOverviewStats,
+    listDevelopersForAdmin,
+    getDeveloperDetailsForAdmin,
+    setDeveloperSuspension,
+    adminSetApiKeyStatus,
+    recordAdminAuditLog,
+    listAdminAuditLogs,
     close
   };
 }

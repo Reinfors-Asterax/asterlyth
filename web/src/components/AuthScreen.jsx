@@ -151,7 +151,7 @@ export function AuthScreen({
                 required
                 value={authForm.name}
                 onChange={e => setAuthForm({ ...authForm, name: e.target.value })}
-                placeholder="Acme Corp"
+                placeholder="Asterax Studio"
                 className="w-full px-3 py-2 text-sm rounded-[8px] border border-[#1c1814]/25 dark:border-[#f3ede2]/18 bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
               />
             </div>

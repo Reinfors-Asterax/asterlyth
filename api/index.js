@@ -31,6 +31,7 @@ function getRuntime() {
     trustProxy: config.trustProxy,
     webUrl: config.webUrl,
     adminSecret: config.adminSecret,
+    adminPortalPath: config.adminPortalPath,
     sessionSecret: config.sessionSecret,
     resendApiKey: config.resendApiKey,
     emailFrom: config.emailFrom,

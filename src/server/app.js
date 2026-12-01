@@ -5,6 +5,7 @@ const compression = require('compression');
 const { createApiV1Router } = require('./routes/apiV1Routes');
 const { createGatewayRouter } = require('./routes/gatewayRoutes');
 const { createDashboardRouter } = require('./routes/dashboardRoutes');
+const { createAdminRouter } = require('./routes/adminRoutes');
 const { createMailer } = require('../services/mailer');
 
 // Lightweight in-memory fixed-window limiter.
@@ -50,6 +51,7 @@ function createApp({
   trustProxy = false,
   webUrl = '',
   adminSecret = '',
+  adminPortalPath = '/_asterlyth-ops',
   sessionSecret = '',
   resendApiKey = '',
   emailFrom = '',
@@ -170,6 +172,40 @@ function createApp({
   app.use('/api/gateway', createGatewayRouter({ db, verificationService }));
   app.use('/api/v1', createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret }));
   app.use('/api/dashboard', createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret, mailer: resolvedMailer, allowRegistration, requireAuthPow }));
+
+  // Hidden Administrator Portal (only mounted when ADMIN_SECRET is configured)
+  const cleanAdminSecret = String(adminSecret || '').trim();
+  const normalizedAdminPath = String(adminPortalPath || '/_asterlyth-ops').trim().replace(/\/+$/, '');
+  if (cleanAdminSecret && normalizedAdminPath.startsWith('/')) {
+    const serveAdminPortalApp = (_req, res) => {
+      const reactEntry = path.join(webDistDir, 'index.html');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      if (!fs.existsSync(reactEntry)) {
+        return res.status(503).send('Frontend not built. Run "npm run build:web".');
+      }
+      const html = fs.readFileSync(reactEntry, 'utf8');
+      const injected = html.includes('</head>')
+        ? html.replace('</head>', '<meta name="asterlyth-view" content="admin-portal" /></head>')
+        : `<meta name="asterlyth-view" content="admin-portal" />${html}`;
+      res.type('html');
+      return res.send(injected);
+    };
+
+    app.get(normalizedAdminPath, serveAdminPortalApp);
+    app.use(`${normalizedAdminPath}/api/auth/login`, createRateLimiter({ windowMs: 15 * 60_000, max: 10, prefix: 'admin_login' }));
+    app.use(`${normalizedAdminPath}/api`, createRateLimiter({ windowMs: 60_000, max: 120, prefix: 'admin_api' }));
+    app.use(
+      `${normalizedAdminPath}/api`,
+      createAdminRouter({
+        db,
+        getBaseUrl,
+        adminSecret: cleanAdminSecret,
+        sessionSecret,
+        cookiePath: normalizedAdminPath
+      })
+    );
+  }
 
   return app;
 }

@@ -1,0 +1,773 @@
+import React, { useCallback, useEffect, useId, useState } from 'react';
+import {
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  History,
+  KeyRound,
+  Lock,
+  LogOut,
+  Moon,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  Sun,
+  Users,
+  X
+} from 'lucide-react';
+import { useColorScheme } from '../lib/theme';
+
+function getAdminApiBase() {
+  if (typeof window === 'undefined') return '/_asterlyth-ops/api';
+  const basePath = window.location.pathname.replace(/\/+$/, '') || '/_asterlyth-ops';
+  return `${basePath}/api`;
+}
+
+async function adminApiFetch(path, options = {}) {
+  const res = await fetch(`${getAdminApiBase()}${path}`, {
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    },
+    ...options
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch {
+    return iso;
+  }
+}
+
+export default function AdminPortalPage() {
+  const { theme, toggleTheme } = useColorScheme();
+  const secretInputId = useId();
+  const searchInputId = useId();
+  const reasonInputId = useId();
+
+  const [booting, setBooting] = useState(true);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [secretInput, setSecretInput] = useState('');
+  const [showSecret, setShowSecret] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+
+  const [tab, setTab] = useState('accounts');
+  const [stats, setStats] = useState(null);
+  const [developers, setDevelopers] = useState([]);
+  const [totalDevelopers, setTotalDevelopers] = useState(0);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [loadingList, setLoadingList] = useState(false);
+
+  const [selectedDevId, setSelectedDevId] = useState(null);
+  const [selectedDetails, setSelectedDetails] = useState(null);
+  const [loadingDetails, setLoadingDetails] = useState(false);
+
+  const [suspendReason, setSuspendReason] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [loadingLogs, setLoadingLogs] = useState(false);
+
+  const showNotice = useCallback((type, text) => {
+    setFeedback({ type, text });
+  }, []);
+
+  const loadOverview = useCallback(async () => {
+    const data = await adminApiFetch('/overview');
+    setStats(data.stats);
+  }, []);
+
+  const loadDevelopers = useCallback(async (opts = {}) => {
+    const q = opts.search !== undefined ? opts.search : search;
+    const st = opts.status !== undefined ? opts.status : statusFilter;
+    setLoadingList(true);
+    try {
+      const params = new URLSearchParams();
+      if (q.trim()) params.set('search', q.trim());
+      if (st && st !== 'all') params.set('status', st);
+      params.set('limit', '100');
+      const data = await adminApiFetch(`/developers?${params.toString()}`);
+      setDevelopers(data.developers || []);
+      setTotalDevelopers(Number(data.total || 0));
+    } catch (err) {
+      if (err.status === 401) {
+        setAuthenticated(false);
+      } else {
+        showNotice('error', err.message);
+      }
+    } finally {
+      setLoadingList(false);
+    }
+  }, [search, statusFilter, showNotice]);
+
+  const loadAuditLogs = useCallback(async () => {
+    setLoadingLogs(true);
+    try {
+      const data = await adminApiFetch('/audit-logs?limit=100');
+      setAuditLogs(data.logs || []);
+    } catch (err) {
+      if (err.status === 401) {
+        setAuthenticated(false);
+      } else {
+        showNotice('error', err.message);
+      }
+    } finally {
+      setLoadingLogs(false);
+    }
+  }, [showNotice]);
+
+  const loadDeveloperDetails = useCallback(async (devId) => {
+    if (!devId) return;
+    setSelectedDevId(devId);
+    setLoadingDetails(true);
+    setSuspendReason('');
+    try {
+      const data = await adminApiFetch(`/developers/${encodeURIComponent(devId)}`);
+      setSelectedDetails(data);
+    } catch (err) {
+      if (err.status === 401) {
+        setAuthenticated(false);
+      } else {
+        showNotice('error', err.message);
+      }
+    } finally {
+      setLoadingDetails(false);
+    }
+  }, [showNotice]);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([loadOverview(), loadDevelopers(), tab === 'audit' ? loadAuditLogs() : Promise.resolve()]);
+    if (selectedDevId) {
+      await loadDeveloperDetails(selectedDevId);
+    }
+  }, [loadOverview, loadDevelopers, loadAuditLogs, loadDeveloperDetails, selectedDevId, tab]);
+
+  useEffect(() => {
+    let active = true;
+    adminApiFetch('/auth/me')
+      .then(() => {
+        if (!active) return;
+        setAuthenticated(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthenticated(false);
+      })
+      .finally(() => {
+        if (active) setBooting(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    loadOverview().catch(() => {});
+    loadDevelopers();
+  }, [authenticated, statusFilter, loadOverview, loadDevelopers]);
+
+  useEffect(() => {
+    if (authenticated && tab === 'audit') {
+      loadAuditLogs();
+    }
+  }, [authenticated, tab, loadAuditLogs]);
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    if (!secretInput.trim()) return;
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      await adminApiFetch('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ secret: secretInput })
+      });
+      setSecretInput('');
+      setAuthenticated(true);
+    } catch (err) {
+      setAuthError(err.message || 'Authentication failed.');
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      await adminApiFetch('/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore
+    }
+    setAuthenticated(false);
+    setSelectedDevId(null);
+    setSelectedDetails(null);
+    setFeedback(null);
+  }
+
+  async function handleSuspendToggle(dev, shouldSuspend) {
+    setActionLoading(true);
+    setFeedback(null);
+    try {
+      const endpoint = shouldSuspend
+        ? `/developers/${encodeURIComponent(dev.id)}/suspend`
+        : `/developers/${encodeURIComponent(dev.id)}/unsuspend`;
+      await adminApiFetch(endpoint, {
+        method: 'POST',
+        body: JSON.stringify({ reason: suspendReason.trim() })
+      });
+      setSuspendReason('');
+      showNotice(
+        'success',
+        shouldSuspend
+          ? `Suspended ${dev.email}. Active sessions and API keys are now blocked.`
+          : `Restored ${dev.email}. Account access and active API keys are re-enabled.`
+      );
+      await Promise.all([loadOverview(), loadDevelopers(), loadDeveloperDetails(dev.id)]);
+    } catch (err) {
+      showNotice('error', err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function handleKeyStatusToggle(project) {
+    const nextStatus = project.status === 'active' ? 'revoked' : 'active';
+    setActionLoading(true);
+    setFeedback(null);
+    try {
+      await adminApiFetch(`/keys/${encodeURIComponent(project.id)}/status`, {
+        method: 'POST',
+        body: JSON.stringify({ status: nextStatus })
+      });
+      showNotice(
+        'success',
+        nextStatus === 'revoked'
+          ? `Revoked API key for "${project.siteName}".`
+          : `Restored API key for "${project.siteName}".`
+      );
+      await Promise.all([loadOverview(), loadDevelopers(), loadDeveloperDetails(selectedDevId)]);
+    } catch (err) {
+      showNotice('error', err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  function handleSearchSubmit(e) {
+    e.preventDefault();
+    loadDevelopers({ search });
+  }
+
+  if (booting) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#faf7f2] dark:bg-[#141210] text-[#635b50] dark:text-[#948b7e] text-xs font-mono">
+        Verifying session...
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] p-4">
+        <div className="w-full max-w-sm bg-[#fffdf9] dark:bg-[#1c1916] rounded-[16px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-7">
+          <div className="flex items-center justify-between gap-3 mb-6">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-[10px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] flex items-center justify-center">
+                <Lock className="w-4 h-4" strokeWidth={1.75} />
+              </div>
+              <div>
+                <h1 className="font-serif font-normal text-xl leading-none">Operations Console</h1>
+                <p className="text-[11px] font-mono text-[#635b50] dark:text-[#948b7e] mt-1">
+                  Restricted Administrator Access
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-[#574f45] dark:text-[#e7dfd3] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-[#e0a458]" strokeWidth={1.5} /> : <Moon className="w-4 h-4" strokeWidth={1.5} />}
+            </button>
+          </div>
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label htmlFor={secretInputId} className="block text-xs font-medium text-[#574f45] dark:text-[#b8afa2] mb-1.5">
+                Administrator Secret
+              </label>
+              <div className="relative">
+                <input
+                  id={secretInputId}
+                  type={showSecret ? 'text' : 'password'}
+                  value={secretInput}
+                  onChange={e => setSecretInput(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="Enter ADMIN_SECRET"
+                  required
+                  className="w-full h-10 pl-3 pr-10 rounded-[10px] border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#faf7f2] dark:bg-[#141210] text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#1c1814]/25 dark:focus:ring-[#f3ede2]/25"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowSecret(v => !v)}
+                  aria-label={showSecret ? 'Hide secret' : 'Show secret'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
+                >
+                  {showSecret ? <EyeOff className="w-4 h-4" strokeWidth={1.5} /> : <Eye className="w-4 h-4" strokeWidth={1.5} />}
+                </button>
+              </div>
+            </div>
+
+            {authError && (
+              <div className="text-xs text-[#b42318] dark:text-[#f87171] bg-[#b42318]/8 dark:bg-[#f87171]/10 border border-[#b42318]/20 dark:border-[#f87171]/25 rounded-[10px] px-3 py-2">
+                {authError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="w-full h-10 rounded-[10px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium tracking-wide hover:opacity-92 disabled:opacity-50 transition-opacity cursor-pointer"
+            >
+              {authLoading ? 'Authenticating...' : 'Unlock Console'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2]">
+      <header className="sticky top-0 z-20 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2]/92 dark:bg-[#141210]/92 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] flex items-center justify-center shrink-0">
+              <ShieldAlert className="w-4 h-4" strokeWidth={1.75} />
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-serif font-normal text-lg leading-none truncate">Asterlyth Operations</h1>
+              <p className="text-[11px] font-mono text-[#635b50] dark:text-[#948b7e] truncate">
+                Internal Account Governance
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={refreshAll}
+              aria-label="Refresh data"
+              className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="h-8 w-8 inline-flex items-center justify-center rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-[#574f45] dark:text-[#e7dfd3] cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-[#e0a458]" strokeWidth={1.5} /> : <Moon className="w-4 h-4" strokeWidth={1.5} />}
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs font-medium text-[#b42318] dark:text-[#f87171] hover:bg-[#b42318]/8 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Lock</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {feedback && (
+          <div
+            role="status"
+            className={`flex items-center justify-between gap-3 px-4 py-3 rounded-[12px] border text-xs ${
+              feedback.type === 'error'
+                ? 'bg-[#b42318]/8 dark:bg-[#f87171]/10 border-[#b42318]/20 dark:border-[#f87171]/25 text-[#b42318] dark:text-[#f87171]'
+                : 'bg-[#1b6b45]/8 dark:bg-[#4ade80]/10 border-[#1b6b45]/20 dark:border-[#4ade80]/25 text-[#1b6b45] dark:text-[#4ade80]'
+            }`}
+          >
+            <span>{feedback.text}</span>
+            <button type="button" onClick={() => setFeedback(null)} aria-label="Dismiss notice" className="cursor-pointer opacity-70 hover:opacity-100">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* KPI Strip */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            { label: 'Total Accounts', value: stats?.totalDevelopers ?? '—', sub: `${stats?.activeDevelopers ?? 0} active` },
+            { label: 'Suspended Accounts', value: stats?.suspendedDevelopers ?? '—', sub: 'Access & keys halted', danger: (stats?.suspendedDevelopers || 0) > 0 },
+            { label: 'API Projects', value: stats?.totalProjects ?? '—', sub: `${stats?.activeProjects ?? 0} active · ${stats?.revokedProjects ?? 0} revoked` },
+            { label: 'Verifications', value: stats?.totalVerifications ?? '—', sub: `${stats?.blockedVerifications ?? 0} blocked` }
+          ].map(card => (
+            <div
+              key={card.label}
+              className="bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 rounded-[14px] p-4"
+            >
+              <p className="text-[11px] font-mono uppercase tracking-wider text-[#635b50] dark:text-[#948b7e]">{card.label}</p>
+              <p className={`text-2xl font-serif mt-1 ${card.danger ? 'text-[#b42318] dark:text-[#f87171]' : ''}`}>{card.value}</p>
+              <p className="text-[11px] text-[#635b50] dark:text-[#948b7e] mt-1">{card.sub}</p>
+            </div>
+          ))}
+        </section>
+
+        {/* Navigation Tabs */}
+        <div className="flex items-center gap-2 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+          <button
+            type="button"
+            onClick={() => setTab('accounts')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
+              tab === 'accounts'
+                ? 'border-[#1c1814] dark:border-[#f3ede2] text-[#1c1814] dark:text-[#f3ede2]'
+                : 'border-transparent text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" strokeWidth={1.5} />
+            Accounts ({totalDevelopers})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('audit')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
+              tab === 'audit'
+                ? 'border-[#1c1814] dark:border-[#f3ede2] text-[#1c1814] dark:text-[#f3ede2]'
+                : 'border-transparent text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+            }`}
+          >
+            <History className="w-3.5 h-3.5" strokeWidth={1.5} />
+            Audit Log
+          </button>
+        </div>
+
+        {tab === 'accounts' ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left: Accounts List */}
+            <div className="lg:col-span-7 bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 rounded-[14px] overflow-hidden">
+              <div className="p-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex flex-col sm:flex-row gap-3">
+                <form onSubmit={handleSearchSubmit} className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 text-[#635b50] dark:text-[#948b7e] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    id={searchInputId}
+                    type="search"
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                    placeholder="Search name, email, or account ID..."
+                    className="w-full h-9 pl-9 pr-3 rounded-[9px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#141210] text-xs focus:outline-none focus:ring-2 focus:ring-[#1c1814]/20 dark:focus:ring-[#f3ede2]/20"
+                  />
+                </form>
+                <div className="inline-flex rounded-[9px] bg-[#f3ede3] dark:bg-[#141210] p-0.5 border border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+                  {['all', 'active', 'suspended'].map(st => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStatusFilter(st)}
+                      className={`px-2.5 h-8 rounded-[7px] text-xs capitalize transition-colors cursor-pointer ${
+                        statusFilter === st
+                          ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] font-medium shadow-xs'
+                          : 'text-[#635b50] dark:text-[#948b7e]'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8 max-h-[640px] overflow-y-auto">
+                {loadingList ? (
+                  <div className="p-8 text-center text-xs font-mono text-[#635b50] dark:text-[#948b7e]">Loading accounts...</div>
+                ) : developers.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-[#635b50] dark:text-[#948b7e]">No developer accounts match your filter.</div>
+                ) : (
+                  developers.map(dev => {
+                    const isSelected = selectedDevId === dev.id;
+                    const isSuspended = dev.status === 'suspended';
+                    return (
+                      <button
+                        key={dev.id}
+                        type="button"
+                        onClick={() => loadDeveloperDetails(dev.id)}
+                        className={`w-full text-left px-4 py-3.5 transition-colors cursor-pointer flex items-start justify-between gap-3 ${
+                          isSelected
+                            ? 'bg-[#f3ede3]/75 dark:bg-[#26221e]'
+                            : 'hover:bg-[#faf7f2] dark:hover:bg-[#211e1a]/60'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-medium truncate">{dev.name}</span>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono uppercase ${
+                                isSuspended
+                                  ? 'bg-[#b42318]/12 text-[#b42318] dark:bg-[#f87171]/15 dark:text-[#f87171]'
+                                  : 'bg-[#1b6b45]/12 text-[#1b6b45] dark:bg-[#4ade80]/15 dark:text-[#4ade80]'
+                              }`}
+                            >
+                              {isSuspended ? <Ban className="w-2.5 h-2.5" /> : <CheckCircle2 className="w-2.5 h-2.5" />}
+                              {isSuspended ? 'Suspended' : 'Active'}
+                            </span>
+                          </div>
+                          <p className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] truncate mt-0.5">{dev.email}</p>
+                          {isSuspended && dev.suspendedReason && (
+                            <p className="text-[11px] text-[#b42318] dark:text-[#f87171] truncate mt-1">
+                              Reason: {dev.suspendedReason}
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-right shrink-0 text-[11px] font-mono text-[#635b50] dark:text-[#948b7e]">
+                          <div>{dev.projectCount} proj</div>
+                          <div>{dev.verificationCount} checks</div>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Right: Selected Account Inspector */}
+            <div className="lg:col-span-5 bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 rounded-[14px] p-5">
+              {!selectedDevId ? (
+                <div className="py-16 text-center text-xs text-[#635b50] dark:text-[#948b7e]">
+                  Select a developer account to inspect projects or manage suspension.
+                </div>
+              ) : loadingDetails || !selectedDetails ? (
+                <div className="py-16 text-center text-xs font-mono text-[#635b50] dark:text-[#948b7e]">
+                  Loading account details...
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="font-serif text-xl leading-tight truncate">{selectedDetails.developer.name}</h2>
+                      <p className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] break-all mt-0.5">
+                        {selectedDetails.developer.email}
+                      </p>
+                      <p className="text-[11px] font-mono text-[#635b50] dark:text-[#948b7e] mt-1">
+                        ID: {selectedDetails.developer.id}
+                      </p>
+                      <p className="text-[11px] text-[#635b50] dark:text-[#948b7e] mt-0.5">
+                        Joined {formatDate(selectedDetails.developer.createdAt)}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono uppercase ${
+                        selectedDetails.developer.status === 'suspended'
+                          ? 'bg-[#b42318]/12 text-[#b42318] dark:bg-[#f87171]/15 dark:text-[#f87171]'
+                          : 'bg-[#1b6b45]/12 text-[#1b6b45] dark:bg-[#4ade80]/15 dark:text-[#4ade80]'
+                      }`}
+                    >
+                      {selectedDetails.developer.status === 'suspended' ? 'Suspended' : 'Active'}
+                    </span>
+                  </div>
+
+                  {/* Suspension Controls */}
+                  <div className="rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#faf7f2] dark:bg-[#141210] p-4 space-y-3">
+                    {selectedDetails.developer.status === 'suspended' ? (
+                      <>
+                        <div className="flex items-start gap-2 text-xs text-[#b42318] dark:text-[#f87171]">
+                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                          <div>
+                            <p className="font-medium">Account Suspended</p>
+                            <p className="text-[11px] opacity-85 mt-0.5">
+                              Since {formatDate(selectedDetails.developer.suspendedAt)}
+                            </p>
+                            {selectedDetails.developer.suspendedReason && (
+                              <p className="text-[11px] mt-1">Reason: {selectedDetails.developer.suspendedReason}</p>
+                            )}
+                          </div>
+                        </div>
+                        <div>
+                          <label htmlFor={reasonInputId} className="block text-[11px] font-medium text-[#574f45] dark:text-[#b8afa2] mb-1">
+                            Restore Note (optional, logged in audit trail)
+                          </label>
+                          <input
+                            id={reasonInputId}
+                            type="text"
+                            value={suspendReason}
+                            onChange={e => setSuspendReason(e.target.value)}
+                            placeholder="e.g., Compliance review cleared"
+                            className="w-full h-9 px-3 rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => handleSuspendToggle(selectedDetails.developer, false)}
+                          className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-[9px] bg-[#1b6b45] text-white text-xs font-medium hover:opacity-92 disabled:opacity-50 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          {actionLoading ? 'Restoring...' : 'Restore Account Access'}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <label htmlFor={reasonInputId} className="block text-[11px] font-medium text-[#574f45] dark:text-[#b8afa2] mb-1">
+                            Suspension Reason (shown to user & logged)
+                          </label>
+                          <input
+                            id={reasonInputId}
+                            type="text"
+                            value={suspendReason}
+                            onChange={e => setSuspendReason(e.target.value)}
+                            placeholder="e.g., Terms of Service violation / API abuse"
+                            className="w-full h-9 px-3 rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs"
+                          />
+                        </div>
+                        <p className="text-[11px] text-[#635b50] dark:text-[#948b7e]">
+                          Suspending immediately invalidates active dashboard sessions, blocks sign-in, and halts all API &amp; site keys owned by this account.
+                        </p>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => handleSuspendToggle(selectedDetails.developer, true)}
+                          className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-[9px] bg-[#b42318] text-white text-xs font-medium hover:opacity-92 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                          {actionLoading ? 'Suspending...' : 'Suspend Account'}
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Developer Projects / API Keys */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-mono uppercase tracking-wider text-[#635b50] dark:text-[#948b7e] flex items-center gap-1.5">
+                        <KeyRound className="w-3.5 h-3.5" />
+                        Projects ({selectedDetails.projects.length})
+                      </h3>
+                    </div>
+
+                    {selectedDetails.projects.length === 0 ? (
+                      <p className="text-xs text-[#635b50] dark:text-[#948b7e]">No projects created yet.</p>
+                    ) : (
+                      <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+                        {selectedDetails.projects.map(proj => (
+                          <div
+                            key={proj.id}
+                            className="rounded-[10px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2] dark:bg-[#141210] p-3 flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-medium truncate">{proj.siteName}</p>
+                              <p className="text-[11px] font-mono text-[#635b50] dark:text-[#948b7e] mt-0.5">
+                                {proj.verificationCount} checks · {proj.blockedCount} blocked
+                              </p>
+                              <span
+                                className={`inline-block mt-1 text-[10px] font-mono uppercase ${
+                                  proj.effectiveStatus === 'active'
+                                    ? 'text-[#1b6b45] dark:text-[#4ade80]'
+                                    : 'text-[#b42318] dark:text-[#f87171]'
+                                }`}
+                              >
+                                {proj.effectiveStatus === 'suspended_by_account' ? 'Halted (Account Suspended)' : proj.status}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={actionLoading}
+                              onClick={() => handleKeyStatusToggle(proj)}
+                              className="shrink-0 h-7 px-2.5 rounded-[7px] border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#fffdf9] dark:bg-[#1c1916] text-[11px] font-medium hover:bg-[#f3ede3] dark:hover:bg-[#26221e] disabled:opacity-50 cursor-pointer"
+                            >
+                              {proj.status === 'active' ? 'Revoke' : 'Restore'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* Audit Log Tab */
+          <div className="bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 rounded-[14px] overflow-hidden">
+            {loadingLogs ? (
+              <div className="p-8 text-center text-xs font-mono text-[#635b50] dark:text-[#948b7e]">Loading audit trail...</div>
+            ) : auditLogs.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#635b50] dark:text-[#948b7e]">No administrative actions recorded yet.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2] dark:bg-[#141210] text-[11px] font-mono uppercase text-[#635b50] dark:text-[#948b7e]">
+                    <tr>
+                      <th className="py-3 px-4 font-medium">Time</th>
+                      <th className="py-3 px-4 font-medium">Action</th>
+                      <th className="py-3 px-4 font-medium">Target</th>
+                      <th className="py-3 px-4 font-medium">Reason</th>
+                      <th className="py-3 px-4 font-medium">IP</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
+                    {auditLogs.map(log => (
+                      <tr key={log.id}>
+                        <td className="py-3 px-4 font-mono whitespace-nowrap text-[#635b50] dark:text-[#948b7e]">
+                          {formatDate(log.createdAt)}
+                        </td>
+                        <td className="py-3 px-4 font-mono whitespace-nowrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] uppercase ${
+                              log.action.includes('suspend') && !log.action.includes('unsuspend') || log.action === 'revoke_key'
+                                ? 'bg-[#b42318]/12 text-[#b42318] dark:bg-[#f87171]/15 dark:text-[#f87171]'
+                                : 'bg-[#1b6b45]/12 text-[#1b6b45] dark:bg-[#4ade80]/15 dark:text-[#4ade80]'
+                            }`}
+                          >
+                            {log.action.replace('_', ' ')}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-medium">{log.targetLabel || log.targetId}</div>
+                          <div className="text-[10px] font-mono text-[#635b50] dark:text-[#948b7e]">{log.targetId}</div>
+                        </td>
+                        <td className="py-3 px-4 text-[#574f45] dark:text-[#b8afa2] max-w-xs truncate">
+                          {log.reason || '—'}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-[#635b50] dark:text-[#948b7e] whitespace-nowrap">
+                          {log.ipAddress || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
