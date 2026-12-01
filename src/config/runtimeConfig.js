@@ -57,6 +57,19 @@ function parseTrustProxy(value = process.env.TRUST_PROXY) {
   return addresses.join(', ');
 }
 
+function parseAdminPortalPath(value = process.env.ADMIN_PORTAL_PATH) {
+  const raw = String(value || '/_asterlyth-ops').trim().replace(/\/+$/, '');
+  const normalized = raw.startsWith('/') ? raw : `/${raw}`;
+  if (!/^\/[a-zA-Z0-9/_-]{3,80}$/.test(normalized)) {
+    throw new Error('ADMIN_PORTAL_PATH must be a valid path (3-80 chars: letters, numbers, -, _, /).');
+  }
+  const reserved = ['/', '/dashboard', '/verify', '/privacy', '/terms', '/api', '/sdk', '/assets', '/health'];
+  if (reserved.some(prefix => normalized === prefix || normalized.startsWith(`${prefix}/`))) {
+    throw new Error('ADMIN_PORTAL_PATH must not conflict with public application routes.');
+  }
+  return normalized;
+}
+
 function loadConfig() {
   const mode = String(process.env.NODE_ENV || 'development').toLowerCase();
   const isProduction = mode === 'production';
@@ -97,6 +110,7 @@ function loadConfig() {
     trustProxy: parseTrustProxy(),
     sessionSecret: process.env.SESSION_SECRET || '',
     adminSecret: process.env.ADMIN_SECRET || '',
+    adminPortalPath: parseAdminPortalPath(),
     resendApiKey: String(process.env.RESEND_API_KEY || '').trim(),
     emailFrom: String(process.env.EMAIL_FROM || '').trim(),
     allowRegistration: parseBoolean('ALLOW_REGISTRATION', true)
@@ -108,5 +122,6 @@ module.exports = {
   parseNumber,
   parseUrl,
   parseTrustProxy,
+  parseAdminPortalPath,
   loadConfig
 };

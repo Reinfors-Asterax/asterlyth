@@ -1,0 +1,282 @@
+const express = require('express');
+const crypto = require('node:crypto');
+
+const ADMIN_COOKIE_NAME = 'asterlyth_ops_session';
+const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+
+function deriveAdminKey(sessionSecret, adminSecret) {
+  return crypto
+    .createHmac('sha256', `${sessionSecret}:${adminSecret}`)
+    .update('asterlyth-ops-session-v1')
+    .digest();
+}
+
+function hashAdminSecret(adminSecret) {
+  return crypto.createHash('sha256').update(`ops:${adminSecret}`).digest('base64url').slice(0, 16);
+}
+
+function createAdminRouter({
+  db,
+  getBaseUrl,
+  adminSecret = '',
+  sessionSecret = '',
+  cookiePath = '/'
+}) {
+  const router = express.Router();
+  const cleanAdminSecret = String(adminSecret || '').trim();
+  const cleanSessionSecret = String(sessionSecret || '').trim() || crypto.randomBytes(32).toString('hex');
+  const signingKey = deriveAdminKey(cleanSessionSecret, cleanAdminSecret);
+  const secretFingerprint = hashAdminSecret(cleanAdminSecret);
+
+  router.use((_req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  // CSRF check on mutating requests
+  router.use((req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+    if (fetchSite === 'cross-site') {
+      return res.status(403).json({ success: false, error: 'Cross-site request blocked.' });
+    }
+    const originHeader = String(req.headers.origin || '').trim();
+    if (originHeader) {
+      try {
+        const originHost = new URL(originHeader).host.toLowerCase();
+        const requestHost = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim().toLowerCase();
+        const configuredHost = getBaseUrl ? new URL(getBaseUrl(req)).host.toLowerCase() : '';
+        if (originHost !== requestHost && (!configuredHost || originHost !== configuredHost)) {
+          return res.status(403).json({ success: false, error: 'Invalid request origin.' });
+        }
+      } catch {
+        return res.status(403).json({ success: false, error: 'Invalid request origin.' });
+      }
+    }
+    return next();
+  });
+
+  function signAdminSession() {
+    const exp = Date.now() + ADMIN_SESSION_TTL_MS;
+    const payload = Buffer.from(
+      JSON.stringify({ typ: 'ops_session', sh: secretFingerprint, exp })
+    ).toString('base64url');
+    const sig = crypto.createHmac('sha256', signingKey).update(payload).digest('base64url');
+    return `${payload}.${sig}`;
+  }
+
+  function verifyAdminCookie(raw) {
+    if (!raw || typeof raw !== 'string') return false;
+    let decoded = raw;
+    try {
+      decoded = decodeURIComponent(raw);
+    } catch {
+      return false;
+    }
+    const [payload, sig] = decoded.split('.');
+    if (!payload || !sig) return false;
+    const expected = crypto.createHmac('sha256', signingKey).update(payload).digest('base64url');
+    const left = Buffer.from(sig);
+    const right = Buffer.from(expected);
+    if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return false;
+    try {
+      const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      if (data.typ !== 'ops_session' || data.sh !== secretFingerprint || !data.exp || Date.now() > data.exp) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function isAuthenticated(req) {
+    const cookieHeader = String(req.headers.cookie || '');
+    const raw = cookieHeader
+      .split(';')
+      .map(v => v.trim())
+      .find(v => v.startsWith(`${ADMIN_COOKIE_NAME}=`))
+      ?.slice(ADMIN_COOKIE_NAME.length + 1);
+    return verifyAdminCookie(raw);
+  }
+
+  function requireAdminSession(req, res, next) {
+    if (!cleanAdminSecret) {
+      return res.status(404).json({ success: false, error: 'Not found.' });
+    }
+    if (!isAuthenticated(req)) {
+      return res.status(401).json({ success: false, error: 'Administrator authentication required.' });
+    }
+    return next();
+  }
+
+  function getClientIp(req) {
+    return String(req.ip || req.socket?.remoteAddress || '').slice(0, 64) || null;
+  }
+
+  router.post('/auth/login', (req, res) => {
+    if (!cleanAdminSecret) {
+      return res.status(404).json({ success: false, error: 'Not found.' });
+    }
+    const provided = String(req.body?.secret || '');
+    const left = Buffer.from(provided);
+    const right = Buffer.from(cleanAdminSecret);
+    if (!provided || left.length !== right.length || !crypto.timingSafeEqual(left, right)) {
+      return res.status(401).json({ success: false, error: 'Invalid administrator secret.' });
+    }
+
+    res.cookie(ADMIN_COOKIE_NAME, signAdminSession(), {
+      httpOnly: true,
+      sameSite: 'strict',
+      secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
+      path: cookiePath,
+      maxAge: ADMIN_SESSION_TTL_MS
+    });
+    return res.json({ success: true, authenticated: true });
+  });
+
+  router.post('/auth/logout', (_req, res) => {
+    res.clearCookie(ADMIN_COOKIE_NAME, { path: cookiePath });
+    return res.json({ success: true });
+  });
+
+  router.get('/auth/me', requireAdminSession, (_req, res) => {
+    return res.json({ success: true, authenticated: true });
+  });
+
+  router.get('/overview', requireAdminSession, async (_req, res) => {
+    try {
+      const stats = await db.getAdminOverviewStats();
+      return res.json({ success: true, stats });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin overview error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to load overview stats.' });
+    }
+  });
+
+  router.get('/developers', requireAdminSession, async (req, res) => {
+    try {
+      const search = String(req.query.search || '').trim().slice(0, 120);
+      const rawStatus = String(req.query.status || 'all').toLowerCase();
+      const status = ['all', 'active', 'suspended'].includes(rawStatus) ? rawStatus : 'all';
+      const limit = Math.max(1, Math.min(Number(req.query.limit) || 50, 200));
+      const offset = Math.max(0, Number(req.query.offset) || 0);
+      const data = await db.listDevelopersForAdmin({ search, status, limit, offset });
+      return res.json({ success: true, ...data });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin list developers error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to list accounts.' });
+    }
+  });
+
+  router.get('/developers/:id', requireAdminSession, async (req, res) => {
+    try {
+      const details = await db.getDeveloperDetailsForAdmin(String(req.params.id || '').trim());
+      if (!details) {
+        return res.status(404).json({ success: false, error: 'Developer account not found.' });
+      }
+      return res.json({ success: true, ...details });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin developer detail error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to load account details.' });
+    }
+  });
+
+  router.post('/developers/:id/suspend', requireAdminSession, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const reason = String(req.body?.reason || '').trim().slice(0, 500);
+      const updated = await db.setDeveloperSuspension(id, { suspended: true, reason });
+      if (!updated) {
+        return res.status(404).json({ success: false, error: 'Developer account not found.' });
+      }
+      await db.recordAdminAuditLog({
+        action: 'suspend_account',
+        targetType: 'developer',
+        targetId: updated.id,
+        targetLabel: `${updated.name} <${updated.email}>`,
+        reason: reason || null,
+        ipAddress: getClientIp(req)
+      });
+      return res.json({ success: true, developer: updated });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin suspend developer error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to suspend account.' });
+    }
+  });
+
+  router.post('/developers/:id/unsuspend', requireAdminSession, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const reason = String(req.body?.reason || '').trim().slice(0, 500);
+      const updated = await db.setDeveloperSuspension(id, { suspended: false });
+      if (!updated) {
+        return res.status(404).json({ success: false, error: 'Developer account not found.' });
+      }
+      await db.recordAdminAuditLog({
+        action: 'unsuspend_account',
+        targetType: 'developer',
+        targetId: updated.id,
+        targetLabel: `${updated.name} <${updated.email}>`,
+        reason: reason || null,
+        ipAddress: getClientIp(req)
+      });
+      return res.json({ success: true, developer: updated });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin unsuspend developer error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to restore account.' });
+    }
+  });
+
+  router.post('/keys/:id/status', requireAdminSession, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const status = String(req.body?.status || '').trim().toLowerCase();
+      const reason = String(req.body?.reason || '').trim().slice(0, 500);
+      if (!['active', 'revoked'].includes(status)) {
+        return res.status(400).json({ success: false, error: 'Status must be active or revoked.' });
+      }
+      const updated = await db.adminSetApiKeyStatus(id, status);
+      if (!updated) {
+        return res.status(404).json({ success: false, error: 'Project API key not found.' });
+      }
+      await db.recordAdminAuditLog({
+        action: status === 'revoked' ? 'revoke_key' : 'restore_key',
+        targetType: 'api_key',
+        targetId: updated.id,
+        targetLabel: updated.siteName,
+        reason: reason || null,
+        ipAddress: getClientIp(req)
+      });
+      return res.json({
+        success: true,
+        project: {
+          id: updated.id,
+          siteName: updated.siteName,
+          status: updated.status
+        }
+      });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin key status error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to update API key status.' });
+    }
+  });
+
+  router.get('/audit-logs', requireAdminSession, async (req, res) => {
+    try {
+      const limit = Math.max(1, Math.min(Number(req.query.limit) || 50, 200));
+      const logs = await db.listAdminAuditLogs(limit);
+      return res.json({ success: true, logs });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin audit logs error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to load audit logs.' });
+    }
+  });
+
+  return router;
+}
+
+module.exports = {
+  createAdminRouter
+};

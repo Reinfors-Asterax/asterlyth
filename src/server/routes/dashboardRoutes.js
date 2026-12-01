@@ -208,10 +208,23 @@ function createDashboardRouter({
     return dev;
   }
 
+  function suspendedErrorMessage(developer) {
+    const base = 'This account has been suspended.';
+    return developer?.suspendedReason ? `${base} Reason: ${developer.suspendedReason}` : `${base} Please contact support.`;
+  }
+
   async function requireDeveloper(req, res, next) {
     const developer = await readSessionDeveloper(req);
     if (!developer) {
       return res.status(401).json({ success: false, error: 'Authentication required.' });
+    }
+    if (developer.status === 'suspended') {
+      res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_SUSPENDED',
+        error: suspendedErrorMessage(developer)
+      });
     }
     req.developer = developer;
     next();
@@ -272,6 +285,14 @@ function createDashboardRouter({
     if (!developer) {
       return res.status(401).json({ success: false, error: 'Invalid email or password.' });
     }
+    if (developer.status === 'suspended') {
+      res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_SUSPENDED',
+        error: suspendedErrorMessage(developer)
+      });
+    }
     setSessionCookie(req, res, developer);
     return res.json({ success: true, developer });
   });
@@ -285,7 +306,7 @@ function createDashboardRouter({
     const genericMessage = 'If an account exists for that email, a password reset link has been sent.';
     try {
       const developer = await db.findDeveloperByEmail(cleanEmail);
-      if (developer) {
+      if (developer && developer.status !== 'suspended') {
         const { token } = await db.createPasswordResetToken(developer.id);
         const baseUrl = getBaseUrl(req).replace(/\/+$/, '');
         const resetUrl = `${baseUrl}/dashboard?reset=${encodeURIComponent(token)}`;
@@ -318,6 +339,14 @@ function createDashboardRouter({
     const developer = await db.consumePasswordResetToken(token, password);
     if (!developer) {
       return res.status(400).json({ success: false, error: 'Reset link is invalid or has expired.' });
+    }
+    if (developer.status === 'suspended') {
+      res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_SUSPENDED',
+        error: suspendedErrorMessage(developer)
+      });
     }
 
     setSessionCookie(req, res, developer);
