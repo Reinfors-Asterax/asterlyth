@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ExternalLink, Menu, Plus, Shield } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Menu, Plus, Shield } from 'lucide-react';
 import { useColorScheme } from './lib/theme';
 import { useLanguage } from './lib/i18n';
 import { useDashboard } from './hooks/useDashboard';
@@ -151,6 +151,43 @@ export default function App() {
         </header>
 
         <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-7">
+          {d.developer?.deleteScheduledAt && (
+            <div
+              role="alert"
+              className="mb-6 rounded-[12px] border border-[#b42318]/25 dark:border-[#f87171]/30 bg-[#b42318]/8 dark:bg-[#f87171]/10 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5 text-xs text-[#912018] dark:text-[#fca5a5]">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
+                <div className="space-y-0.5">
+                  <p className="font-semibold">
+                    {d.developer.deleteInitiatedBy === 'admin'
+                      ? (lang === 'id' ? 'Akun dijadwalkan dihapus oleh administrator' : 'Account scheduled for permanent deletion by administrator')
+                      : (lang === 'id' ? 'Penghapusan akun dijadwalkan' : 'Account deletion scheduled')}
+                  </p>
+                  <p className="opacity-90">
+                    {lang === 'id' ? 'Akan dihapus permanen pada ' : 'Permanent deletion on '}
+                    <span className="font-mono font-medium">
+                      {new Date(d.developer.deleteScheduledAt).toLocaleString()}
+                    </span>
+                    {d.developer.deleteReason ? ` — ${d.developer.deleteReason}` : ''}
+                    {d.developer.deleteInitiatedBy === 'admin'
+                      ? (lang === 'id' ? '. Penghapusan ini tidak dapat dibatalkan.' : '. This action cannot be cancelled from your profile.')
+                      : ''}
+                  </p>
+                </div>
+              </div>
+              {d.developer.deleteInitiatedBy !== 'admin' && (
+                <button
+                  type="button"
+                  onClick={d.handleCancelAccountDeletion}
+                  className="shrink-0 h-8 px-3 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:opacity-90 cursor-pointer"
+                >
+                  {lang === 'id' ? 'Batalkan Penghapusan' : 'Cancel Deletion'}
+                </button>
+              )}
+            </div>
+          )}
+
           {d.activeProject && (
             <div className="mb-7">
               <h1 className="font-serif font-normal text-2xl sm:text-[1.75rem] leading-[1.15] tracking-[-0.02em] text-[#1c1814] dark:text-[#f3ede2]">
@@ -295,6 +332,8 @@ export default function App() {
         developer={d.developer}
         onUpdateProfile={d.handleUpdateProfile}
         onChangePassword={d.handleChangePassword}
+        onScheduleDeletion={d.handleScheduleAccountDeletion}
+        onCancelDeletion={d.handleCancelAccountDeletion}
       />
 
       <AuditLogModal

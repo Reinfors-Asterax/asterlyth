@@ -205,6 +205,10 @@ function createDashboardRouter({
     if (!parsed) return null;
     const dev = await db.findDeveloperById(parsed.id);
     if (!dev || Number(dev.tokenVersion || 1) !== parsed.tv) return null;
+    if (dev.deleteScheduledAt && Date.parse(dev.deleteScheduledAt) <= Date.now()) {
+      await db.permanentlyDeleteDeveloper(dev.id).catch(() => {});
+      return null;
+    }
     return dev;
   }
 
@@ -283,6 +287,10 @@ function createDashboardRouter({
     const { email, password } = req.body || {};
     const developer = await db.authenticateDeveloper({ email, password });
     if (!developer) {
+      return res.status(401).json({ success: false, error: 'Invalid email or password.' });
+    }
+    if (developer.deleteScheduledAt && Date.parse(developer.deleteScheduledAt) <= Date.now()) {
+      await db.permanentlyDeleteDeveloper(developer.id).catch(() => {});
       return res.status(401).json({ success: false, error: 'Invalid email or password.' });
     }
     if (developer.status === 'suspended') {
@@ -386,6 +394,57 @@ function createDashboardRouter({
       return res.status(401).json({ success: false, error: 'Current password is incorrect.' });
     }
     setSessionCookie(req, res, updated);
+    return res.json({ success: true, developer: updated });
+  });
+
+  router.post('/auth/delete-account', requireDeveloper, async (req, res) => {
+    const currentPassword = String(req.body?.currentPassword || '');
+    const verified = await db.authenticateDeveloper({ email: req.developer.email, password: currentPassword });
+    if (!verified) {
+      return res.status(401).json({ success: false, error: 'Current password is incorrect.' });
+    }
+    if (req.developer.deleteScheduledAt && req.developer.deleteInitiatedBy === 'admin') {
+      return res.status(409).json({
+        success: false,
+        code: 'ADMIN_DELETION_LOCKED',
+        error: 'Account deletion has already been scheduled by an administrator.'
+      });
+    }
+    const updated = await db.scheduleDeveloperDeletion(req.developer.id, {
+      initiatedBy: 'user',
+      graceDays: 7
+    });
+    if (mailer?.sendAccountDeletionNotice && updated) {
+      const baseUrl = getBaseUrl ? getBaseUrl(req).replace(/\/+$/, '') : '';
+      mailer.sendAccountDeletionNotice({
+        to: updated.email,
+        name: updated.name,
+        scheduledAt: updated.deleteScheduledAt,
+        initiatedBy: 'user',
+        dashboardUrl: baseUrl ? `${baseUrl}/dashboard` : ''
+      }).catch(err => console.error('[ASTERLYTH] Deletion email error:', err.message));
+    }
+    return res.json({ success: true, developer: updated });
+  });
+
+  router.post('/auth/cancel-deletion', requireDeveloper, async (req, res) => {
+    if (!req.developer.deleteScheduledAt) {
+      return res.status(400).json({ success: false, error: 'No account deletion is currently scheduled.' });
+    }
+    if (req.developer.deleteInitiatedBy === 'admin') {
+      return res.status(403).json({
+        success: false,
+        code: 'ADMIN_DELETION_LOCKED',
+        error: 'Account deletion was scheduled by an administrator and cannot be cancelled.'
+      });
+    }
+    const updated = await db.cancelDeveloperDeletion(req.developer.id);
+    if (mailer?.sendAccountDeletionCancelled && updated) {
+      mailer.sendAccountDeletionCancelled({
+        to: updated.email,
+        name: updated.name
+      }).catch(err => console.error('[ASTERLYTH] Deletion cancel email error:', err.message));
+    }
     return res.json({ success: true, developer: updated });
   });
 

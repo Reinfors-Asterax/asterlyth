@@ -320,6 +320,35 @@ export function useDashboard() {
     }
   }
 
+  async function handleScheduleAccountDeletion(currentPassword) {
+    try {
+      const res = await api('/api/dashboard/auth/delete-account', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword })
+      });
+      setDeveloper(res.developer);
+      notify('Account scheduled for deletion in 7 days. You can cancel anytime from Account Settings.');
+      return true;
+    } catch (err) {
+      notify(err.message);
+      return false;
+    }
+  }
+
+  async function handleCancelAccountDeletion() {
+    try {
+      const res = await api('/api/dashboard/auth/cancel-deletion', {
+        method: 'POST'
+      });
+      setDeveloper(res.developer);
+      notify('Scheduled account deletion has been cancelled.');
+      return true;
+    } catch (err) {
+      notify(err.message);
+      return false;
+    }
+  }
+
   async function handleCreateProject(e) {
     e.preventDefault();
     try {
@@ -570,6 +599,8 @@ export function useDashboard() {
     handleLogout,
     handleUpdateProfile,
     handleChangePassword,
+    handleScheduleAccountDeletion,
+    handleCancelAccountDeletion,
     handleCreateProject,
     handleUpdateProject,
     handleDeleteProject,

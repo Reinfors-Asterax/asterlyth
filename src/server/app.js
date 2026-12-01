@@ -62,13 +62,22 @@ function createApp({
   const app = express();
   app.set('trust proxy', trustProxy);
 
-  // Daily background retention cleanup (UU PDP Art. 43 / GDPR Art. 5(1)(e) / PDPA)
-  if (db && typeof db.purgeAllExpiredVerifications === 'function' && process.env.NODE_ENV !== 'test') {
-    const runRetentionPurge = () => {
-      db.purgeAllExpiredVerifications().catch(() => {});
-    };
-    setTimeout(runRetentionPurge, 60_000).unref();
-    setInterval(runRetentionPurge, 24 * 60 * 60 * 1000).unref();
+  // Daily background retention cleanup (UU PDP Art. 43 / GDPR Art. 5(1)(e) / PDPA) & scheduled account deletion purge
+  if (db && process.env.NODE_ENV !== 'test') {
+    if (typeof db.purgeAllExpiredVerifications === 'function') {
+      const runRetentionPurge = () => {
+        db.purgeAllExpiredVerifications().catch(() => {});
+      };
+      setTimeout(runRetentionPurge, 60_000).unref();
+      setInterval(runRetentionPurge, 24 * 60 * 60 * 1000).unref();
+    }
+    if (typeof db.purgeDueAccountDeletions === 'function') {
+      const runAccountPurge = () => {
+        db.purgeDueAccountDeletions().catch(() => {});
+      };
+      setTimeout(runAccountPurge, 30_000).unref();
+      setInterval(runAccountPurge, 60 * 60 * 1000).unref();
+    }
   }
 
   app.use((req, res, next) => {
@@ -200,6 +209,7 @@ function createApp({
       createAdminRouter({
         db,
         getBaseUrl,
+        mailer: resolvedMailer,
         adminSecret: cleanAdminSecret,
         sessionSecret,
         cookiePath: normalizedAdminPath
