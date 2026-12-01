@@ -30,8 +30,8 @@
 /* Reflect <meta name="color-scheme"> into CSS color-scheme and native browser UI theming */
 :root {
   color-scheme: light dark;
-  accent-color: light-dark(#171717, #10b981);
-  scrollbar-color: light-dark(#737373, #737373) light-dark(#f5f5f5, #171717);
+  accent-color: light-dark(#156946, #4cc38a);
+  scrollbar-color: light-dark(#8a8175, #635b50) light-dark(#f3ede3, #141210);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -43,7 +43,7 @@
 }
 
 ::selection {
-  background-color: light-dark(rgb(23 23 23 / 0.16), rgb(16 185 129 / 0.3));
+  background-color: light-dark(rgb(21 105 70 / 0.16), rgb(76 195 138 / 0.28));
 }
 
 /* Global keyboard focus visibility (WCAG 1.4.11 >= 3:1 via CanvasText) */

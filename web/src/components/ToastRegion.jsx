@@ -96,16 +96,16 @@ export function ToastRegion({ toast, onDismiss }) {
         className="asterlyth-toast"
       >
         {toast?.message && (
-          <div className="flex items-center gap-3 bg-neutral-900 dark:bg-neutral-800 border border-neutral-800 dark:border-neutral-700 text-white text-xs font-medium pl-4 pr-2.5 py-2.5 rounded-lg shadow-lg">
+          <div className="flex items-center gap-3 bg-[#1c1814] dark:bg-[#26221e] border border-[#f3ede2]/15 text-[#faf7f2] text-xs font-medium pl-4 pr-2.5 py-2.5 rounded-[10px] shadow-[0_12px_28px_rgba(20,18,16,0.28)]">
             <span>{toast.message}</span>
             <button
               type="button"
               {...({ popovertarget: toastId, popovertargetaction: 'hide' })}
               onClick={() => hideToast(true)}
               aria-label="Dismiss notification"
-              className="p-1 rounded-md text-neutral-400 hover:text-white hover:bg-neutral-800 dark:hover:bg-neutral-700 cursor-pointer shrink-0"
+              className="p-1 rounded-[6px] text-[#948b7e] hover:text-[#faf7f2] hover:bg-[#f3ede2]/10 cursor-pointer shrink-0"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>
           </div>
         )}

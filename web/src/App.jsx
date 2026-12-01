@@ -46,8 +46,8 @@ export default function App() {
 
   if (d.booting) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 text-xs font-medium">
-        Loading ASTERLYTH...
+      <div className="min-h-screen flex items-center justify-center bg-[#faf7f2] dark:bg-[#141210] text-[#635b50] dark:text-[#948b7e] text-xs font-mono">
+        {lang === 'id' ? 'Memuat Asterlyth...' : 'Loading Asterlyth...'}
       </div>
     );
   }
@@ -55,6 +55,8 @@ export default function App() {
   if (!d.developer) {
     return (
       <AuthScreen
+        lang={lang}
+        setLang={setLang}
         theme={theme}
         toggleTheme={toggleTheme}
         authMode={d.authMode}
@@ -78,7 +80,7 @@ export default function App() {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 flex">
+    <div className="min-h-screen bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] flex">
       <DashboardSidebar
         developer={d.developer}
         projects={d.projects}
@@ -100,27 +102,27 @@ export default function App() {
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 h-14 px-4 sm:px-6 lg:px-8 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-[#09090b]/90 backdrop-blur-sm flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-20 min-h-14 px-4 sm:px-6 lg:px-8 py-2 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2]/92 dark:bg-[#141210]/92 backdrop-blur-md flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              aria-label="Open navigation menu"
+              aria-label={lang === 'id' ? 'Buka menu navigasi' : 'Open navigation menu'}
               aria-expanded={drawerOpen}
-              className="lg:hidden p-1.5 -ml-1.5 rounded-md text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 cursor-pointer"
+              className="lg:hidden min-h-9 min-w-9 inline-flex items-center justify-center -ml-1.5 rounded-[8px] text-[#574f45] dark:text-[#b8afa2] hover:bg-[#f3ede3] dark:hover:bg-[#211e1a] transition-colors cursor-pointer"
             >
-              <Menu className="w-4 h-4" />
+              <Menu className="w-4 h-4" strokeWidth={1.5} />
             </button>
             <div className="flex items-center gap-2 text-xs min-w-0">
               {d.activeProject && (
                 <>
-                  <span className="text-zinc-500 dark:text-zinc-400 truncate max-w-[140px] sm:max-w-[200px]">
+                  <span className="text-[#635b50] dark:text-[#948b7e] truncate max-w-[140px] sm:max-w-[200px]">
                     {d.activeProject.siteName}
                   </span>
-                  <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">/</span>
+                  <span className="text-[#1c1814]/25 dark:text-[#f3ede2]/25" aria-hidden="true">/</span>
                 </>
               )}
-              <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+              <span className="font-medium text-[#1c1814] dark:text-[#f3ede2] truncate">
                 {d.activeProject ? (lang === 'id' ? activeNav.labelId : activeNav.label) : (lang === 'id' ? 'Mulai' : 'Get Started')}
               </span>
             </div>
@@ -131,57 +133,62 @@ export default function App() {
               <button
                 type="button"
                 onClick={d.handleLaunchTest}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] transition-colors cursor-pointer"
               >
-                <ExternalLink className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                <ExternalLink className="w-4 h-4 text-[#635b50] dark:text-[#948b7e]" strokeWidth={1.5} aria-hidden="true" />
                 <span className="hidden sm:inline">{lang === 'id' ? 'Uji UI Verifikasi' : 'Test Verify UI'}</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => d.setShowNewModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-9 px-3.5 py-1.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white text-[#faf7f2] dark:text-[#141210] text-xs font-medium transition-colors cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <Plus className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
               <span>{lang === 'id' ? 'Situs Baru' : 'New Website'}</span>
             </button>
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-7">
           {d.activeProject && (
-            <div className="mb-6">
-              <h1 className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+            <div className="mb-7">
+              <h1 className="font-serif font-normal text-2xl sm:text-[1.75rem] leading-[1.15] tracking-[-0.02em] text-[#1c1814] dark:text-[#f3ede2]">
                 {lang === 'id' ? activeNav.labelId : activeNav.label}
               </h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              <p className="text-sm text-[#574f45] dark:text-[#b8afa2] mt-1">
                 {lang === 'id' ? activeNav.subtitleId : activeNav.subtitle}
               </p>
             </div>
           )}
 
           {!d.activeProject ? (
-            <div className="max-w-lg mx-auto my-12 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/40 p-8 text-center">
-              <div className="w-10 h-10 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 flex items-center justify-center mx-auto mb-4">
-                <Shield className="w-5 h-5" />
+            <div className="max-w-lg mx-auto my-12 rounded-[14px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#fffdf9] dark:bg-[#1c1916] p-8 text-center">
+              <div className="w-11 h-11 rounded-[10px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#f3ede3] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] flex items-center justify-center mx-auto mb-4">
+                <Shield className="w-5 h-5" strokeWidth={1.5} />
               </div>
-              <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Create your first website project</h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto mt-1.5 mb-5 leading-relaxed">
-                Each website gets an isolated Site Key, API Key, fingerprint database, and customizable risk scoring policy.
+              <h1 className="font-serif font-normal text-2xl text-[#1c1814] dark:text-[#f3ede2]">
+                {lang === 'id' ? 'Buat proyek situs pertama Anda' : 'Create your first website project'}
+              </h1>
+              <p className="text-sm text-[#574f45] dark:text-[#b8afa2] max-w-sm mx-auto mt-2 mb-6 leading-relaxed">
+                {lang === 'id'
+                  ? 'Setiap situs mendapat Site Key, API Key, database jejak perangkat, dan aturan skor risiko terpisah.'
+                  : 'Each website gets an isolated Site Key, API Key, fingerprint database, and customizable risk scoring policy.'}
               </p>
               <button
                 type="button"
                 onClick={() => d.setShowNewModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-10 px-4 py-2 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
-                New Website Project
+                <Plus className="w-4 h-4" strokeWidth={1.5} />
+                {lang === 'id' ? 'Proyek Situs Baru' : 'New Website Project'}
               </button>
             </div>
           ) : (
             <div key={`${tab}-${d.activeId || 'none'}`} className="asterlyth-animate-in">
               {tab === 'overview' && (
                 <OverviewTab
+                  lang={lang}
                   projects={d.projects}
                   activeProject={d.activeProject}
                   setActiveId={d.setActiveId}
@@ -215,6 +222,7 @@ export default function App() {
 
               {tab === 'whitelist' && (
                 <WhitelistTab
+                  lang={lang}
                   whitelist={d.whitelist}
                   wlForm={d.wlForm}
                   setWlForm={d.setWlForm}
@@ -225,6 +233,7 @@ export default function App() {
 
               {tab === 'sdk' && (
                 <SdkTab
+                  lang={lang}
                   activeProject={d.activeProject}
                   origin={origin}
                   webhookInput={d.webhookInput}
@@ -240,6 +249,7 @@ export default function App() {
 
               {tab === 'logs' && (
                 <LogsTab
+                  lang={lang}
                   activeProject={d.activeProject}
                   ipInput={d.ipInput}
                   setIpInput={d.setIpInput}

@@ -153,79 +153,82 @@ export function DashboardSidebar({
   }
 
   function renderContent(isMobile = false) {
+    const isId = lang === 'id';
     return (
-      <div className="flex flex-col h-full bg-zinc-50 dark:bg-zinc-950 border-r border-zinc-200/80 dark:border-zinc-800/80">
+      <div className="flex flex-col h-full bg-[#f3ede3] dark:bg-[#1a1714] border-r border-[#1c1814]/10 dark:border-[#f3ede2]/10">
         {/* Brand */}
-        <div className="h-14 px-4 flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800 shrink-0">
-          <a href="/" className="inline-flex items-center gap-2 text-zinc-900 dark:text-zinc-100 rounded-md">
+        <div className="h-14 px-4 flex items-center justify-between border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 shrink-0">
+          <a href="/" className="inline-flex items-center gap-2.5 text-[#1c1814] dark:text-[#f3ede2] rounded-[6px]">
             <BrandLogo size="sm" />
-            <span className="text-sm font-semibold tracking-wide">ASTERLYTH</span>
+            <span className="text-base font-medium tracking-tight">Asterlyth</span>
           </a>
           {isMobile && (
             <button
               type="button"
               autoFocus
               onClick={() => setDrawerOpen(false)}
-              aria-label="Close navigation menu"
-              className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 cursor-pointer"
+              aria-label={isId ? 'Tutup menu navigasi' : 'Close navigation menu'}
+              className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-[6px] text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] hover:bg-[#1c1814]/6 dark:hover:bg-[#f3ede2]/8 cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
           )}
         </div>
 
         {/* Project Switcher */}
-        <div className="p-3 border-b border-zinc-200/80 dark:border-zinc-800">
-          <div className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1 mb-1.5">
-            Project
+        <div className="p-3.5 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+          <div className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] px-1 mb-2">
+            {isId ? 'Proyek' : 'Project'}
           </div>
           <div className="flex items-center gap-1.5">
             {projects.length > 0 ? (
               <select
-                aria-label="Active website project"
+                aria-label={isId ? 'Proyek situs aktif' : 'Active website project'}
                 value={activeId || ''}
                 onChange={e => setActiveId(e.target.value)}
-                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-medium bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-800 rounded-md"
+                className="flex-1 min-w-0 min-h-9 px-2.5 py-1.5 text-xs font-medium bg-[#fffdf9] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 rounded-[8px]"
               >
                 {projects.map(p => (
                   <option key={p.id} value={p.id}>{p.siteName}</option>
                 ))}
               </select>
             ) : (
-              <span className="flex-1 text-xs text-zinc-500 dark:text-zinc-400 px-1">No projects yet</span>
+              <span className="flex-1 text-xs text-[#635b50] dark:text-[#948b7e] px-1">
+                {isId ? 'Belum ada proyek' : 'No projects yet'}
+              </span>
             )}
             {activeProject && (
               <button
                 type="button"
                 onClick={() => { setDrawerOpen(false); onOpenProjectSettings(); }}
-                aria-label="Project settings"
-                title="Project settings"
-                className="p-1.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+                aria-label={isId ? 'Pengaturan proyek' : 'Project settings'}
+                title={isId ? 'Pengaturan proyek' : 'Project settings'}
+                className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-[8px] bg-[#fffdf9] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#574f45] dark:text-[#b8afa2] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] transition-colors cursor-pointer shrink-0"
               >
-                <Settings className="w-3.5 h-3.5" />
+                <Settings className="w-4 h-4" strokeWidth={1.5} />
               </button>
             )}
             <button
               type="button"
               onClick={() => { setDrawerOpen(false); onNewProject(); }}
-              aria-label="New website project"
-              title="New website project"
-              className="p-1.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+              aria-label={isId ? 'Proyek situs baru' : 'New website project'}
+              title={isId ? 'Proyek situs baru' : 'New website project'}
+              className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-[8px] bg-[#fffdf9] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] transition-colors cursor-pointer shrink-0"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
         </div>
 
         {/* Grouped Navigation */}
-        <nav aria-label="Dashboard sections" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        <nav aria-label={isId ? 'Bagian dasbor' : 'Dashboard sections'} className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
           {activeProject ? (
             NAV_GROUPS.map(group => (
               <div key={group.label}>
-                <div className="px-2 mb-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                  {lang === 'id' ? group.labelId : group.label}
+                <div className="px-2.5 mb-2 text-xs font-mono text-[#635b50] dark:text-[#948b7e]">
+                  {isId ? group.labelId : group.label}
                 </div>
-                <ul className="space-y-0.5">
+                <ul className="space-y-1">
                   {group.items.map(item => {
                     const Icon = item.icon;
                     const active = tab === item.id;
@@ -235,14 +238,20 @@ export function DashboardSidebar({
                           type="button"
                           aria-current={active ? 'page' : undefined}
                           onClick={() => handleNavClick(item.id)}
-                          className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                          className={`w-full min-h-9 flex items-center gap-2.5 px-2.5 py-2 rounded-[8px] text-sm font-medium cursor-pointer transition-colors ${
                             active
-                              ? 'bg-zinc-200/80 dark:bg-zinc-800/90 text-zinc-950 dark:text-zinc-50 font-semibold'
-                              : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-900 hover:text-zinc-900 dark:hover:text-zinc-200'
+                              ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_1px_2px_rgba(28,24,20,0.04)]'
+                              : 'text-[#574f45] dark:text-[#b8afa2] border border-transparent hover:bg-[#1c1814]/5 dark:hover:bg-[#f3ede2]/6 hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
                           }`}
                         >
-                          <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-zinc-900 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`} aria-hidden="true" />
-                          <span>{lang === 'id' ? item.labelId : item.label}</span>
+                          <Icon
+                            className={`w-4 h-4 shrink-0 ${
+                              active ? 'text-[#156946] dark:text-[#4cc38a]' : 'text-[#635b50] dark:text-[#948b7e]'
+                            }`}
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                          <span>{isId ? item.labelId : item.label}</span>
                         </button>
                       </li>
                     );
@@ -251,33 +260,35 @@ export function DashboardSidebar({
               </div>
             ))
           ) : (
-            <p className="px-2 text-xs text-zinc-500 dark:text-zinc-400">
-              Create your first website project to unlock monitoring and policies.
+            <p className="px-2.5 text-xs text-[#635b50] dark:text-[#948b7e] leading-relaxed">
+              {isId
+                ? 'Buat proyek situs pertama untuk membuka pantauan dan aturan proteksi.'
+                : 'Create your first website project to unlock monitoring and policies.'}
             </p>
           )}
         </nav>
 
         {/* Account Footer */}
-        <div className="p-3 border-t border-zinc-200/80 dark:border-zinc-800 space-y-2 shrink-0">
+        <div className="p-3.5 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10 space-y-2.5 shrink-0">
           <button
             type="button"
             onClick={() => { setDrawerOpen(false); onOpenAccountSettings(); }}
-            className="w-full flex items-center gap-2.5 px-1.5 py-1 rounded-md hover:bg-zinc-200/60 dark:hover:bg-zinc-900 text-left cursor-pointer"
-            title="Account settings"
+            className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-[8px] hover:bg-[#1c1814]/5 dark:hover:bg-[#f3ede2]/6 text-left transition-colors cursor-pointer"
+            title={isId ? 'Pengaturan akun' : 'Account settings'}
           >
-            <span className="w-7 h-7 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-semibold flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-full bg-[#1c1814] dark:bg-[#2a2621] text-[#faf7f2] dark:text-[#f3ede2] text-xs font-medium flex items-center justify-center shrink-0">
               {initials}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">{developer.name}</div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">{developer.email}</div>
+              <div className="text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] truncate">{developer.name}</div>
+              <div className="text-xs text-[#635b50] dark:text-[#948b7e] truncate">{developer.email}</div>
             </div>
           </button>
-          <div className="flex items-center gap-1.5 pt-1">
+          <div className="flex items-center gap-1.5">
             <LanguageSwitcher
               lang={lang}
               setLang={setLang}
-              label="Language"
+              label={isId ? 'Bahasa' : 'Language'}
               compact
               placement="up"
               align="left"
@@ -286,19 +297,19 @@ export function DashboardSidebar({
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer"
+              className="flex-1 min-h-8 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] text-xs font-medium text-[#1c1814] dark:text-[#e7dfd3] transition-colors cursor-pointer"
             >
-              {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
-              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+              {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-[#e0a458]" strokeWidth={1.5} /> : <Moon className="w-3.5 h-3.5" strokeWidth={1.5} />}
+              <span>{theme === 'dark' ? (isId ? 'Terang' : 'Light') : (isId ? 'Gelap' : 'Dark')}</span>
             </button>
             <button
               type="button"
               onClick={onLogout}
-              aria-label="Sign out"
-              title="Sign out"
-              className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+              aria-label={isId ? 'Keluar' : 'Sign out'}
+              title={isId ? 'Keluar' : 'Sign out'}
+              className="min-h-8 min-w-8 inline-flex items-center justify-center px-2 py-1.5 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] text-xs font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] transition-colors cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>
           </div>
         </div>

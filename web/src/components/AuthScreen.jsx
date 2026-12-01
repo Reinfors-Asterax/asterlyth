@@ -1,8 +1,11 @@
 import React, { useId, useState } from 'react';
 import { ArrowLeft, Eye, EyeOff, Moon, Sun } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 export function AuthScreen({
+  lang = 'en',
+  setLang,
   theme,
   toggleTheme,
   authMode,
@@ -20,6 +23,7 @@ export function AuthScreen({
   const nameId = useId();
   const emailId = useId();
   const passwordId = useId();
+  const isId = lang === 'id';
 
   const isRecovery = authMode === 'forgot' || authMode === 'reset';
 
@@ -30,49 +34,71 @@ export function AuthScreen({
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-neutral-100 dark:bg-neutral-950 p-4">
-      <div className="asterlyth-animate-in w-full max-w-md bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200/80 dark:border-neutral-800 shadow-md p-7">
-        <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen flex items-center justify-center bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] p-4">
+      <div className="asterlyth-animate-in w-full max-w-md bg-[#fffdf9] dark:bg-[#1c1916] rounded-[16px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-7">
+        <div className="flex items-center justify-between gap-3 mb-6">
+          <div className="flex items-center gap-3 min-w-0">
             <a
               href="/"
-              aria-label="Back to ASTERLYTH home"
-              className="shrink-0 rounded-xl shadow"
+              aria-label={isId ? 'Kembali ke beranda Asterlyth' : 'Back to Asterlyth home'}
+              className="shrink-0 rounded-[10px]"
             >
               <BrandLogo size="xl" />
             </a>
-            <div>
-              <h1 className="text-lg font-bold tracking-wide text-neutral-900 dark:text-neutral-100">ASTERLYTH</h1>
-              <p className="text-xs text-neutral-500 dark:text-neutral-400">Anti-Bot, Browser Integrity &amp; Device Verification</p>
+            <div className="min-w-0">
+              <h1 className="font-serif font-normal text-2xl leading-none text-[#1c1814] dark:text-[#f3ede2]">Asterlyth</h1>
+              <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-1">
+                {isId ? 'Dasbor developer & verifikasi perangkat' : 'Developer dashboard & device verification'}
+              </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            className="p-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 cursor-pointer"
-          >
-            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {setLang && (
+              <LanguageSwitcher
+                lang={lang}
+                setLang={setLang}
+                label={isId ? 'Bahasa' : 'Language'}
+                compact
+                placement="down"
+                align="right"
+              />
+            )}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-[#574f45] dark:text-[#e7dfd3] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-[#e0a458]" strokeWidth={1.5} /> : <Moon className="w-4 h-4" strokeWidth={1.5} />}
+            </button>
+          </div>
         </div>
 
         {!isRecovery ? (
-          <div className="grid grid-cols-2 gap-1 bg-neutral-100 dark:bg-neutral-800 p-1 rounded-lg mb-5">
+          <div className="grid grid-cols-2 gap-1 bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-1 rounded-[10px] mb-5">
             <button
               type="button"
               aria-pressed={authMode === 'login'}
               onClick={() => switchMode('login')}
-              className={`py-2 text-xs font-semibold rounded-md cursor-pointer ${authMode === 'login' ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-sm' : 'text-neutral-500 dark:text-neutral-400'}`}
+              className={`min-h-9 py-2 text-xs font-medium rounded-[8px] transition-colors cursor-pointer ${
+                authMode === 'login'
+                  ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] shadow-[0_1px_2px_rgba(28,24,20,0.06)]'
+                  : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+              }`}
             >
-              Sign In
+              {isId ? 'Masuk' : 'Sign In'}
             </button>
             <button
               type="button"
               aria-pressed={authMode === 'register'}
               onClick={() => switchMode('register')}
-              className={`py-2 text-xs font-semibold rounded-md cursor-pointer ${authMode === 'register' ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-sm' : 'text-neutral-500 dark:text-neutral-400'}`}
+              className={`min-h-9 py-2 text-xs font-medium rounded-[8px] transition-colors cursor-pointer ${
+                authMode === 'register'
+                  ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] shadow-[0_1px_2px_rgba(28,24,20,0.06)]'
+                  : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+              }`}
             >
-              Create Account
+              {isId ? 'Buat Akun' : 'Create Account'}
             </button>
           </div>
         ) : (
@@ -80,39 +106,41 @@ export function AuthScreen({
             <button
               type="button"
               onClick={() => switchMode('login')}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 cursor-pointer mb-2"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer mb-2"
             >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              Back to Sign In
+              <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+              {isId ? 'Kembali ke Masuk' : 'Back to Sign In'}
             </button>
-            <h2 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
-              {authMode === 'forgot' ? 'Reset your password' : 'Choose a new password'}
-            </h2>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+            <h2 className="font-serif font-normal text-xl text-[#1c1814] dark:text-[#f3ede2]">
               {authMode === 'forgot'
-                ? 'Enter your developer email and we will send a one-time reset link.'
-                : 'Enter a new password to regain access to your developer dashboard.'}
+                ? (isId ? 'Reset kata sandi' : 'Reset your password')
+                : (isId ? 'Buat kata sandi baru' : 'Choose a new password')}
+            </h2>
+            <p className="text-xs text-[#574f45] dark:text-[#b8afa2] mt-1">
+              {authMode === 'forgot'
+                ? (isId ? 'Masukkan email developer Anda untuk menerima tautan reset sekali pakai.' : 'Enter your developer email and we will send a one-time reset link.')
+                : (isId ? 'Masukkan kata sandi baru untuk kembali mengakses dasbor.' : 'Enter a new password to regain access to your developer dashboard.')}
             </p>
           </div>
         )}
 
         {authError && (
-          <div role="alert" className="mb-4 px-3 py-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300">
+          <div role="alert" className="mb-4 px-3.5 py-2.5 rounded-[8px] bg-[#b91c1c]/8 dark:bg-[#e5484d]/12 border border-[#b91c1c]/25 dark:border-[#e5484d]/30 text-xs text-[#991b1b] dark:text-[#fca5a5]">
             {authError}
           </div>
         )}
 
         {authNotice && (
-          <div role="status" className="mb-4 px-3 py-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-xs text-emerald-800 dark:text-emerald-200">
+          <div role="status" className="mb-4 px-3.5 py-2.5 rounded-[8px] bg-[#156946]/8 dark:bg-[#4cc38a]/12 border border-[#156946]/25 dark:border-[#4cc38a]/30 text-xs text-[#156946] dark:text-[#86efac]">
             {authNotice}
           </div>
         )}
 
-        <form onSubmit={onSubmit} className="space-y-3.5">
+        <form onSubmit={onSubmit} className="space-y-4">
           {authMode === 'register' && (
             <div>
-              <label htmlFor={nameId} className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
-                Developer / Organization
+              <label htmlFor={nameId} className="block text-xs font-medium text-[#574f45] dark:text-[#b8afa2] mb-1.5">
+                {isId ? 'Nama Developer / Organisasi' : 'Developer / Organization'}
               </label>
               <input
                 id={nameId}
@@ -124,15 +152,15 @@ export function AuthScreen({
                 value={authForm.name}
                 onChange={e => setAuthForm({ ...authForm, name: e.target.value })}
                 placeholder="Acme Corp"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:border-neutral-900 dark:focus:border-emerald-500"
+                className="w-full px-3 py-2 text-sm rounded-[8px] border border-[#1c1814]/25 dark:border-[#f3ede2]/18 bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
               />
             </div>
           )}
 
           {authMode !== 'reset' && (
             <div>
-              <label htmlFor={emailId} className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
-                Email Address
+              <label htmlFor={emailId} className="block text-xs font-medium text-[#574f45] dark:text-[#b8afa2] mb-1.5">
+                {isId ? 'Alamat Email' : 'Email Address'}
               </label>
               <input
                 id={emailId}
@@ -145,24 +173,26 @@ export function AuthScreen({
                 value={authForm.email}
                 onChange={e => setAuthForm({ ...authForm, email: e.target.value })}
                 placeholder="dev@example.com"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:border-neutral-900 dark:focus:border-emerald-500"
+                className="w-full px-3 py-2 text-sm rounded-[8px] border border-[#1c1814]/25 dark:border-[#f3ede2]/18 bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
               />
             </div>
           )}
 
           {authMode !== 'forgot' && (
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label htmlFor={passwordId} className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-                  {authMode === 'reset' ? 'New Password' : 'Password'}
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor={passwordId} className="block text-xs font-medium text-[#574f45] dark:text-[#b8afa2]">
+                  {authMode === 'reset'
+                    ? (isId ? 'Kata Sandi Baru' : 'New Password')
+                    : (isId ? 'Kata Sandi' : 'Password')}
                 </label>
                 {authMode === 'login' && (
                   <button
                     type="button"
                     onClick={() => switchMode('forgot')}
-                    className="text-xs font-medium text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-emerald-400 cursor-pointer"
+                    className="text-xs font-medium text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
                   >
-                    Forgot password?
+                    {isId ? 'Lupa kata sandi?' : 'Forgot password?'}
                   </button>
                 )}
               </div>
@@ -177,17 +207,17 @@ export function AuthScreen({
                   required
                   value={authForm.password}
                   onChange={e => setAuthForm({ ...authForm, password: e.target.value })}
-                  placeholder="Minimum 6 characters"
-                  className="w-full pl-3 pr-10 py-2 text-sm rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:border-neutral-900 dark:focus:border-emerald-500"
+                  placeholder={isId ? 'Minimal 6 karakter' : 'Minimum 6 characters'}
+                  className="w-full pl-3 pr-10 py-2 text-sm rounded-[8px] border border-[#1c1814]/25 dark:border-[#f3ede2]/18 bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(v => !v)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? (isId ? 'Sembunyikan kata sandi' : 'Hide password') : (isId ? 'Tampilkan kata sandi' : 'Show password')}
                   aria-pressed={showPassword}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-[6px] text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPassword ? <EyeOff className="w-4 h-4" strokeWidth={1.5} /> : <Eye className="w-4 h-4" strokeWidth={1.5} />}
                 </button>
               </div>
             </div>
@@ -197,12 +227,12 @@ export function AuthScreen({
             type="submit"
             disabled={authLoading}
             aria-busy={authLoading}
-            className="w-full py-2.5 rounded-lg bg-neutral-900 dark:bg-emerald-600 hover:bg-neutral-800 dark:hover:bg-emerald-500 disabled:opacity-55 disabled:cursor-not-allowed text-white text-xs font-semibold uppercase tracking-wider shadow cursor-pointer"
+            className="w-full min-h-11 py-2.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-55 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer"
           >
-            {authMode === 'login' && (authLoading ? 'Signing In...' : 'Sign In')}
-            {authMode === 'register' && (authLoading ? 'Creating Account...' : 'Create Developer Account')}
-            {authMode === 'forgot' && (authLoading ? 'Sending Reset Link...' : 'Send Reset Link')}
-            {authMode === 'reset' && (authLoading ? 'Updating Password...' : 'Update Password')}
+            {authMode === 'login' && (authLoading ? (isId ? 'Masuk...' : 'Signing In...') : (isId ? 'Masuk' : 'Sign In'))}
+            {authMode === 'register' && (authLoading ? (isId ? 'Membuat Akun...' : 'Creating Account...') : (isId ? 'Buat Akun Developer' : 'Create Developer Account'))}
+            {authMode === 'forgot' && (authLoading ? (isId ? 'Mengirim Tautan...' : 'Sending Reset Link...') : (isId ? 'Kirim Tautan Reset' : 'Send Reset Link'))}
+            {authMode === 'reset' && (authLoading ? (isId ? 'Memperbarui...' : 'Updating Password...') : (isId ? 'Perbarui Kata Sandi' : 'Update Password'))}
           </button>
         </form>
       </div>

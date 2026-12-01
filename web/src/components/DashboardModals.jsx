@@ -78,7 +78,7 @@ export function NewProjectModal({ open, onClose, newProj, setNewProj, onSubmit }
       className="asterlyth-dialog"
       style={{ '--dialog-max-w': '28rem' }}
     >
-      <div className="bg-white dark:bg-zinc-900 rounded-xl border border-neutral-200 dark:border-zinc-800 shadow-lg w-full p-6">
+      <div className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[14px] border border-[#1c1814]/15 dark:border-[#f3ede2]/12 shadow-lg w-full p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h1 id={titleId} className="text-base font-bold text-neutral-900 dark:text-neutral-100">
@@ -171,7 +171,7 @@ export function ConfirmDialog({ config, onClose }) {
       style={{ '--dialog-max-w': '26rem' }}
     >
       {config && (
-        <div className="bg-white dark:bg-zinc-900 rounded-xl border border-neutral-200 dark:border-zinc-800 shadow-lg w-full p-6 space-y-4">
+        <div className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[14px] border border-[#1c1814]/15 dark:border-[#f3ede2]/12 shadow-lg w-full p-6 space-y-4">
           <div>
             <h1 id={titleId} className="text-base font-bold text-neutral-900 dark:text-neutral-100">
               {config.title}
@@ -235,7 +235,7 @@ export function AuditLogModal({
       style={{ '--dialog-max-w': '42rem' }}
     >
       {selectedLog && (
-        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-neutral-200 dark:border-zinc-800 shadow-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5">
+        <div className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[16px] border border-[#1c1814]/15 dark:border-[#f3ede2]/12 shadow-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h1 id={titleId} className="text-base font-bold text-neutral-900 dark:text-neutral-100">
@@ -403,7 +403,7 @@ export function ProjectSettingsModal({ open, onClose, project, onSave, onDelete 
       style={{ '--dialog-max-w': '28rem' }}
     >
       {project && (
-        <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-lg w-full p-6 space-y-5">
+        <div className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[14px] border border-[#1c1814]/15 dark:border-[#f3ede2]/12 shadow-lg w-full p-6 space-y-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h1 id={titleId} className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -523,7 +523,7 @@ export function AccountSettingsModal({ open, onClose, developer, onUpdateProfile
       style={{ '--dialog-max-w': '28rem' }}
     >
       {developer && (
-        <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-lg w-full p-6 space-y-5">
+        <div className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[14px] border border-[#1c1814]/15 dark:border-[#f3ede2]/12 shadow-lg w-full p-6 space-y-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h1 id={titleId} className="text-base font-semibold text-zinc-900 dark:text-zinc-100">

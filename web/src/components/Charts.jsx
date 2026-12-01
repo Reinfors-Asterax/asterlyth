@@ -1,36 +1,43 @@
 import React, { memo, useId } from 'react';
 
-export const GreenBarChart = memo(function GreenBarChart({ title, subtitle, data = [], labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] }) {
+export const GreenBarChart = memo(function GreenBarChart({
+  title,
+  subtitle,
+  data = [],
+  labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+  className = '',
+  heightClass = 'h-48'
+}) {
   const max = Math.max(10, ...data);
   const steps = [max, Math.round(max / 2), 0];
 
   return (
-    <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 flex flex-col justify-between">
+    <section className={`bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 flex flex-col justify-between ${className}`}>
       <div className="flex items-baseline justify-between gap-2">
         <div>
-          <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{title}</h2>
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">{subtitle}</p>
+          <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">{title}</h2>
+          <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5">{subtitle}</p>
         </div>
       </div>
 
-      <div className="mt-4 flex gap-3 items-end h-32">
-        <div className="flex flex-col justify-between h-full text-[10px] font-mono text-zinc-400 dark:text-zinc-500 pr-1 pb-5 tabular-nums select-none">
+      <div className={`mt-5 flex gap-3 items-end ${heightClass}`}>
+        <div className="flex flex-col justify-between h-full text-xs font-mono text-[#635b50] dark:text-[#948b7e] pr-1 pb-6 tabular-nums select-none">
           {steps.map((s, i) => <span key={i}>{s}</span>)}
         </div>
         <div className="flex-1 flex flex-col h-full">
-          <div className="relative flex-1 flex items-end justify-between gap-2 border-b border-zinc-200/80 dark:border-zinc-800 px-1">
-            <div className="absolute inset-x-0 top-0 border-t border-dashed border-zinc-200/70 dark:border-zinc-800/80 pointer-events-none" />
-            <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-zinc-200/70 dark:border-zinc-800/80 pointer-events-none" />
+          <div className="relative flex-1 flex items-end justify-between gap-2 border-b border-[#1c1814]/12 dark:border-[#f3ede2]/12 px-1">
+            <div className="absolute inset-x-0 top-0 border-t border-dashed border-[#1c1814]/10 dark:border-[#f3ede2]/10 pointer-events-none" />
+            <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-[#1c1814]/10 dark:border-[#f3ede2]/10 pointer-events-none" />
             {data.map((val, idx) => {
               const pct = val > 0 ? Math.max(6, Math.round((val / max) * 100)) : 2;
               return (
                 <div key={idx} className="flex-1 flex flex-col items-center justify-end h-full group relative">
                   <div
                     style={{ height: `${pct}%` }}
-                    className={`w-full max-w-[24px] rounded-t-xs transition-colors duration-150 ${
+                    className={`w-full max-w-[28px] rounded-t-[4px] transition-colors duration-150 ${
                       val > 0
-                        ? 'bg-zinc-900/85 dark:bg-emerald-500/80 group-hover:bg-zinc-900 dark:group-hover:bg-emerald-400'
-                        : 'bg-zinc-200 dark:bg-zinc-800'
+                        ? 'bg-[#156946]/85 dark:bg-[#4cc38a]/80 group-hover:bg-[#156946] dark:group-hover:bg-[#4cc38a]'
+                        : 'bg-[#1c1814]/10 dark:bg-[#f3ede2]/10'
                     }`}
                     title={`${labels[idx] || ''}: ${val}`}
                   />
@@ -40,7 +47,7 @@ export const GreenBarChart = memo(function GreenBarChart({ title, subtitle, data
           </div>
           <div className="flex justify-between gap-2 px-1 pt-2">
             {labels.map((lbl, idx) => (
-              <span key={idx} className="flex-1 text-center text-[10px] font-mono text-zinc-400 dark:text-zinc-500">
+              <span key={idx} className="flex-1 text-center text-xs font-mono text-[#635b50] dark:text-[#948b7e]">
                 {lbl}
               </span>
             ))}
@@ -51,11 +58,20 @@ export const GreenBarChart = memo(function GreenBarChart({ title, subtitle, data
   );
 });
 
-export const GreenLineChart = memo(function GreenLineChart({ title, subtitle, data = [], labels = [], tone = 'emerald' }) {
+export const GreenLineChart = memo(function GreenLineChart({
+  title,
+  subtitle,
+  data = [],
+  labels = [],
+  tone = 'emerald',
+  headerRight = null,
+  className = '',
+  heightClass = 'h-48'
+}) {
   const gradId = useId();
   const max = Math.max(10, ...data);
   const w = 320;
-  const h = 104;
+  const h = 136;
   const padX = 6;
   const padY = 8;
   const usableW = w - padX * 2;
@@ -72,17 +88,20 @@ export const GreenLineChart = memo(function GreenLineChart({ title, subtitle, da
     ? `M ${points[0].x},${padY + usableH} L ${points.map(p => `${p.x},${p.y}`).join(' L ')} L ${points[points.length - 1].x},${padY + usableH} Z`
     : '';
   const steps = [max, Math.round(max / 2), 0];
-  const strokeColor = tone === 'amber' ? '#d97706' : '#10b981';
+  const strokeColor = tone === 'amber' ? '#b45309' : '#156946';
 
   return (
-    <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 flex flex-col justify-between">
-      <div>
-        <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{title}</h2>
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">{subtitle}</p>
+    <section className={`bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 flex flex-col justify-between ${className}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">{title}</h2>
+          <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5">{subtitle}</p>
+        </div>
+        {headerRight}
       </div>
 
-      <div className="mt-4 flex gap-2.5 items-stretch h-32">
-        <div className="flex flex-col justify-between text-[10px] font-mono text-zinc-400 dark:text-zinc-500 pb-5 tabular-nums select-none">
+      <div className={`mt-5 flex gap-3 items-stretch ${heightClass}`}>
+        <div className="flex flex-col justify-between text-xs font-mono text-[#635b50] dark:text-[#948b7e] pb-6 tabular-nums select-none">
           {steps.map((s, i) => <span key={i}>{s}</span>)}
         </div>
         <div className="flex-1 flex flex-col">
@@ -94,15 +113,15 @@ export const GreenLineChart = memo(function GreenLineChart({ title, subtitle, da
                   <stop offset="100%" stopColor={strokeColor} stopOpacity="0" />
                 </linearGradient>
               </defs>
-              <line x1="0" y1={padY} x2={w} y2={padY} className="stroke-zinc-200/80 dark:stroke-zinc-800" strokeDasharray="3 3" />
-              <line x1="0" y1={padY + usableH / 2} x2={w} y2={padY + usableH / 2} className="stroke-zinc-200/80 dark:stroke-zinc-800" strokeDasharray="3 3" />
-              <line x1="0" y1={padY + usableH} x2={w} y2={padY + usableH} className="stroke-zinc-200 dark:stroke-zinc-800" />
+              <line x1="0" y1={padY} x2={w} y2={padY} className="stroke-[#1c1814]/10 dark:stroke-[#f3ede2]/10" strokeDasharray="3 3" />
+              <line x1="0" y1={padY + usableH / 2} x2={w} y2={padY + usableH / 2} className="stroke-[#1c1814]/10 dark:stroke-[#f3ede2]/10" strokeDasharray="3 3" />
+              <line x1="0" y1={padY + usableH} x2={w} y2={padY + usableH} className="stroke-[#1c1814]/14 dark:stroke-[#f3ede2]/14" />
               {areaPath && <path d={areaPath} fill={`url(#${gradId})`} />}
               {points.length > 1 && (
                 <polyline
                   fill="none"
                   stroke={strokeColor}
-                  strokeWidth="1.75"
+                  strokeWidth="2"
                   points={polyline}
                   vectorEffect="non-scaling-stroke"
                 />
@@ -112,10 +131,10 @@ export const GreenLineChart = memo(function GreenLineChart({ title, subtitle, da
                   key={i}
                   cx={p.x}
                   cy={p.y}
-                  r="2.5"
+                  r="2.75"
                   fill={strokeColor}
-                  className="stroke-white dark:stroke-zinc-900"
-                  strokeWidth="1.2"
+                  className="stroke-[#fffdf9] dark:stroke-[#1c1916]"
+                  strokeWidth="1.25"
                 >
                   <title>{`${p.label}: ${p.val}`}</title>
                 </circle>
@@ -124,7 +143,7 @@ export const GreenLineChart = memo(function GreenLineChart({ title, subtitle, da
           </div>
           <div className="flex justify-between pt-2 px-1">
             {labels.map((lbl, idx) => (
-              <span key={idx} className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500">{lbl}</span>
+              <span key={idx} className="text-xs font-mono text-[#635b50] dark:text-[#948b7e]">{lbl}</span>
             ))}
           </div>
         </div>
