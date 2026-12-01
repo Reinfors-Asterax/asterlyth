@@ -2,6 +2,7 @@ import React, { useDeferredValue, useId, useMemo, useState } from 'react';
 import { Search, Trash2 } from 'lucide-react';
 
 export function WhitelistTab({
+  lang = 'en',
   whitelist,
   wlForm,
   setWlForm,
@@ -13,6 +14,7 @@ export function WhitelistTab({
   const deferredSearch = useDeferredValue(search);
   const valueId = useId();
   const noteId = useId();
+  const isId = lang === 'id';
 
   const filtered = useMemo(() => whitelist.filter(entry => {
     if (typeFilter !== 'all' && entry.type !== typeFilter) return false;
@@ -27,11 +29,15 @@ export function WhitelistTab({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
       {/* Left 1/3: Add Rule */}
-      <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-4">
+      <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-4">
         <div>
-          <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Add Allowlist Rule</h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Bypass VPN, alt-account, and risk checks for trusted IPs, devices, or users.
+          <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
+            {isId ? 'Tambah Aturan Daftar Izin' : 'Add Allowlist Rule'}
+          </h2>
+          <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-1 leading-relaxed">
+            {isId
+              ? 'Lewati cek VPN, akun ganda, dan skor risiko untuk IP, perangkat, atau pengguna tepercaya.'
+              : 'Bypass VPN, alt-account, and risk checks for trusted IPs, devices, or users.'}
           </p>
         </div>
 
@@ -41,14 +47,16 @@ export function WhitelistTab({
             onAddWhitelist(wlForm);
             setWlForm({ ...wlForm, value: '', note: '' });
           }}
-          className="space-y-3.5"
+          className="space-y-4"
         >
           <div>
-            <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Rule Type</span>
-            <div className="grid grid-cols-3 gap-1 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-0.5">
+            <span className="block text-xs font-medium text-[#574f45] dark:text-[#b8afa2] mb-1.5">
+              {isId ? 'Jenis Aturan' : 'Rule Type'}
+            </span>
+            <div className="grid grid-cols-3 gap-1 rounded-[8px] bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-1">
               {[
-                { id: 'ip', label: 'IP Address' },
-                { id: 'device', label: 'Device ID' },
+                { id: 'ip', label: isId ? 'Alamat IP' : 'IP Address' },
+                { id: 'device', label: isId ? 'Perangkat' : 'Device ID' },
                 { id: 'user', label: 'User ID' }
               ].map(t => (
                 <button
@@ -56,10 +64,10 @@ export function WhitelistTab({
                   type="button"
                   aria-pressed={wlForm.type === t.id}
                   onClick={() => setWlForm({ ...wlForm, type: t.id })}
-                  className={`py-1.5 text-xs font-medium rounded-sm cursor-pointer ${
+                  className={`min-h-8 py-1.5 text-xs font-medium rounded-[6px] transition-colors cursor-pointer ${
                     wlForm.type === t.id
-                      ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs'
-                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] shadow-[0_1px_2px_rgba(28,24,20,0.06)]'
+                      : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
                   }`}
                 >
                   {t.label}
@@ -69,8 +77,12 @@ export function WhitelistTab({
           </div>
 
           <div>
-            <label htmlFor={valueId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              {wlForm.type === 'ip' ? 'IP Address' : wlForm.type === 'device' ? 'Hardware Fingerprint' : 'User ID'}
+            <label htmlFor={valueId} className="block text-xs font-medium text-[#574f45] dark:text-[#b8afa2] mb-1.5">
+              {wlForm.type === 'ip'
+                ? (isId ? 'Alamat IP' : 'IP Address')
+                : wlForm.type === 'device'
+                  ? (isId ? 'Hash Perangkat' : 'Hardware Fingerprint')
+                  : 'User ID'}
             </label>
             <input
               id={valueId}
@@ -87,13 +99,13 @@ export function WhitelistTab({
                     ? 'hw_a1b2c3d4...'
                     : 'user_123'
               }
-              className="w-full px-3 py-1.5 text-xs font-mono bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 rounded-md"
+              className="w-full min-h-9 px-3 py-1.5 text-xs font-mono bg-[#faf7f2] dark:bg-[#141210] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-[8px]"
             />
           </div>
 
           <div>
-            <label htmlFor={noteId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Reason / Note (Optional)
+            <label htmlFor={noteId} className="block text-xs font-medium text-[#574f45] dark:text-[#b8afa2] mb-1.5">
+              {isId ? 'Catatan (Opsional)' : 'Reason / Note (Optional)'}
             </label>
             <input
               id={noteId}
@@ -101,101 +113,107 @@ export function WhitelistTab({
               type="text"
               value={wlForm.note}
               onChange={e => setWlForm({ ...wlForm, note: e.target.value })}
-              placeholder="Office VPN, QA Engineer"
-              className="w-full px-3 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 rounded-md"
+              placeholder={isId ? 'VPN kantor, tim QA' : 'Office VPN, QA Engineer'}
+              className="w-full min-h-9 px-3 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#141210] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-[8px]"
             />
           </div>
 
           <button
             type="submit"
-            className="w-full py-2 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-md text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
+            className="w-full min-h-10 py-2 bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] rounded-[8px] text-xs font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer"
           >
-            Add Rule
+            {isId ? 'Tambah Aturan' : 'Add Rule'}
           </button>
         </form>
       </section>
 
       {/* Right 2/3: Active Allowlist Rules */}
-      <section className="lg:col-span-2 bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 overflow-hidden">
-        <div className="px-4 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+      <section className="lg:col-span-2 bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Active Rules</h2>
-            <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
+            <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
+              {isId ? 'Aturan Aktif' : 'Active Rules'}
+            </h2>
+            <span className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] tabular-nums">
               ({whitelist.length})
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label="Filter whitelist rules by type"
+              aria-label={isId ? 'Filter aturan berdasarkan jenis' : 'Filter whitelist rules by type'}
               value={typeFilter}
               onChange={e => setTypeFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 rounded-md"
+              className="min-h-9 px-2.5 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]"
             >
-              <option value="all">All Types</option>
+              <option value="all">{isId ? 'Semua Jenis' : 'All Types'}</option>
               <option value="ip">IP</option>
-              <option value="device">Device</option>
+              <option value="device">{isId ? 'Perangkat' : 'Device'}</option>
               <option value="user">User</option>
             </select>
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#635b50] dark:text-[#948b7e] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.5} />
               <input
                 type="search"
-                aria-label="Search whitelist rules"
+                aria-label={isId ? 'Cari aturan daftar izin' : 'Search whitelist rules'}
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                placeholder="Search value or note..."
-                className="pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 rounded-md"
+                placeholder={isId ? 'Cari nilai atau catatan...' : 'Search value or note...'}
+                className="min-h-9 pl-8 pr-3 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-[8px]"
               />
             </div>
           </div>
         </div>
 
         {filtered.length === 0 ? (
-          <div className="py-12 px-4 text-center">
-            <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-              {whitelist.length === 0 ? 'No allowlist rules configured' : 'No rules match your filter'}
-            </p>
-            <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-1">
+          <div className="py-12 px-5 text-center">
+            <p className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
               {whitelist.length === 0
-                ? 'Add a trusted IP, hardware ID, or user on the left, or allowlist directly from Audit Log details.'
-                : 'Try clearing the search box or switching the type filter.'}
+                ? (isId ? 'Belum ada aturan daftar izin' : 'No allowlist rules configured')
+                : (isId ? 'Tidak ada aturan yang cocok' : 'No rules match your filter')}
+            </p>
+            <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-1">
+              {whitelist.length === 0
+                ? (isId
+                    ? 'Tambahkan IP, ID perangkat, atau pengguna di panel kiri, atau langsung dari detail Log Aktivitas.'
+                    : 'Add a trusted IP, hardware ID, or user on the left, or allowlist directly from Audit Log details.')
+                : (isId ? 'Coba hapus kata pencarian atau ganti filter jenis.' : 'Try clearing the search box or switching the type filter.')}
             </p>
           </div>
         ) : (
-          <div tabIndex={0} role="region" aria-label="Active allowlist rules table" className="table-wrapper">
+          <div tabIndex={0} role="region" aria-label={isId ? 'Tabel aturan daftar izin aktif' : 'Active allowlist rules table'} className="table-wrapper">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-500 dark:text-zinc-400 border-b border-zinc-200/80 dark:border-zinc-800">
-                  <th className="py-2.5 px-4 font-medium">Type</th>
-                  <th className="py-2.5 px-4 font-medium">Value</th>
-                  <th className="py-2.5 px-4 font-medium">Note</th>
-                  <th className="py-2.5 px-4 font-medium">Added</th>
-                  <th className="py-2.5 px-4 font-medium text-right">Action</th>
+                <tr className="bg-[#f3ede3]/70 dark:bg-[#211e1a] text-xs font-medium text-[#635b50] dark:text-[#948b7e] border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+                  <th className="py-2.5 px-5 font-medium">{isId ? 'Jenis' : 'Type'}</th>
+                  <th className="py-2.5 px-4 font-medium">{isId ? 'Nilai' : 'Value'}</th>
+                  <th className="py-2.5 px-4 font-medium">{isId ? 'Catatan' : 'Note'}</th>
+                  <th className="py-2.5 px-4 font-medium">{isId ? 'Ditambahkan' : 'Added'}</th>
+                  <th className="py-2.5 px-5 font-medium text-right">{isId ? 'Aksi' : 'Action'}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/70">
+              <tbody className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
                 {filtered.map(entry => (
-                  <tr key={entry.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/35">
-                    <td className="py-2.5 px-4">
-                      <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-mono uppercase text-[10px]">
+                  <tr key={entry.id} className="hover:bg-[#f3ede3]/40 dark:hover:bg-[#26221e]/60 transition-colors">
+                    <td className="py-3 px-5">
+                      <span className="px-2 py-0.5 rounded-[4px] bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">
                         {entry.type}
                       </span>
                     </td>
-                    <td className="py-2.5 px-4 font-mono text-zinc-900 dark:text-zinc-100">{entry.value}</td>
-                    <td className="py-2.5 px-4 text-zinc-500 dark:text-zinc-400">{entry.note || '—'}</td>
-                    <td className="py-2.5 px-4 text-zinc-500 dark:text-zinc-400 tabular-nums">
+                    <td className="py-3 px-4 font-mono text-[#1c1814] dark:text-[#f3ede2]">{entry.value}</td>
+                    <td className="py-3 px-4 text-[#574f45] dark:text-[#b8afa2]">{entry.note || '—'}</td>
+                    <td className="py-3 px-4 text-[#635b50] dark:text-[#948b7e] tabular-nums">
                       {entry.created_at ? new Date(entry.created_at).toLocaleDateString() : '—'}
                     </td>
-                    <td className="py-2.5 px-4 text-right">
+                    <td className="py-3 px-5 text-right">
                       <button
                         type="button"
                         onClick={() => onRemoveWhitelist(entry.id)}
-                        aria-label={`Remove allowlist rule for ${entry.value}`}
-                        className="inline-flex items-center p-1 rounded-md text-zinc-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
-                        title="Remove rule"
+                        aria-label={`${isId ? 'Hapus aturan daftar izin untuk' : 'Remove allowlist rule for'} ${entry.value}`}
+                        className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-[6px] text-[#635b50] dark:text-[#948b7e] hover:text-[#b91c1c] dark:hover:text-[#e5484d] hover:bg-[#b91c1c]/8 dark:hover:bg-[#e5484d]/12 transition-colors cursor-pointer"
+                        title={isId ? 'Hapus aturan' : 'Remove rule'}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" strokeWidth={1.5} />
                       </button>
                     </td>
                   </tr>

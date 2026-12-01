@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { GreenBarChart, GreenLineChart } from './Charts';
 
 export function OverviewTab({
+  lang = 'en',
   projects,
   activeProject,
   setActiveId,
@@ -18,62 +19,79 @@ export function OverviewTab({
   projectLoading,
   onSelectLog
 }) {
+  const [secondaryMetric, setSecondaryMetric] = useState('risk'); // risk | threats
+  const isId = lang === 'id';
+
   return (
     <div className="space-y-6">
       {/* Unified 4-column KPI strip */}
-      <dl className="grid grid-cols-2 lg:grid-cols-4 rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900/50 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/80 dark:divide-zinc-800">
-        <div className="p-4 sm:p-5">
-          <dt className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Total Verifications</dt>
-          <dd className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 tabular-nums">{total}</span>
-            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">{passRate}% pass</span>
+      <dl className="grid grid-cols-2 lg:grid-cols-4 rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 bg-[#fffdf9] dark:bg-[#1c1916] divide-y lg:divide-y-0 lg:divide-x divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
+        <div className="p-5">
+          <dt className="text-xs font-medium text-[#635b50] dark:text-[#948b7e]">
+            {isId ? 'Total Verifikasi' : 'Total Verifications'}
+          </dt>
+          <dd className="mt-2 flex items-baseline gap-2.5">
+            <span className="font-serif font-normal text-3xl leading-none text-[#1c1814] dark:text-[#f3ede2] tabular-nums">{total}</span>
+            <span className="text-xs font-mono text-[#156946] dark:text-[#4cc38a] tabular-nums">
+              {passRate}% {isId ? 'lolos' : 'pass'}
+            </span>
           </dd>
         </div>
 
-        <div className="p-4 sm:p-5">
-          <dt className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Clean Passed</dt>
-          <dd className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 tabular-nums">{stats.passed || 0}</span>
-            <span className="text-xs text-zinc-500 dark:text-zinc-400">verified devices</span>
+        <div className="p-5">
+          <dt className="text-xs font-medium text-[#635b50] dark:text-[#948b7e]">
+            {isId ? 'Lolos Bersih' : 'Clean Passed'}
+          </dt>
+          <dd className="mt-2 flex items-baseline gap-2.5">
+            <span className="font-serif font-normal text-3xl leading-none text-[#1c1814] dark:text-[#f3ede2] tabular-nums">{stats.passed || 0}</span>
+            <span className="text-xs text-[#635b50] dark:text-[#948b7e]">
+              {isId ? 'perangkat terverifikasi' : 'verified devices'}
+            </span>
           </dd>
         </div>
 
-        <div className="p-4 sm:p-5">
-          <dt className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Flagged Review</dt>
-          <dd className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 tabular-nums">{stats.review || 0}</span>
-            <span className="text-xs text-amber-600 dark:text-amber-400 tabular-nums">avg {stats.avgRiskScore || 0}/100</span>
+        <div className="p-5">
+          <dt className="text-xs font-medium text-[#635b50] dark:text-[#948b7e]">
+            {isId ? 'Perlu Tinjauan' : 'Flagged Review'}
+          </dt>
+          <dd className="mt-2 flex items-baseline gap-2.5">
+            <span className="font-serif font-normal text-3xl leading-none text-[#1c1814] dark:text-[#f3ede2] tabular-nums">{stats.review || 0}</span>
+            <span className="text-xs font-mono text-[#b45309] dark:text-[#e0a458] tabular-nums">
+              {isId ? 'rata-rata' : 'avg'} {stats.avgRiskScore || 0}/100
+            </span>
           </dd>
         </div>
 
-        <div className="p-4 sm:p-5">
-          <dt className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Blocked Threats</dt>
-          <dd className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 tabular-nums">{stats.blocked || 0}</span>
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
-              {stats.vpnCount || 0} VPN · {stats.altCount || 0} Alt
+        <div className="p-5">
+          <dt className="text-xs font-medium text-[#635b50] dark:text-[#948b7e]">
+            {isId ? 'Diblokir' : 'Blocked Threats'}
+          </dt>
+          <dd className="mt-2 flex items-baseline gap-2.5">
+            <span className="font-serif font-normal text-3xl leading-none text-[#1c1814] dark:text-[#f3ede2] tabular-nums">{stats.blocked || 0}</span>
+            <span className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] tabular-nums">
+              {stats.vpnCount || 0} VPN · {stats.altCount || 0} {isId ? 'Ganda' : 'Alt'}
             </span>
           </dd>
         </div>
       </dl>
 
-      {/* Time-Series Range Toggle + 3 Charts */}
+      {/* Time-Series Range Toggle + Asymmetric 2/3 + 1/3 Charts */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Daily activity ({analyticsDays} days)
+          <span className="text-xs font-mono text-[#635b50] dark:text-[#948b7e]">
+            {isId ? `Aktivitas harian (${analyticsDays} hari)` : `Daily activity (${analyticsDays} days)`}
           </span>
-          <div className="inline-flex rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-0.5 text-xs">
+          <div className="inline-flex rounded-[8px] bg-[#f3ede3] dark:bg-[#211e1a] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-0.5 text-xs">
             {[7, 30].map(days => (
               <button
                 key={days}
                 type="button"
                 aria-pressed={analyticsDays === days}
                 onClick={() => setAnalyticsDays(days)}
-                className={`px-2.5 py-1 rounded-sm font-medium cursor-pointer tabular-nums ${
+                className={`min-h-7 px-3 py-1 rounded-[6px] font-mono cursor-pointer tabular-nums transition-colors ${
                   analyticsDays === days
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs'
-                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    ? 'bg-[#fffdf9] dark:bg-[#2a2621] text-[#1c1814] dark:text-[#f3ede2] font-medium shadow-[0_1px_2px_rgba(28,24,20,0.06)]'
+                    : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
                 }`}
               >
                 {days}d
@@ -84,52 +102,85 @@ export function OverviewTab({
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <GreenBarChart
-            title="Verification Volume"
-            subtitle={`Checks per day (${analyticsDays}d)`}
+            className="lg:col-span-2"
+            title={isId ? 'Volume Verifikasi' : 'Verification Volume'}
+            subtitle={isId ? `Jumlah cek per hari (${analyticsDays}h)` : `Checks per day (${analyticsDays}d)`}
             data={barSeries}
             labels={riskLabels}
           />
           <GreenLineChart
-            title="Average Risk Score"
-            subtitle={`Overall avg ${stats.avgRiskScore || 0}/100`}
-            data={riskSeries}
+            title={
+              secondaryMetric === 'risk'
+                ? (isId ? 'Rata-rata Skor Risiko' : 'Average Risk Score')
+                : (isId ? 'Ditinjau & Diblokir' : 'Flagged & Blocked')
+            }
+            subtitle={
+              secondaryMetric === 'risk'
+                ? (isId ? `Rata-rata total ${stats.avgRiskScore || 0}/100` : `Overall avg ${stats.avgRiskScore || 0}/100`)
+                : (isId ? 'Jumlah tinjau + blokir harian' : 'Daily review + blocked count')
+            }
+            data={secondaryMetric === 'risk' ? riskSeries : threatSeries}
             labels={riskLabels}
-            tone="emerald"
-          />
-          <GreenLineChart
-            title="Flagged & Blocked"
-            subtitle="Daily review + blocked count"
-            data={threatSeries}
-            labels={riskLabels}
-            tone="amber"
+            tone={secondaryMetric === 'risk' ? 'emerald' : 'amber'}
+            headerRight={
+              <div className="inline-flex rounded-[6px] bg-[#f3ede3] dark:bg-[#211e1a] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-0.5 text-xs shrink-0">
+                <button
+                  type="button"
+                  aria-pressed={secondaryMetric === 'risk'}
+                  onClick={() => setSecondaryMetric('risk')}
+                  className={`px-2 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                    secondaryMetric === 'risk'
+                      ? 'bg-[#fffdf9] dark:bg-[#2a2621] text-[#1c1814] dark:text-[#f3ede2]'
+                      : 'text-[#635b50] dark:text-[#948b7e]'
+                  }`}
+                >
+                  {isId ? 'Skor' : 'Risk'}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={secondaryMetric === 'threats'}
+                  onClick={() => setSecondaryMetric('threats')}
+                  className={`px-2 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                    secondaryMetric === 'threats'
+                      ? 'bg-[#fffdf9] dark:bg-[#2a2621] text-[#1c1814] dark:text-[#f3ede2]'
+                      : 'text-[#635b50] dark:text-[#948b7e]'
+                  }`}
+                >
+                  {isId ? 'Blokir' : 'Threats'}
+                </button>
+              </div>
+            }
           />
         </div>
       </div>
 
       {/* Bottom Grid: 2/3 Projects Table + 1/3 Recent Events */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <section className="lg:col-span-2 bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 overflow-hidden">
-          <div className="px-4 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-3">
+        <section className="lg:col-span-2 bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Protected Websites</h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
-                {projects.length} {projects.length === 1 ? 'project' : 'projects'} configured
+              <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
+                {isId ? 'Situs Terlindungi' : 'Protected Websites'}
+              </h2>
+              <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5 tabular-nums">
+                {projects.length}{' '}
+                {isId ? 'proyek aktif' : (projects.length === 1 ? 'project configured' : 'projects configured')}
               </p>
             </div>
           </div>
 
-          <div tabIndex={0} role="region" aria-label="Protected websites table" className="table-wrapper">
+          <div tabIndex={0} role="region" aria-label={isId ? 'Tabel situs terlindungi' : 'Protected websites table'} className="table-wrapper">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="bg-zinc-50/80 dark:bg-zinc-900/90 text-xs font-medium text-zinc-500 dark:text-zinc-400 border-b border-zinc-200/80 dark:border-zinc-800">
-                  <th className="py-2.5 px-4 font-medium">Website</th>
+                <tr className="bg-[#f3ede3]/70 dark:bg-[#211e1a] text-xs font-medium text-[#635b50] dark:text-[#948b7e] border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+                  <th className="py-2.5 px-5 font-medium">{isId ? 'Situs' : 'Website'}</th>
                   <th className="py-2.5 px-4 font-medium">Status</th>
-                  <th className="py-2.5 px-4 font-medium">Checks</th>
-                  <th className="py-2.5 px-4 font-medium">Blocked</th>
-                  <th className="py-2.5 px-4 font-medium w-40">Pass Rate</th>
+                  <th className="py-2.5 px-4 font-medium">{isId ? 'Total Cek' : 'Checks'}</th>
+                  <th className="py-2.5 px-4 font-medium">{isId ? 'Diblokir' : 'Blocked'}</th>
+                  <th className="py-2.5 px-5 font-medium w-40">{isId ? 'Rasio Lolos' : 'Pass Rate'}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/70">
+              <tbody className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
                 {projects.map(p => {
                   const ps = p.stats || {};
                   const pTotal = ps.total || 0;
@@ -142,11 +193,11 @@ export function OverviewTab({
                       onClick={() => setActiveId(p.id)}
                       className={`cursor-pointer transition-colors ${
                         isSelected
-                          ? 'bg-zinc-50 dark:bg-zinc-800/50'
-                          : 'hover:bg-zinc-50/60 dark:hover:bg-zinc-800/30'
+                          ? 'bg-[#f3ede3]/60 dark:bg-[#26221e]'
+                          : 'hover:bg-[#f3ede3]/35 dark:hover:bg-[#211e1a]/70'
                       }`}
                     >
-                      <td className="py-3 px-4 font-medium text-zinc-900 dark:text-zinc-100">
+                      <td className="py-3 px-5 font-medium text-[#1c1814] dark:text-[#f3ede2]">
                         <button
                           type="button"
                           onClick={e => { e.stopPropagation(); setActiveId(p.id); }}
@@ -154,8 +205,8 @@ export function OverviewTab({
                           className="inline-flex items-center gap-2 text-left rounded cursor-pointer"
                         >
                           <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                              isSelected ? 'bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              isSelected ? 'bg-[#156946] dark:bg-[#4cc38a]' : 'bg-[#1c1814]/20 dark:bg-[#f3ede2]/20'
                             }`}
                             aria-hidden="true"
                           />
@@ -163,21 +214,21 @@ export function OverviewTab({
                         </button>
                       </td>
                       <td className="py-3 px-4 text-xs">
-                        <span className={isPaused ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-500 dark:text-zinc-400'}>
-                          {isPaused ? 'Paused' : 'Active'}
+                        <span className={isPaused ? 'text-[#b45309] dark:text-[#e0a458]' : 'text-[#635b50] dark:text-[#948b7e]'}>
+                          {isPaused ? (isId ? 'Dijeda' : 'Paused') : (isId ? 'Aktif' : 'Active')}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-zinc-600 dark:text-zinc-300 tabular-nums">{pTotal}</td>
-                      <td className="py-3 px-4 text-zinc-600 dark:text-zinc-300 tabular-nums">{ps.blocked || 0}</td>
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 font-mono text-[#574f45] dark:text-[#b8afa2] tabular-nums">{pTotal}</td>
+                      <td className="py-3 px-4 font-mono text-[#574f45] dark:text-[#b8afa2] tabular-nums">{ps.blocked || 0}</td>
+                      <td className="py-3 px-5">
                         <div className="flex items-center gap-2.5">
-                          <div className="flex-1 h-1.5 bg-zinc-200/80 dark:bg-zinc-800 rounded-full overflow-hidden">
+                          <div className="flex-1 h-1.5 bg-[#1c1814]/10 dark:bg-[#f3ede2]/10 rounded-full overflow-hidden">
                             <div
                               style={{ width: `${pct}%` }}
-                              className={`h-full rounded-full ${pct >= 70 ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                              className={`h-full rounded-full ${pct >= 70 ? 'bg-[#156946] dark:bg-[#4cc38a]' : 'bg-[#b45309] dark:bg-[#e0a458]'}`}
                             />
                           </div>
-                          <span className="text-xs font-mono text-zinc-600 dark:text-zinc-300 w-9 text-right tabular-nums">
+                          <span className="text-xs font-mono text-[#574f45] dark:text-[#b8afa2] w-9 text-right tabular-nums">
                             {pct}%
                           </span>
                         </div>
@@ -191,54 +242,67 @@ export function OverviewTab({
         </section>
 
         {/* Right 1/3: Clickable Recent Events */}
-        <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 overflow-hidden flex flex-col">
-          <div className="px-4 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800">
-            <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Recent Events</h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+        <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden flex flex-col">
+          <div className="px-5 py-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+            <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
+              {isId ? 'Aktivitas Terbaru' : 'Recent Events'}
+            </h2>
+            <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5 truncate">
               {activeProject.siteName}
             </p>
           </div>
 
           {projectLoading ? (
-            <div className="p-4 space-y-3" aria-busy="true">
+            <div className="p-5 space-y-3" aria-busy="true">
               {[1, 2, 3, 4].map(n => (
-                <div key={n} className="h-8 rounded bg-zinc-100 dark:bg-zinc-800/70 animate-pulse" />
+                <div key={n} className="h-9 rounded-[6px] bg-[#f3ede3] dark:bg-[#26221e] animate-pulse" />
               ))}
             </div>
           ) : logs.length === 0 ? (
-            <p className="text-xs text-zinc-400 dark:text-zinc-500 py-10 px-4 text-center">
-              No verification events recorded yet.
+            <p className="text-xs text-[#635b50] dark:text-[#948b7e] py-10 px-5 text-center">
+              {isId ? 'Belum ada catatan verifikasi.' : 'No verification events recorded yet.'}
             </p>
           ) : (
-            <ul className="divide-y divide-zinc-100 dark:divide-zinc-800/70">
+            <ul className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
               {logs.slice(0, 6).map(item => {
                 const dotColor =
                   item.status === 'passed'
-                    ? 'bg-emerald-500'
+                    ? 'bg-[#156946] dark:bg-[#4cc38a]'
                     : item.status === 'review'
-                      ? 'bg-amber-500'
-                      : 'bg-red-500';
+                      ? 'bg-[#b45309] dark:bg-[#e0a458]'
+                      : 'bg-[#b91c1c] dark:bg-[#e5484d]';
+                const statusLabel =
+                  item.status === 'passed'
+                    ? (isId ? 'lolos' : 'passed')
+                    : item.status === 'review'
+                      ? (isId ? 'tinjau' : 'review')
+                      : (isId ? 'blokir' : 'blocked');
                 return (
                   <li key={item.id}>
                     <button
                       type="button"
                       onClick={() => onSelectLog?.(item)}
-                      className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer"
+                      className="w-full px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#f3ede3]/50 dark:hover:bg-[#26221e]/70 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
                         <div className="min-w-0">
-                          <div className="text-xs font-mono font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                          <div className="text-xs font-mono font-medium text-[#1c1814] dark:text-[#f3ede2] truncate">
                             {item.user_id}
                           </div>
-                          <div className="text-xs text-zinc-400 dark:text-zinc-500 tabular-nums">
+                          <div className="text-xs text-[#635b50] dark:text-[#948b7e] tabular-nums">
                             {new Date(item.verified_at).toLocaleString()}
                           </div>
                         </div>
                       </div>
-                      <span className="text-xs font-mono text-zinc-600 dark:text-zinc-300 tabular-nums shrink-0">
-                        {item.risk_score}/100
-                      </span>
+                      <div className="text-right shrink-0">
+                        <div className="text-xs font-mono text-[#1c1814] dark:text-[#f3ede2] tabular-nums">
+                          {item.risk_score}/100
+                        </div>
+                        <div className="text-xs font-mono text-[#635b50] dark:text-[#948b7e]">
+                          {statusLabel}
+                        </div>
+                      </div>
                     </button>
                   </li>
                 );

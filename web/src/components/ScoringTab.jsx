@@ -279,7 +279,7 @@ export function ScoringTab({
       )}
 
       {/* Quick Presets Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg bg-white dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-[12px] bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/12 dark:border-[#f3ede2]/10">
         <div className="flex items-center gap-2.5">
           <span className="w-7 h-7 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0">
             <Shield className="w-3.5 h-3.5" aria-hidden="true" />
@@ -328,7 +328,7 @@ export function ScoringTab({
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         {/* Left Column: Hard Policies & Thresholds */}
-        <section className="bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-5">
+        <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-5">
           <div>
             <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{c.accessTitle}</h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -504,7 +504,7 @@ export function ScoringTab({
         </section>
 
         {/* Right Column: Toggleable Detection Rules & Weights */}
-        <section className="lg:col-span-2 bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-6">
+        <section className="lg:col-span-2 bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200/70 dark:border-zinc-800">
             <div className="flex items-start gap-2.5">
               <span className="w-7 h-7 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0 mt-0.5">
