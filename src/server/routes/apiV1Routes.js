@@ -264,6 +264,20 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
     });
   });
 
+  // Erase all verification & allowlist records for a User ID (UU PDP Art. 8 / GDPR Art. 17 / CCPA)
+  router.delete('/users/:userId', requireApiKey, async (req, res) => {
+    const userId = String(req.params.userId || '').trim();
+    if (!userId) {
+      return res.status(400).json({ success: false, error: 'Parameter "userId" is required.' });
+    }
+    const deleted = await db.deleteVerificationsByUser(req.apiKeyRecord.id, userId);
+    return res.json({
+      success: true,
+      userId,
+      deleted
+    });
+  });
+
   return router;
 }
 

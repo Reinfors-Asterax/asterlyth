@@ -30,11 +30,13 @@ export function SdkTab({
 
   const browserSnippet = `<script src="${origin}/sdk/asterlyth.js" defer></script>
 <!-- Drop inside your <form> (auto-fills input[name="asterlyth-token"]) -->
+<!-- Use data-mode="interactive" for click-to-verify consent-first mode -->
 <div class="asterlyth-widget"
   data-sitekey="${siteKey}"
   data-baseurl="${origin}"
   data-mode="managed"
-  data-theme="auto">
+  data-theme="auto"
+  data-lang="auto">
 </div>`;
 
   const nodeSnippet = `const { AsterlythClient } = require('./sdk/node');
@@ -48,7 +50,10 @@ const check = await asterlyth.siteVerify({
   token: req.body['asterlyth-token'],
   userId: user.id // optional
 });
-if (check.status === 'blocked') throw new Error('Blocked');`;
+if (check.status === 'blocked') throw new Error('Blocked');
+
+// On user account deletion (UU PDP / GDPR / CCPA erasure):
+await asterlyth.deleteUser(user.id);`;
 
   const realNodeSnippet = nodeSnippet.replace(displayedApiKey, activeProject.apiKey);
 
@@ -60,7 +65,11 @@ curl -H "Authorization: Bearer ${displayedApiKey}" \\
 curl -X POST ${origin}/api/v1/siteverify \\
   -H "Authorization: Bearer ${displayedApiKey}" \\
   -H "Content-Type: application/json" \\
-  -d '{"token":"vtk_...","userId":"user_123"}'`;
+  -d '{"token":"vtk_...","userId":"user_123"}'
+
+# 3. Erase user verification & allowlist records (UU PDP / GDPR)
+curl -X DELETE ${origin}/api/v1/users/user_123 \\
+  -H "Authorization: Bearer ${displayedApiKey}"`;
 
   const realCurlSnippet = curlSnippet.replaceAll(displayedApiKey, activeProject.apiKey);
 
@@ -96,7 +105,8 @@ ASTERLYTH_API_KEY=<paste my secret API key from ASTERLYTH dashboard>
   data-sitekey="${siteKey}"
   data-baseurl="${origin}"
   data-mode="managed"
-  data-theme="auto">
+  data-theme="auto"
+  data-lang="auto">
 </div>
 
 3. Backend verification before completing signup form:

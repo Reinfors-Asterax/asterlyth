@@ -864,7 +864,9 @@ function createDatabase(configOrPath = {}) {
   }
 
   async function deleteVerificationsByUser(siteId, userId) {
-    const res = await execute('DELETE FROM verifications WHERE site_id = ? AND user_id = ?', [siteId, String(userId)]);
+    const cleanUserId = String(userId);
+    const res = await execute('DELETE FROM verifications WHERE site_id = ? AND user_id = ?', [siteId, cleanUserId]);
+    await execute("DELETE FROM whitelists WHERE site_id = ? AND type = 'user' AND value = ?", [siteId, cleanUserId]);
     return res.affectedRows;
   }
 
@@ -873,6 +875,20 @@ function createDatabase(configOrPath = {}) {
     const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
     const res = await execute('DELETE FROM verifications WHERE site_id = ? AND verified_at < ?', [siteId, cutoff]);
     return res.affectedRows;
+  }
+
+  async function purgeAllExpiredVerifications() {
+    const sites = await queryAll('SELECT id, settings_json FROM sites');
+    let totalPurged = 0;
+    for (const site of sites) {
+      let retentionDays = 90;
+      try {
+        const parsed = JSON.parse(site.settings_json || '{}');
+        if (parsed.retentionDays) retentionDays = Number(parsed.retentionDays);
+      } catch {}
+      totalPurged += await purgeOldVerifications(site.id, retentionDays);
+    }
+    return totalPurged;
   }
 
   async function claimOneTimeToken(jti, expiresAt) {
@@ -937,6 +953,7 @@ function createDatabase(configOrPath = {}) {
     updateVerificationUserId,
     deleteVerificationsByUser,
     purgeOldVerifications,
+    purgeAllExpiredVerifications,
     claimOneTimeToken,
     close
   };
