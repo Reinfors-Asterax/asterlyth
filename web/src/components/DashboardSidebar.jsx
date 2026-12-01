@@ -1,6 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  Check,
+  ChevronDown,
   KeyRound,
   LogOut,
   Moon,
@@ -79,6 +81,81 @@ export const NAV_GROUPS = [
 ];
 
 export const ALL_NAV_ITEMS = NAV_GROUPS.flatMap(g => g.items);
+
+function ProjectSwitcher({ projects, activeId, setActiveId, label }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  const active = projects.find(p => p.id === activeId) || projects[0];
+
+  useEffect(() => {
+    if (!open) return undefined;
+    function onPointerDown(e) {
+      if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false);
+    }
+    function onKeyDown(e) {
+      if (e.key === 'Escape') setOpen(false);
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative flex-1 min-w-0">
+      <button
+        type="button"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen(v => !v)}
+        className="w-full min-h-9 px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs font-medium bg-[#fffdf9] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] rounded-[8px] transition-colors cursor-pointer select-none"
+      >
+        <span className="truncate">{active?.siteName || ''}</span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-[#635b50] dark:text-[#948b7e] shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && (
+        <ul
+          role="listbox"
+          aria-label={label}
+          className="asterlyth-menu-in absolute left-0 right-0 top-full mt-1.5 z-50 max-h-60 overflow-y-auto rounded-[10px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] p-1 shadow-[0_10px_28px_rgba(20,18,16,0.22)]"
+        >
+          {projects.map(p => {
+            const selected = p.id === active?.id;
+            return (
+              <li key={p.id} role="option" aria-selected={selected}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveId(p.id);
+                    setOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[7px] text-xs text-left cursor-pointer transition-colors ${
+                    selected
+                      ? 'bg-[#f3ede3] dark:bg-[#2a2621] text-[#1c1814] dark:text-[#f3ede2] font-medium'
+                      : 'text-[#574f45] dark:text-[#b8afa2] hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+                  }`}
+                >
+                  <span className="truncate">{p.siteName}</span>
+                  {selected && (
+                    <Check className="w-3.5 h-3.5 text-[#156946] dark:text-[#4cc38a] shrink-0" strokeWidth={2} aria-hidden="true" />
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 export function DashboardSidebar({
   developer,
@@ -182,16 +259,12 @@ export function DashboardSidebar({
           </div>
           <div className="flex items-center gap-1.5">
             {projects.length > 0 ? (
-              <select
-                aria-label={isId ? 'Proyek situs aktif' : 'Active website project'}
-                value={activeId || ''}
-                onChange={e => setActiveId(e.target.value)}
-                className="flex-1 min-w-0 min-h-9 px-2.5 py-1.5 text-xs font-medium bg-[#fffdf9] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 rounded-[8px]"
-              >
-                {projects.map(p => (
-                  <option key={p.id} value={p.id}>{p.siteName}</option>
-                ))}
-              </select>
+              <ProjectSwitcher
+                projects={projects}
+                activeId={activeId}
+                setActiveId={setActiveId}
+                label={isId ? 'Proyek situs aktif' : 'Active website project'}
+              />
             ) : (
               <span className="flex-1 text-xs text-[#635b50] dark:text-[#948b7e] px-1">
                 {isId ? 'Belum ada proyek' : 'No projects yet'}
