@@ -125,6 +125,14 @@ export default function LegalPage({ doc = 'privacy' }) {
                 >
                   asterax.xyz
                 </a>
+                <a
+                  href={doc === 'terms' ? 'https://asterax.xyz/terms' : 'https://asterax.xyz/privacy-policy'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block font-sans text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] hover:underline pt-1"
+                >
+                  {t.legal.parentLegalLink} ↗
+                </a>
               </div>
             </div>
           </aside>
