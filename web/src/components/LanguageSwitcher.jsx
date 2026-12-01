@@ -41,20 +41,20 @@ export function LanguageSwitcher({
   }, [open]);
 
   const triggerColors = forceDark
-    ? 'bg-zinc-900 border-zinc-800 text-zinc-200 hover:bg-zinc-800/80'
-    : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800';
+    ? 'bg-[#211e1a] border-[#f3ede2]/15 text-[#e7dfd3] hover:bg-[#2a2621]'
+    : 'bg-[#fffdf9] dark:bg-[#211e1a] border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#e7dfd3] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621]';
 
   const menuColors = forceDark
-    ? 'bg-zinc-900 border-zinc-800 text-zinc-200'
-    : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200';
+    ? 'bg-[#1c1916] border-[#f3ede2]/15 text-[#e7dfd3]'
+    : 'bg-[#fffdf9] dark:bg-[#1c1916] border-[#1c1814]/15 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#e7dfd3]';
 
   const optionHover = forceDark
-    ? 'hover:bg-zinc-800'
-    : 'hover:bg-zinc-100 dark:hover:bg-zinc-800';
+    ? 'hover:bg-[#2a2621]'
+    : 'hover:bg-[#f3ede3] dark:hover:bg-[#2a2621]';
 
   const optionActive = forceDark
-    ? 'bg-zinc-800/80 text-white font-semibold'
-    : 'bg-zinc-100/90 dark:bg-zinc-800/90 text-zinc-950 dark:text-zinc-50 font-semibold';
+    ? 'bg-[#2a2621] text-[#f3ede2] font-medium'
+    : 'bg-[#f3ede3] dark:bg-[#2a2621] text-[#1c1814] dark:text-[#f3ede2] font-medium';
 
   const positionClass = placement === 'up' ? 'bottom-full mb-1.5' : 'top-full mt-1.5';
   const alignClass = align === 'left' ? 'left-0' : 'right-0';

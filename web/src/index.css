@@ -386,9 +386,9 @@ input[type="range"].asterlyth-range::-moz-range-thumb {
   margin: 0.5rem 0 0;
   padding: 0.5rem;
   border-radius: 0.75rem;
-  border: 1px solid light-dark(#e5e5e5, #262626);
-  background: light-dark(#ffffff, #171717);
-  box-shadow: 0 10px 25px rgb(0 0 0 / 0.14);
+  border: 1px solid light-dark(rgb(28 24 20 / 0.14), rgb(243 237 226 / 0.14));
+  background: light-dark(#fffdf9, #1c1916);
+  box-shadow: 0 12px 28px rgb(20 18 16 / 0.18);
   overflow: auto;
 }
 
@@ -446,7 +446,7 @@ input[type="range"].asterlyth-range::-moz-range-thumb {
   content: "";
   position: absolute;
   inset: auto 0 0;
-  border-block-end: 2px solid light-dark(#18181b, #10b981);
+  border-block-end: 2px solid light-dark(#156946, #4cc38a);
 }
 
 /* Below-the-fold rendering optimization */
