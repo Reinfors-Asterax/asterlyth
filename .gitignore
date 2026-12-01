@@ -1,6 +1,8 @@
 node_modules/
 .agents/
 .env
+AGENTS.md
+Merged-IP.mmdb
 data/
 *.sqlite
 *.sqlite-shm

@@ -4,16 +4,10 @@ import {
   Check,
   ChevronDown,
   Copy,
-  Cpu,
-  Fingerprint,
-  GlobeLock,
   Menu,
   Moon,
   RotateCcw,
-  Shield,
-  ShieldCheck,
-  Sun,
-  Terminal
+  Sun
 } from 'lucide-react';
 import { useColorScheme } from '../lib/theme';
 import { useLanguage } from '../lib/i18n';
@@ -21,7 +15,12 @@ import { SiteFooter } from '../components/SiteFooter';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { BrandLogo } from '../components/BrandLogo';
 
-const FEATURE_ICONS = [ShieldCheck, Cpu, Fingerprint, GlobeLock];
+const FEATURE_META = [
+  { index: '01', signal: 'WebGL · UA' },
+  { index: '02', signal: 'SHA-256' },
+  { index: '03', signal: 'HW-Hash' },
+  { index: '04', signal: 'ASN · Tor' }
+];
 
 const CODE_SNIPPETS = {
   html: `<script src="https://asterlyth.vercel.app/sdk/asterlyth.js" defer></script>
@@ -232,108 +231,113 @@ export default function LandingPage() {
 
       <main className="flex-1">
         {/* Hero + Live Standalone Widget Preview */}
-        <section className="max-w-5xl mx-auto px-4 sm:px-6 pt-16 pb-20 sm:pt-24 sm:pb-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            <div className="lg:col-span-7 space-y-5">
-              <h1 className="landing-hero-title font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-                {t.hero.title}
-              </h1>
+        <section className="bg-[#f7f4ee] text-[#1f1b16]">
+          <div className="max-w-5xl mx-auto px-6 pt-16 pb-20 sm:pt-28 sm:pb-32">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start lg:items-center">
+              <div className="lg:col-span-7 text-left">
+                <h1 className="landing-hero-title font-serif font-normal text-[#1f1b16]">
+                  {t.hero.title}
+                </h1>
 
-              <p className="landing-prose text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
-                {t.hero.subtitle}
-              </p>
+                <p className="landing-prose mt-6 text-base sm:text-lg text-[#5e554a] max-w-[46ch]">
+                  {t.hero.subtitle}
+                </p>
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                <a
-                  href="/dashboard"
-                  onMouseEnter={preloadDashboard}
-                  onFocus={preloadDashboard}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold transition-colors"
-                >
-                  {t.hero.primaryCta}
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </a>
-                <a
-                  href="#quickstart"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors"
-                >
-                  <Terminal className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-                  {t.hero.secondaryCta}
-                </a>
+                <div className="flex flex-wrap items-center gap-3 mt-8">
+                  <a
+                    href="/dashboard"
+                    onMouseEnter={preloadDashboard}
+                    onFocus={preloadDashboard}
+                    className="inline-flex items-center gap-2 min-h-11 px-5 py-2.5 rounded-[8px] bg-[#1f1b16] hover:bg-[#332d26] text-[#f7f4ee] text-sm font-medium transition-colors"
+                  >
+                    {t.hero.primaryCta}
+                    <ArrowRight className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                  </a>
+                  <a
+                    href="#quickstart"
+                    className="inline-flex items-center gap-2 min-h-11 px-5 py-2.5 rounded-[8px] border border-[#1f1b16]/45 bg-[#fdfbf7] hover:bg-[#efe9df] text-[#1f1b16] text-sm font-medium transition-colors"
+                  >
+                    {t.hero.secondaryCta}
+                  </a>
+                </div>
               </div>
-            </div>
 
-            {/* Interactive Standalone Widget Demo */}
-            <div className="lg:col-span-5">
-              <div className="rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 p-5 space-y-4">
-                <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-                  <span className="font-medium">{t.hero.demoLabel}</span>
-                  {demoState === 'passed' && (
-                    <button
-                      type="button"
-                      onClick={() => { setDemoState('idle'); setDemoMeta(null); }}
-                      className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                      {t.hero.demoReset}
-                    </button>
-                  )}
-                </div>
-
-                {/* Standalone ASTGAT Widget Box */}
-                <div className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113]">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <button
-                      type="button"
-                      disabled={demoState === 'checking' || demoState === 'passed'}
-                      onClick={handleDemoVerify}
-                      aria-label={t.hero.demoIdle}
-                      className={`w-7 h-7 rounded-md border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                        demoState === 'passed'
-                          ? 'bg-emerald-500 border-emerald-500 text-white cursor-default'
-                          : demoState === 'checking'
-                            ? 'border-zinc-300 dark:border-zinc-700 cursor-wait'
-                            : 'border-zinc-300 dark:border-zinc-600 hover:border-zinc-900 dark:hover:border-zinc-300'
-                      }`}
-                    >
-                      {demoState === 'checking' && (
-                        <span className="w-4 h-4 rounded-full border-2 border-zinc-500 border-r-transparent animate-spin" aria-hidden="true" />
-                      )}
-                      {demoState === 'passed' && <Check className="w-4 h-4" aria-hidden="true" />}
-                    </button>
-                    <span role="status" aria-live="polite" className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
-                      {demoState === 'idle' && t.hero.demoIdle}
-                      {demoState === 'checking' && t.hero.demoChecking}
-                      {demoState === 'passed' && t.hero.demoPassed}
-                    </span>
+              {/* Interactive Standalone Widget Demo (dark instrument on warm off-white) */}
+              <div className="lg:col-span-5">
+                <div className="rounded-[16px] border border-[#1f1b16]/15 bg-[#161513] text-[#efe9de] p-5 shadow-[0_12px_32px_rgba(31,27,22,0.12)] space-y-4">
+                  <div className="flex items-center justify-between gap-3 text-xs font-mono text-[#8a847a]">
+                    <span>{t.hero.demoLabel}</span>
+                    {demoState === 'passed' && (
+                      <button
+                        type="button"
+                        onClick={() => { setDemoState('idle'); setDemoMeta(null); }}
+                        className="inline-flex items-center gap-1.5 text-[#aaa398] hover:text-[#efe9de] transition-colors cursor-pointer"
+                      >
+                        <RotateCcw className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                        <span>{t.hero.demoReset}</span>
+                      </button>
+                    )}
                   </div>
 
-                  <div className="text-right shrink-0">
-                    <div className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-zinc-700 dark:text-zinc-300">
-                      <BrandLogo size="xs" className="w-4 h-4 rounded" />
-                      ASTERLYTH
+                  {/* Standalone ASTGAT Widget Box */}
+                  <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-[10px] border border-[#efe9de]/10 bg-[#1c1a18]">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <button
+                        type="button"
+                        disabled={demoState === 'checking' || demoState === 'passed'}
+                        onClick={handleDemoVerify}
+                        aria-label={t.hero.demoIdle}
+                        className={`w-7 h-7 rounded-[6px] border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                          demoState === 'passed'
+                            ? 'bg-[#1f6f4a] border-[#1f6f4a] text-[#fdfbf7] cursor-default'
+                            : demoState === 'checking'
+                              ? 'border-[#efe9de]/45 cursor-wait'
+                              : 'border-[#efe9de]/50 hover:border-[#efe9de]/80'
+                        }`}
+                      >
+                        {demoState === 'checking' && (
+                          <span className="w-4 h-4 rounded-full border-2 border-[#aaa398] border-r-transparent animate-spin" aria-hidden="true" />
+                        )}
+                        {demoState === 'passed' && <Check className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />}
+                      </button>
+                      <span role="status" aria-live="polite" className="text-sm font-medium text-[#efe9de] truncate">
+                        {demoState === 'idle' && t.hero.demoIdle}
+                        {demoState === 'checking' && t.hero.demoChecking}
+                        {demoState === 'passed' && t.hero.demoPassed}
+                      </span>
                     </div>
-                    <div className="text-[9px] text-zinc-400">
-                      <a href="/privacy" className="hover:underline">{t.footer.links.privacyPolicy}</a>
+
+                    <div className="text-right shrink-0">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#aaa398]">
+                        <BrandLogo size="xs" className="w-4 h-4 rounded-[4px]" />
+                        <span>Asterlyth</span>
+                      </div>
+                      <div className="text-xs text-[#8a847a]">
+                        <a href="/privacy" className="hover:text-[#efe9de] hover:underline transition-colors">
+                          {t.footer.links.privacyPolicy}
+                        </a>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Live output strip */}
-                <div className="rounded-md bg-zinc-950 border border-zinc-800 px-3.5 py-2.5 font-mono text-[11px] text-zinc-300">
-                  {demoState === 'passed' && demoMeta ? (
-                    <div className="space-y-0.5 tabular-nums">
-                      <div>
-                        <span className="text-emerald-400">status:</span> &quot;passed&quot;,{' '}
-                        <span className="text-emerald-400">riskScore:</span> 0
+                  {/* Live output strip */}
+                  <div className="rounded-[8px] bg-[#12110f] border border-[#efe9de]/8 px-4 py-3 font-mono text-xs text-[#aaa398]">
+                    {demoState === 'passed' && demoMeta ? (
+                      <div className="space-y-1 tabular-nums">
+                        <div>
+                          <span className="text-[#8a847a]">status:</span>{' '}
+                          <span className="text-[#4cc38a]">&quot;passed&quot;</span>,{' '}
+                          <span className="text-[#8a847a]">riskScore:</span>{' '}
+                          <span className="text-[#efe9de]">0</span>
+                        </div>
+                        <div className="text-[#8a847a]">
+                          pow: {demoMeta.iterations} hashes · {demoMeta.elapsedMs}ms
+                        </div>
                       </div>
-                      <div className="text-zinc-500">
-                        pow: {demoMeta.iterations} hashes in {demoMeta.elapsedMs}ms
-                      </div>
-                    </div>
-                  ) : (
-                    <span className="text-zinc-500">{t.hero.demoHint}</span>
-                  )}
+                    ) : (
+                      <span className="text-[#8a847a]">{t.hero.demoHint}</span>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -341,35 +345,42 @@ export default function LandingPage() {
         </section>
 
         {/* Features */}
-        <section id="features" className="landing-section-auto scroll-mt-16 border-t border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 py-16 space-y-8">
-            <div className="space-y-1.5">
-              <h2 className="landing-section-title font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-                {t.features.heading}
-              </h2>
-              <p className="landing-prose text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
-                {t.features.subheading}
-              </p>
-            </div>
+        <section id="features" className="scroll-mt-16 border-t border-[#1f1b16]/10 bg-[#f3efe7] text-[#1f1b16]">
+          <div className="max-w-5xl mx-auto px-6 py-20 sm:py-28">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+              <div className="lg:col-span-4 lg:sticky lg:top-24 text-left space-y-4">
+                <h2 className="landing-section-title font-serif font-normal text-[#1f1b16]">
+                  {t.features.heading}
+                </h2>
+                <p className="landing-prose text-sm sm:text-base text-[#5e554a] max-w-[34ch]">
+                  {t.features.subheading}
+                </p>
+              </div>
 
-            <div className="landing-card-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              {t.features.items.map((item, idx) => {
-                const Icon = FEATURE_ICONS[idx] || ShieldCheck;
-                return (
-                  <article
-                    key={item.title}
-                    className="landing-card bg-white dark:bg-zinc-900/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 p-4"
-                  >
-                    <Icon className="w-4 h-4 text-zinc-700 dark:text-emerald-400" aria-hidden="true" />
-                    <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                      {item.description}
-                    </p>
-                  </article>
-                );
-              })}
+              <ol className="lg:col-span-8 divide-y divide-[#1f1b16]/10 border-t border-[#1f1b16]/10 lg:border-t-0">
+                {t.features.items.map((item, idx) => {
+                  const meta = FEATURE_META[idx] || { index: String(idx + 1).padStart(2, '0'), signal: '' };
+                  return (
+                    <li
+                      key={item.title}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-6 py-8 first:pt-6 lg:first:pt-0 last:pb-0 text-left"
+                    >
+                      <div className="sm:col-span-3 flex sm:flex-col items-baseline gap-3 sm:gap-1 font-mono text-xs tabular-nums text-[#635b50] pt-1">
+                        <span>{meta.index}</span>
+                        {meta.signal && <span>{meta.signal}</span>}
+                      </div>
+                      <div className="sm:col-span-9 space-y-2">
+                        <h3 className="font-serif font-normal text-xl sm:text-2xl leading-[1.2] tracking-[-0.015em] text-[#1f1b16]">
+                          {item.title}
+                        </h3>
+                        <p className="landing-prose text-sm sm:text-base text-[#5e554a]">
+                          {item.description}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
             </div>
           </div>
         </section>
