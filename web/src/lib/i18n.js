@@ -220,19 +220,20 @@ export const TRANSLATIONS = {
         quickStart: 'Quick Start'
       },
       languageLabel: 'Language',
-      copyright: 'ASTERLYTH Security Cloud.'
+      copyright: 'Asterax Studio.'
     },
     legal: {
       lastUpdated: 'Last updated: December 1, 2026',
       tocLabel: 'On this page',
       documentsLabel: 'Legal documents',
       contactHeading: 'Privacy & Legal Contact',
-      contactOperator: 'Operated by AsteraX',
+      contactOperator: 'Operated by Asterax Studio',
       contactNote: 'For UU PDP, GDPR, CCPA, or PDPA data requests and security notices:',
+      parentLegalLink: 'Asterax Studio Privacy Policy',
       privacy: {
         title: 'Privacy Policy',
         intro:
-          'ASTERLYTH Security Cloud ("ASTERLYTH"), operated by AsteraX (asterax.xyz), helps website operators detect bots, VPN abuse, and duplicate accounts. This page explains what data ASTERLYTH processes, why it is processed, and how we support compliance with Indonesian and international data protection laws.',
+          'ASTERLYTH Security Cloud ("ASTERLYTH"), operated by Asterax Studio (asterax.xyz), helps website operators detect bots, VPN abuse, and duplicate accounts. This page explains what data ASTERLYTH processes, why it is processed, and how we support compliance with Indonesian and international data protection laws.',
         sections: [
           {
             id: 'data-collected',
@@ -267,14 +268,14 @@ export const TRANSLATIONS = {
           {
             id: 'contact',
             heading: '7. Operator & Data Protection Contact',
-            body: 'ASTERLYTH is operated by AsteraX (https://asterax.xyz). For data subject access, correction, erasure requests, or data protection inquiries under UU PDP, GDPR, CCPA, or PDPA, contact our privacy team at support@asterax.xyz.'
+            body: 'ASTERLYTH is operated by Asterax Studio (https://asterax.xyz). For data subject access, correction, erasure requests, or data protection inquiries under UU PDP, GDPR, CCPA, or PDPA, contact our privacy team at support@asterax.xyz.'
           }
         ]
       },
       terms: {
         title: 'Terms of Service',
         intro:
-          'By using ASTERLYTH Security Cloud (operated by AsteraX, https://asterax.xyz), its APIs, SDKs, or Developer Dashboard, you agree to these terms.',
+          'By using ASTERLYTH Security Cloud (operated by Asterax Studio, https://asterax.xyz), its APIs, SDKs, or Developer Dashboard, you agree to these terms.',
         sections: [
           {
             id: 'allowed-use',
@@ -304,7 +305,7 @@ export const TRANSLATIONS = {
           {
             id: 'governing-law',
             heading: '6. Governing law, suspension & contact',
-            body: 'These terms are governed by the laws of the Republic of Indonesia without excluding mandatory consumer or data protection rights applicable in your jurisdiction. AsteraX may suspend accounts that abuse service limits or breach these terms. For legal or compliance inquiries, contact support@asterax.xyz.'
+            body: 'These terms are governed by the laws of the Republic of Indonesia without excluding mandatory consumer or data protection rights applicable in your jurisdiction. Asterax Studio may suspend accounts that abuse service limits or breach these terms. For legal or compliance inquiries, contact support@asterax.xyz.'
           }
         ]
       }
@@ -482,19 +483,20 @@ export const TRANSLATIONS = {
         quickStart: 'Mulai Cepat'
       },
       languageLabel: 'Bahasa',
-      copyright: 'ASTERLYTH Security Cloud.'
+      copyright: 'Asterax Studio.'
     },
     legal: {
       lastUpdated: 'Terakhir diperbarui: 1 Desember 2026',
       tocLabel: 'Di halaman ini',
       documentsLabel: 'Dokumen hukum',
       contactHeading: 'Kontak Privasi & Hukum',
-      contactOperator: 'Dikelola oleh AsteraX',
+      contactOperator: 'Dikelola oleh Asterax Studio',
       contactNote: 'Untuk permintaan data UU PDP, GDPR, CCPA, PDPA, atau pelaporan keamanan:',
+      parentLegalLink: 'Kebijakan Privasi Asterax Studio',
       privacy: {
         title: 'Kebijakan Privasi',
         intro:
-          'ASTERLYTH Security Cloud ("ASTERLYTH"), yang dikelola oleh AsteraX (asterax.xyz), membantu pemilik situs mendeteksi bot, penyalahgunaan VPN, dan akun ganda. Halaman ini menjelaskan data yang kami proses, tujuannya, serta kepatuhan terhadap peraturan pelindungan data di Indonesia dan internasional.',
+          'ASTERLYTH Security Cloud ("ASTERLYTH"), yang dikelola oleh Asterax Studio (asterax.xyz), membantu pemilik situs mendeteksi bot, penyalahgunaan VPN, dan akun ganda. Halaman ini menjelaskan data yang kami proses, tujuannya, serta kepatuhan terhadap peraturan pelindungan data di Indonesia dan internasional.',
         sections: [
           {
             id: 'data-collected',
@@ -529,14 +531,14 @@ export const TRANSLATIONS = {
           {
             id: 'contact',
             heading: '7. Pengelola & Kontak Pelindungan Data',
-            body: 'ASTERLYTH berada di bawah naungan grup AsteraX (https://asterax.xyz). Untuk permintaan akses, perbaikan, penghapusan data pribadi, atau pertanyaan pelindungan data berdasarkan UU PDP, GDPR, CCPA, maupun PDPA, silakan hubungi kami melalui email support@asterax.xyz.'
+            body: 'ASTERLYTH berada di bawah naungan Asterax Studio (https://asterax.xyz). Untuk permintaan akses, perbaikan, penghapusan data pribadi, atau pertanyaan pelindungan data berdasarkan UU PDP, GDPR, CCPA, maupun PDPA, silakan hubungi kami melalui email support@asterax.xyz.'
           }
         ]
       },
       terms: {
         title: 'Ketentuan Layanan',
         intro:
-          'Dengan menggunakan ASTERLYTH Security Cloud (dikelola oleh AsteraX, https://asterax.xyz), API, SDK, atau Dasbor Pengembang, Anda menyetujui ketentuan di bawah ini.',
+          'Dengan menggunakan ASTERLYTH Security Cloud (dikelola oleh Asterax Studio, https://asterax.xyz), API, SDK, atau Dasbor Pengembang, Anda menyetujui ketentuan di bawah ini.',
         sections: [
           {
             id: 'allowed-use',
@@ -566,7 +568,7 @@ export const TRANSLATIONS = {
           {
             id: 'governing-law',
             heading: '6. Hukum yang berlaku, penangguhan & kontak',
-            body: 'Ketentuan ini tunduk pada hukum Republik Indonesia tanpa mengurangi hak wajib pelindungan data atau konsumen yang berlaku di yurisdiksi pengguna. AsteraX dapat menangguhkan akun yang menyalahgunakan batas layanan atau melanggar ketentuan ini. Untuk pertanyaan hukum atau kepatuhan, hubungi support@asterax.xyz.'
+            body: 'Ketentuan ini tunduk pada hukum Republik Indonesia tanpa mengurangi hak wajib pelindungan data atau konsumen yang berlaku di yurisdiksi pengguna. Asterax Studio dapat menangguhkan akun yang menyalahgunakan batas layanan atau melanggar ketentuan ini. Untuk pertanyaan hukum atau kepatuhan, hubungi support@asterax.xyz.'
           }
         ]
       }

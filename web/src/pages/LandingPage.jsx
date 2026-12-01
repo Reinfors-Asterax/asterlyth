@@ -18,7 +18,7 @@ import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { BrandLogo } from '../components/BrandLogo';
 
 const CODE_SNIPPETS = {
-  html: `<script src="https://asterlyth.vercel.app/sdk/asterlyth.js" defer></script>
+  html: `<script src="https://asterlyth.asterax.xyz/sdk/asterlyth.js" defer></script>
 
 <form action="/signup" method="POST">
   <input type="email" name="email" required />
@@ -32,7 +32,7 @@ const CODE_SNIPPETS = {
   node: `const { AsterlythClient } = require('./sdk/node');
 const asterlyth = new AsterlythClient({
   apiKey: process.env.ASTERLYTH_API_KEY,
-  baseUrl: 'https://asterlyth.vercel.app'
+  baseUrl: 'https://asterlyth.asterax.xyz'
 });
 
 const check = await asterlyth.siteVerify({
@@ -43,7 +43,7 @@ const check = await asterlyth.siteVerify({
 if (check.status === 'blocked') {
   return res.status(403).json({ error: 'Blocked' });
 }`,
-  curl: `curl -X POST https://asterlyth.vercel.app/api/v1/siteverify \\
+  curl: `curl -X POST https://asterlyth.asterax.xyz/api/v1/siteverify \\
   -H "Authorization: Bearer asterlyth_live_your_api_key" \\
   -H "Content-Type: application/json" \\
   -d '{"token":"vtk_...","userId":"user_123"}'`
