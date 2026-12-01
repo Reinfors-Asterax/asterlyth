@@ -59,12 +59,12 @@ function createDatabase(configOrPath = {}) {
     ? { dbType: 'sqlite', dbPath: configOrPath }
     : {
         dbType: String(configOrPath.dbType || process.env.DB_TYPE || (process.env.DB_HOST ? 'mariadb' : 'sqlite')).toLowerCase(),
-        dbPath: configOrPath.dbPath || process.env.DB_PATH || './data/astgat.sqlite',
+        dbPath: configOrPath.dbPath || process.env.DB_PATH || './data/asterlyth.sqlite',
         dbHost: configOrPath.dbHost || process.env.DB_HOST || '127.0.0.1',
         dbPort: Number(configOrPath.dbPort || process.env.DB_PORT || 3306),
         dbUser: configOrPath.dbUser || process.env.DB_USER || 'root',
         dbPassword: configOrPath.dbPassword !== undefined ? configOrPath.dbPassword : (process.env.DB_PASSWORD || ''),
-        dbName: configOrPath.dbName || process.env.DB_NAME || 'astgat',
+        dbName: configOrPath.dbName || process.env.DB_NAME || 'asterlyth',
         dbSsl: configOrPath.dbSsl !== undefined ? Boolean(configOrPath.dbSsl) : /^(true|1|yes)$/i.test(String(process.env.DB_SSL || '')),
         dbConnectionLimit: Number(configOrPath.dbConnectionLimit || process.env.DB_CONNECTION_LIMIT || 10)
       };

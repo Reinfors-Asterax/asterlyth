@@ -5,7 +5,7 @@ const { createDatabase } = require('../src/database/db');
 const { createVerificationService } = require('../src/services/verificationService');
 const { createApp } = require('../src/server/app');
 const { expectedIntegrityHash } = require('../src/services/browserSignalValidation');
-const { AstgatClient } = require('../sdk/node');
+const { AsterlythClient } = require('../sdk/node');
 const { createVpnChecker } = require('../src/services/vpnDetector');
 
 function solvePowSync(challenge, difficulty = 2) {
@@ -97,7 +97,7 @@ test('Full SDK + API verification flow (session, PoW, token, alt detection, VPN 
     assert.ok(keyData.webhookSecret.startsWith('whsec_'));
 
     // 2. Use Node SDK
-    const client = new AstgatClient({ apiKey: keyData.apiKey, baseUrl });
+    const client = new AsterlythClient({ apiKey: keyData.apiKey, baseUrl });
     const me = await client.me();
     assert.equal(me.siteName, 'Example Shop');
 
@@ -204,14 +204,14 @@ test('Full SDK + API verification flow (session, PoW, token, alt detection, VPN 
     // 9. Standalone IP check & Browser SDK / Hosted UI endpoints
     const ipCheck = await client.checkIp('8.8.8.8');
     assert.equal(ipCheck.success, true);
-    assert.equal((await fetch(`${baseUrl}/sdk/astgat.js`)).status, 200);
+    assert.equal((await fetch(`${baseUrl}/sdk/asterlyth.js`)).status, 200);
     assert.equal((await fetch(`${baseUrl}/verify`)).status, 200);
 
     // 10. Webhook signature verification
     const payload = JSON.stringify({ event: 'verification.completed', status: 'passed' });
     const sig = `sha256=${crypto.createHmac('sha256', keyData.webhookSecret).update(payload).digest('hex')}`;
-    assert.equal(AstgatClient.verifyWebhookSignature({ payload, signature: sig, secret: keyData.webhookSecret }), true);
-    assert.equal(AstgatClient.verifyWebhookSignature({ payload, signature: 'sha256=bad', secret: keyData.webhookSecret }), false);
+    assert.equal(AsterlythClient.verifyWebhookSignature({ payload, signature: sig, secret: keyData.webhookSecret }), true);
+    assert.equal(AsterlythClient.verifyWebhookSignature({ payload, signature: 'sha256=bad', secret: keyData.webhookSecret }), false);
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();
@@ -254,7 +254,7 @@ test('Enterprise 2-step siteKey + /api/v1/siteverify flow', async () => {
     const keyData = await keyRes.json();
     assert.ok(keyData.siteKey.startsWith('asterlyth_pk_'));
 
-    const client = new AstgatClient({ apiKey: keyData.apiKey, baseUrl });
+    const client = new AsterlythClient({ apiKey: keyData.apiKey, baseUrl });
     const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0';
 
     // Step 1: Frontend gets context using only public siteKey (no backend pre-call)

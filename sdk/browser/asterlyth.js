@@ -2,13 +2,11 @@
   var api = factory();
   if (typeof window !== 'undefined') {
     window.AsterlythVerify = api;
-    window.AstgatVerify = api; // legacy alias
   }
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
   } else {
     root.AsterlythVerify = api;
-    root.AstgatVerify = api;
   }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -215,7 +213,7 @@
           ctx.fillStyle = '#173b72';
           ctx.fillRect(3, 4, 67, 29);
           ctx.fillStyle = '#f1c40f';
-          ctx.fillText(`Astgat ${challenge.slice(0, 8)} \u2603 \ud83d\udd12`, 11, 33);
+          ctx.fillText(`Asterlyth ${challenge.slice(0, 8)} \u2603 \ud83d\udd12`, 11, 33);
           return digest(canvas.toDataURL());
         };
         firstCanvasHash = await renderCanvas();
@@ -676,7 +674,7 @@
 
   if (typeof document !== 'undefined') {
     const autoMount = () => {
-      document.querySelectorAll('.asterlyth-widget[data-sitekey], .astgat-widget[data-sitekey]').forEach(el => {
+      document.querySelectorAll('.asterlyth-widget[data-sitekey]').forEach(el => {
         if (!el.dataset.asterlythMounted) {
           el.dataset.asterlythMounted = '1';
           render(el);
@@ -711,7 +709,7 @@
 
     function handleMessage(event) {
       if (event.origin !== expectedOrigin) return;
-      if (event.data && (event.data.type === 'asterlyth:verified' || event.data.type === 'astgat:verified')) {
+      if (event.data && event.data.type === 'asterlyth:verified') {
         window.removeEventListener('message', handleMessage);
         if (typeof onComplete === 'function') onComplete(event.data.payload);
       }

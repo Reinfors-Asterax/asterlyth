@@ -111,15 +111,14 @@ function createApp({
     res.json({ ok: true, service: 'asterlyth-verification' });
   });
 
-  // Serve Browser Client SDK (primary /sdk/asterlyth.js + legacy /sdk/astgat.js alias)
+  // Serve Browser Client SDK
   const serveBrowserSdk = (_req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
-    res.sendFile(path.join(__dirname, '../../sdk/browser/astgat.js'));
+    res.sendFile(path.join(__dirname, '../../sdk/browser/asterlyth.js'));
   };
   app.get('/sdk/asterlyth.js', serveBrowserSdk);
-  app.get('/sdk/astgat.js', serveBrowserSdk);
 
   const webDistDir = path.join(__dirname, '../../web/dist');
   app.use('/assets', express.static(path.join(webDistDir, 'assets'), { maxAge: '1y', immutable: true }));

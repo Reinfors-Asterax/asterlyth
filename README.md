@@ -16,7 +16,7 @@ Standalone anti-bot, anti-alt, browser integrity, and VPN/proxy verification pla
 api/
   index.js                     # Vercel serverless entry point (reuses Express app across warm invocations)
 sdk/
-  browser/astgat.js            # Client-side Shadow DOM widget + signal collector + WebWorker PoW
+  browser/asterlyth.js         # Client-side Shadow DOM widget + signal collector + WebWorker PoW
   node/index.js                # Server-side Node.js SDK (AsterlythClient)
 src/
   index.js                     # Local / VPS HTTP server entry point
@@ -86,7 +86,7 @@ See `.env.example` for the full list. The important ones:
 | `SESSION_SECRET` | *(required in prod)* | HMAC secret for developer cookies, challenge nonces, and `vtk_` tokens |
 | `ADMIN_SECRET` | *(empty)* | Enables `POST /api/v1/admin/keys` provisioning when set |
 | `DB_TYPE` | `sqlite` | `sqlite`, `mariadb`, or `mysql` |
-| `DB_PATH` | `./data/astgat.sqlite` | SQLite file path (ignored when using MariaDB/MySQL) |
+| `DB_PATH` | `./data/asterlyth.sqlite` | SQLite file path (ignored when using MariaDB/MySQL) |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL` | — | MariaDB/MySQL connection settings |
 | `IP_MMDB_PATH` | `./Merged-IP.mmdb` | Path to local MaxMind MMDB database for VPN/datacenter lookups |
 | `PROXYCHECK_API_KEY` | *(empty)* | Optional fallback for ambiguous IPs when MMDB is inconclusive |
@@ -101,7 +101,7 @@ See `.env.example` for the full list. The important ones:
 Add the widget to any HTML form using your project's public `siteKey` (`asterlyth_pk_...`):
 
 ```html
-<script src="https://your-astgat-domain.com/sdk/asterlyth.js" defer></script>
+<script src="https://your-asterlyth-domain.com/sdk/asterlyth.js" defer></script>
 
 <form action="/signup" method="POST">
   <input type="email" name="email" required />
@@ -119,12 +119,12 @@ When the check completes, the widget injects a hidden `<input name="asterlyth-to
 ```js
 const { AsterlythClient } = require('./sdk/node');
 
-const astgat = new AsterlythClient({
+const asterlyth = new AsterlythClient({
   apiKey: process.env.ASTERLYTH_API_KEY,
-  baseUrl: 'https://your-astgat-domain.com'
+  baseUrl: 'https://your-asterlyth-domain.com'
 });
 
-const check = await astgat.siteVerify({
+const check = await asterlyth.siteVerify({
   token: req.body['asterlyth-token'],
   userId: user.id
 });
@@ -139,14 +139,14 @@ if (check.status === 'blocked') {
 If you prefer redirecting users to the hosted `/verify` page instead of embedding the widget:
 
 ```js
-const session = await astgat.createSession({
+const session = await asterlyth.createSession({
   userId: 'user_12345',
   redirectUrl: 'https://myapp.com/auth/callback'
 });
 // Redirect the user to session.verifyUrl
 
 // On callback, redeem the one-time token:
-const verified = await astgat.verifyToken(req.query.verification_token);
+const verified = await asterlyth.verifyToken(req.query.verification_token);
 ```
 
 ## Notes for Contributors

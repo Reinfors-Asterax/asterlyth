@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, Lock, XCircle } from 'lucide-
 import { useLanguage } from '../lib/i18n';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { BrandLogo } from '../components/BrandLogo';
-import '../../../sdk/browser/astgat.js';
+import '../../../sdk/browser/asterlyth.js';
 
 export default function VerifyPage() {
   const params = new URLSearchParams(window.location.search);

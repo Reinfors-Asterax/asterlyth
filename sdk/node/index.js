@@ -117,6 +117,5 @@ class AsterlythClient {
 }
 
 module.exports = {
-  AsterlythClient,
-  AstgatClient: AsterlythClient
+  AsterlythClient
 };

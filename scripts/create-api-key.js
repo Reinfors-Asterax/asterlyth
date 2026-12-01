@@ -17,7 +17,7 @@ async function main() {
   const created = await db.createApiKey({ siteName: siteName.trim(), webhookUrl });
   await db.close();
 
-  console.log('\nASTGAT API Key Created:');
+  console.log('\nAsterlyth API Key Created:');
   console.log(JSON.stringify(created, null, 2));
 }
 
