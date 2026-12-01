@@ -304,20 +304,20 @@ export const TRANSLATIONS = {
       backHome: 'Kembali ke Beranda'
     },
     hero: {
-      title: 'Cegah akun ganda dan penyalahgunaan VPN saat pendaftaran.',
+      title: 'Tahan satu perangkat yang membuat banyak akun palsu',
       subtitle:
-        'ASTERLYTH memeriksa keaslian browser, sidik jari perangkat, dan trafik VPN lewat satu SDK ringan dan REST API.',
+        'Saat orang yang sama mendaftar berulang kali dari HP atau laptop yang sama, ASTERLYTH mengecek browser, hash perangkat, dan koneksi VPN lewat satu SDK dan REST API.',
       primaryCta: 'Buka Dasbor',
       secondaryCta: 'Mulai Cepat',
       copy: 'Salin',
       copied: 'Disalin',
       outcomes: 'Status',
-      demoLabel: 'Pratinjau widget langsung',
+      demoLabel: 'Coba widget verifikasi',
       demoIdle: 'Verifikasi Anda bukan bot',
       demoChecking: 'Memeriksa browser...',
       demoPassed: 'Terverifikasi',
       demoReset: 'Ulangi',
-      demoHint: 'Klik kotak untuk mencoba tantangan Proof-of-Work SHA-256 secara lokal.'
+      demoHint: 'Klik kotak di atas untuk menjalankan cek SHA-256 langsung di browser Anda.'
     },
     sdkTabs: {
       heading: 'Cocok untuk stack apa saja',
@@ -351,29 +351,29 @@ export const TRANSLATIONS = {
       ]
     },
     features: {
-      heading: 'Empat pemeriksaan, bisa diatur per situs',
+      heading: 'Empat cek sebelum akun baru dibuat',
       subheading:
-        'Setiap proyek situs punya bobot risiko dan batas sendiri, jadi Anda yang menentukan kapan mengizinkan, meninjau, atau memblokir.',
+        'Bobot risiko dan batas blokir diatur per situs. Anda yang menentukan pendaftaran mana yang lolos, perlu ditinjau, atau ditolak.',
       items: [
         {
-          title: 'Keaslian Browser',
+          title: 'Cek browser asli',
           description:
-            'Mendeteksi headless browser, API browser yang dimodifikasi, dan sinyal GPU atau OS yang tidak cocok sebelum formulir dikirim.'
+            'Saat pembuat akun palsu memakai headless browser atau mengubah API browser untuk menyamar, ketidakcocokan sinyal GPU dan OS tertangkap sebelum form terkirim.'
         },
         {
           title: 'Proof-of-Work',
           description:
-            'Menjalankan tantangan SHA-256 di WebWorker latar belakang untuk menghambat bot pendaftaran tanpa membuat halaman macet.'
+            'Browser diminta menyelesaikan hitungan SHA-256 singkat di WebWorker. Satu perangkat yang mencoba mendaftar puluhan kali akan melambat, sementara pengguna biasa tetap lancar.'
         },
         {
-          title: 'Deteksi Akun Ganda',
+          title: 'Jejak perangkat yang sama',
           description:
-            'Mencocokkan pendaftaran berulang dari perangkat yang sama lewat hash perangkat keras, cookie perangkat, dan riwayat IP per situs.'
+            'Meski email baru dipakai dan cookie dihapus, hash perangkat keras, cookie bertanda tangan, dan riwayat IP per situs tetap mengenali perangkat yang mendaftar berkali-kali.'
         },
         {
-          title: 'Blokir VPN dan Proxy',
+          title: 'Cek VPN dan proxy lokal',
           description:
-            'Mengecek IP secara lokal menggunakan database offline untuk VPN, Tor, dan IP datacenter tanpa jeda ke layanan luar.'
+            'Saat perangkat yang sama ganti IP lewat VPN, Tor, atau server datacenter, alamatnya dicek ke database offline tanpa menunggu respons layanan luar.'
         }
       ]
     },

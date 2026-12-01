@@ -2,6 +2,9 @@
 
 /* Fluid, zoom-friendly typography scale */
 @theme {
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-serif: "Newsreader", Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --text-xs: clamp(0.8125rem, 0.78rem + 0.12vw, 0.875rem);
   --text-xs--line-height: 1.45;
   --text-sm: clamp(0.9rem, 0.87rem + 0.14vw, 0.975rem);
@@ -345,14 +348,18 @@ input[type="range"].asterlyth-range::-moz-range-thumb {
 
 /* Landing page typography (fluid clamp <= 2.5x ratio for 200% zoom, balanced headings, pretty prose) */
 .landing-hero-title {
-  font-size: clamp(2rem, 1.3rem + 2.6vw, 3.5rem);
-  line-height: 1.1;
+  font-size: clamp(2.25rem, 1.55rem + 2.6vw, 3.85rem);
+  font-size-adjust: from-font;
+  line-height: 1.06;
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
 
 .landing-section-title {
-  font-size: clamp(1.35rem, 1.1rem + 1vw, 1.875rem);
-  line-height: 1.2;
+  font-size: clamp(1.625rem, 1.25rem + 1.3vw, 2.375rem);
+  font-size-adjust: from-font;
+  line-height: 1.14;
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 
@@ -405,19 +412,6 @@ input[type="range"].asterlyth-range::-moz-range-thumb {
   .landing-nav-menu[popover]::backdrop {
     display: none;
   }
-}
-
-/* Landing feature cards with container-type + CSS subgrid alignment */
-.landing-card-grid {
-  grid-auto-rows: auto;
-}
-
-.landing-card {
-  container-type: inline-size;
-  display: grid;
-  grid-row: span 3;
-  grid-template-rows: subgrid;
-  row-gap: 0.75rem;
 }
 
 /* Dashboard scrollable table region with sticky header */

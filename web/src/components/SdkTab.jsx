@@ -74,12 +74,12 @@ const result = await asterlyth.getSession(session.sessionId);`;
 
   const stackGuide =
     stack === 'nextjs'
-      ? 'My app uses Next.js / React. Load the script with next/script (strategy="afterInteractive") or in a client component, render the <div class="asterlyth-widget"> inside my signup/login form, read the hidden input[name="asterlyth-token"], and verify it inside my API route or Server Action.'
+      ? 'My app uses Next.js / React. Load the script with next/script (strategy="afterInteractive") or in a client component, render the <div class="asterlyth-widget"> inside my signup form, read the hidden input[name="asterlyth-token"], and verify it inside my API route or Server Action.'
       : stack === 'express'
-        ? 'My app uses Express / Node.js. Add the <script> and <div class="asterlyth-widget"> to my signup/login HTML form, then verify req.body["asterlyth-token"] on POST before creating the account.'
-        : 'Add the <script> and <div class="asterlyth-widget"> to my signup/login form, then verify the submitted asterlyth-token field on my backend using standard HTTP POST.';
+        ? 'My app uses Express / Node.js. Add the <script> and <div class="asterlyth-widget"> to my signup HTML form, then verify req.body["asterlyth-token"] on POST before creating the account.'
+        : 'Add the <script> and <div class="asterlyth-widget"> to my signup form, then verify the submitted asterlyth-token field on my backend using standard HTTP POST.';
 
-  const aiPrompt = `Integrate ASTERLYTH anti-alt, bot, and VPN verification into my signup and login forms.
+  const aiPrompt = `Integrate ASTERLYTH anti-alt, bot, and VPN verification into my signup forms.
 
 ${stackGuide}
 
@@ -97,7 +97,7 @@ ASTERLYTH_API_KEY=<paste my secret API key from ASTERLYTH dashboard>
   data-theme="auto">
 </div>
 
-3. Backend verification before completing signup/login:
+3. Backend verification before completing signup form:
 Send POST ${origin}/api/v1/siteverify
 Headers:
   Authorization: Bearer \${process.env.ASTERLYTH_API_KEY}
@@ -108,7 +108,7 @@ Body:
 4. Handle the JSON response:
 - If !res.ok or !data.valid or data.status === "blocked": reject with HTTP 403.
 - If data.status === "review": require extra verification (e.g. email OTP / 2FA) or log for review.
-- If data.status === "passed": allow signup/login to proceed.`;
+- If data.status === "passed": allow signup form to proceed.`;
 
   const envBlock = `ASTERLYTH_BASE_URL=${origin}\nASTERLYTH_SITE_KEY=${siteKey}\nASTERLYTH_API_KEY=${activeProject.apiKey}`;
 
