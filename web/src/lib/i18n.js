@@ -85,6 +85,7 @@ export const TRANSLATIONS = {
       backHome: 'Back to Home'
     },
     hero: {
+      eyebrow: 'Form widget + REST API',
       title: 'Stop alt accounts and VPN abuse at signup.',
       subtitle:
         'ASTERLYTH checks browser integrity, device fingerprints, and VPN traffic through one small SDK and REST API.',
@@ -97,8 +98,16 @@ export const TRANSLATIONS = {
       demoIdle: 'Verify you are human',
       demoChecking: 'Checking browser...',
       demoPassed: 'Verified',
+      demoReview: 'Needs review (2FA)',
+      demoBlocked: 'Blocked',
       demoReset: 'Reset',
-      demoHint: 'Click the box to run a local SHA-256 Proof-of-Work check.'
+      demoHint: 'Pick a scenario above, then click the box to see the verdict.',
+      demoScenariosLabel: 'Demo scenario',
+      demoScenarios: [
+        { id: 'normal', label: 'Normal user', status: 'passed', riskScore: 0, signals: 'clean_session' },
+        { id: 'repeat', label: '3rd account', status: 'review', riskScore: 55, signals: 'device_hash_seen (3x)' },
+        { id: 'bot', label: 'Bot + VPN', status: 'blocked', riskScore: 90, signals: 'headless_browser, datacenter_ip' }
+      ]
     },
     sdkTabs: {
       heading: 'Drop into any stack',
@@ -137,21 +146,25 @@ export const TRANSLATIONS = {
         'Each website project has its own risk weights and thresholds, so you decide when to allow, review, or block.',
       items: [
         {
+          tag: 'browser',
           title: 'Browser Integrity',
           description:
             'Catches headless browsers, modified browser APIs, and mismatched GPU or OS signals before the form submits.'
         },
         {
+          tag: 'rate-limit',
           title: 'Proof-of-Work',
           description:
             'Runs a SHA-256 CPU challenge in a background WebWorker to slow down automated signup bots without blocking the page.'
         },
         {
+          tag: 'device',
           title: 'Alt Account Detection',
           description:
             'Matches repeat signups on the same device using hardware hashes, signed device cookies, and per-site IP history.'
         },
         {
+          tag: 'network',
           title: 'VPN and Proxy Blocking',
           description:
             'Checks IPs locally against an offline database for VPNs, Tor exits, and datacenter ranges with no external lookup delay.'
@@ -304,6 +317,7 @@ export const TRANSLATIONS = {
       backHome: 'Kembali ke Beranda'
     },
     hero: {
+      eyebrow: 'Widget form + REST API',
       title: 'Tahan satu perangkat yang membuat banyak akun palsu',
       subtitle:
         'Saat orang yang sama mendaftar berulang kali dari HP atau laptop yang sama, ASTERLYTH mengecek browser, hash perangkat, dan koneksi VPN lewat satu SDK dan REST API.',
@@ -316,8 +330,16 @@ export const TRANSLATIONS = {
       demoIdle: 'Verifikasi Anda bukan bot',
       demoChecking: 'Memeriksa browser...',
       demoPassed: 'Terverifikasi',
+      demoReview: 'Perlu tinjauan (2FA)',
+      demoBlocked: 'Diblokir',
       demoReset: 'Ulangi',
-      demoHint: 'Klik kotak di atas untuk menjalankan cek SHA-256 langsung di browser Anda.'
+      demoHint: 'Pilih skenario di atas, lalu klik kotak untuk melihat hasil skornya.',
+      demoScenariosLabel: 'Skenario simulasi',
+      demoScenarios: [
+        { id: 'normal', label: 'Normal', status: 'passed', riskScore: 0, signals: 'clean_session' },
+        { id: 'repeat', label: 'Akun ke-3', status: 'review', riskScore: 55, signals: 'device_hash_seen (3x)' },
+        { id: 'bot', label: 'Bot + VPN', status: 'blocked', riskScore: 90, signals: 'headless_browser, datacenter_ip' }
+      ]
     },
     sdkTabs: {
       heading: 'Cocok untuk stack apa saja',
@@ -356,21 +378,25 @@ export const TRANSLATIONS = {
         'Bobot risiko dan batas blokir diatur per situs. Anda yang menentukan pendaftaran mana yang lolos, perlu ditinjau, atau ditolak.',
       items: [
         {
+          tag: 'browser',
           title: 'Cek browser asli',
           description:
             'Saat pembuat akun palsu memakai headless browser atau mengubah API browser untuk menyamar, ketidakcocokan sinyal GPU dan OS tertangkap sebelum form terkirim.'
         },
         {
+          tag: 'rate-limit',
           title: 'Proof-of-Work',
           description:
             'Browser diminta menyelesaikan hitungan SHA-256 singkat di WebWorker. Satu perangkat yang mencoba mendaftar puluhan kali akan melambat, sementara pengguna biasa tetap lancar.'
         },
         {
+          tag: 'perangkat',
           title: 'Jejak perangkat yang sama',
           description:
             'Meski email baru dipakai dan cookie dihapus, hash perangkat keras, cookie bertanda tangan, dan riwayat IP per situs tetap mengenali perangkat yang mendaftar berkali-kali.'
         },
         {
+          tag: 'jaringan',
           title: 'Cek VPN dan proxy lokal',
           description:
             'Saat perangkat yang sama ganti IP lewat VPN, Tor, atau server datacenter, alamatnya dicek ke database offline tanpa menunggu respons layanan luar.'

@@ -1,5 +1,6 @@
 import React, { useId, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
   ChevronDown,
@@ -7,20 +8,14 @@ import {
   Menu,
   Moon,
   RotateCcw,
-  Sun
+  Sun,
+  X
 } from 'lucide-react';
 import { useColorScheme } from '../lib/theme';
 import { useLanguage } from '../lib/i18n';
 import { SiteFooter } from '../components/SiteFooter';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { BrandLogo } from '../components/BrandLogo';
-
-const FEATURE_META = [
-  { index: '01', signal: 'WebGL · UA' },
-  { index: '02', signal: 'SHA-256' },
-  { index: '03', signal: 'HW-Hash' },
-  { index: '04', signal: 'ASN · Tor' }
-];
 
 const CODE_SNIPPETS = {
   html: `<script src="https://asterlyth.vercel.app/sdk/asterlyth.js" defer></script>
@@ -79,13 +74,16 @@ export default function LandingPage() {
   const { lang, setLang, t } = useLanguage();
   const [copied, setCopied] = useState(false);
   const [sdkTab, setSdkTab] = useState('html');
-  const [demoState, setDemoState] = useState('idle'); // idle | checking | passed
+  const [demoScenario, setDemoScenario] = useState('normal');
+  const [demoState, setDemoState] = useState('idle'); // idle | checking | done
   const [demoMeta, setDemoMeta] = useState(null);
   const menuId = useId();
   const tabBaseId = useId();
   const tabRefs = useRef([]);
 
   const activeSnippet = CODE_SNIPPETS[sdkTab] || CODE_SNIPPETS.html;
+  const activeScenario =
+    t.hero.demoScenarios.find(s => s.id === demoScenario) || t.hero.demoScenarios[0];
 
   function handleCopy() {
     navigator.clipboard?.writeText(activeSnippet);
@@ -93,12 +91,24 @@ export default function LandingPage() {
     setTimeout(() => setCopied(false), 2000);
   }
 
-  async function handleDemoVerify(event) {
-    if (!event.isTrusted || demoState === 'checking') return;
+  async function runScenarioCheck() {
     setDemoState('checking');
     const result = await runDemoPow();
     setDemoMeta(result);
-    setDemoState('passed');
+    setDemoState('done');
+  }
+
+  async function handleDemoVerify(event) {
+    if (!event.isTrusted || demoState === 'checking') return;
+    await runScenarioCheck();
+  }
+
+  async function handleScenarioSelect(nextId) {
+    if (demoState === 'checking') return;
+    setDemoScenario(nextId);
+    if (demoState === 'done') {
+      await runScenarioCheck();
+    }
   }
 
   function handleTabKeyDown(event, index) {
@@ -236,7 +246,7 @@ export default function LandingPage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-start lg:items-center">
               <div className="lg:col-span-6 text-left">
                 <p className="font-mono text-xs text-[#6b6257] dark:text-[#948b7e] mb-5">
-                  SDK · REST API · SHA-256 · Offline IP
+                  {t.hero.eyebrow}
                 </p>
 
                 <h1 className="landing-hero-title font-serif font-normal text-[#1c1814] dark:text-[#f3ede2]">
@@ -273,13 +283,19 @@ export default function LandingPage() {
                     <span className="inline-flex items-center gap-2">
                       <span
                         className={`w-2 h-2 rounded-full ${
-                          demoState === 'passed' ? 'bg-[#4cc38a]' : 'bg-[#6b6257]'
+                          demoState !== 'done'
+                            ? 'bg-[#6b6257]'
+                            : activeScenario.status === 'passed'
+                              ? 'bg-[#4cc38a]'
+                              : activeScenario.status === 'review'
+                                ? 'bg-[#e0a458]'
+                                : 'bg-[#e5484d]'
                         }`}
                         aria-hidden="true"
                       />
                       <span>{t.hero.demoLabel}</span>
                     </span>
-                    {demoState === 'passed' && (
+                    {demoState === 'done' && (
                       <button
                         type="button"
                         onClick={() => { setDemoState('idle'); setDemoMeta(null); }}
@@ -291,17 +307,47 @@ export default function LandingPage() {
                     )}
                   </div>
 
+                  {/* Scenario selector */}
+                  <div
+                    role="group"
+                    aria-label={t.hero.demoScenariosLabel}
+                    className="grid grid-cols-3 gap-1.5 p-1 rounded-[8px] bg-[#110f0d] border border-[#f3ede2]/8"
+                  >
+                    {t.hero.demoScenarios.map(item => {
+                      const active = item.id === demoScenario;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleScenarioSelect(item.id)}
+                          className={`min-h-8 px-2.5 py-1.5 rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#2a2621] text-[#f3ede2]'
+                              : 'text-[#948b7e] hover:text-[#e7dfd3]'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   {/* Standalone ASTGAT Widget Box */}
                   <div className="rounded-[10px] border border-[#f3ede2]/12 bg-[#201d19] p-4 space-y-3">
                     <div className="flex items-center gap-3.5">
                       <button
                         type="button"
-                        disabled={demoState === 'checking' || demoState === 'passed'}
+                        disabled={demoState === 'checking' || demoState === 'done'}
                         onClick={handleDemoVerify}
                         aria-label={t.hero.demoIdle}
                         className={`w-7 h-7 rounded-[6px] border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                          demoState === 'passed'
-                            ? 'bg-[#156946] border-[#156946] text-[#faf7f2] cursor-default'
+                          demoState === 'done'
+                            ? activeScenario.status === 'passed'
+                              ? 'bg-[#156946] border-[#156946] text-[#faf7f2] cursor-default'
+                              : activeScenario.status === 'review'
+                                ? 'bg-[#b45309] border-[#b45309] text-[#faf7f2] cursor-default'
+                                : 'bg-[#b91c1c] border-[#b91c1c] text-[#faf7f2] cursor-default'
                             : demoState === 'checking'
                               ? 'border-[#f3ede2]/45 cursor-wait'
                               : 'border-[#f3ede2]/50 hover:border-[#f3ede2]/85'
@@ -310,12 +356,22 @@ export default function LandingPage() {
                         {demoState === 'checking' && (
                           <span className="w-4 h-4 rounded-full border-2 border-[#b8afa2] border-r-transparent animate-spin" aria-hidden="true" />
                         )}
-                        {demoState === 'passed' && <Check className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />}
+                        {demoState === 'done' && activeScenario.status === 'passed' && (
+                          <Check className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                        )}
+                        {demoState === 'done' && activeScenario.status === 'review' && (
+                          <AlertTriangle className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                        )}
+                        {demoState === 'done' && activeScenario.status === 'blocked' && (
+                          <X className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                        )}
                       </button>
                       <span role="status" aria-live="polite" className="text-sm font-medium text-[#f3ede2]">
                         {demoState === 'idle' && t.hero.demoIdle}
                         {demoState === 'checking' && t.hero.demoChecking}
-                        {demoState === 'passed' && t.hero.demoPassed}
+                        {demoState === 'done' && activeScenario.status === 'passed' && t.hero.demoPassed}
+                        {demoState === 'done' && activeScenario.status === 'review' && t.hero.demoReview}
+                        {demoState === 'done' && activeScenario.status === 'blocked' && t.hero.demoBlocked}
                       </span>
                     </div>
 
@@ -332,13 +388,27 @@ export default function LandingPage() {
 
                   {/* Live output strip */}
                   <div className="rounded-[8px] bg-[#110f0d] border border-[#f3ede2]/8 px-4 py-3 font-mono text-xs text-[#b8afa2]">
-                    {demoState === 'passed' && demoMeta ? (
+                    {demoState === 'done' && demoMeta ? (
                       <div className="space-y-1 tabular-nums">
                         <div>
                           <span className="text-[#948b7e]">status:</span>{' '}
-                          <span className="text-[#4cc38a]">&quot;passed&quot;</span>,{' '}
+                          <span
+                            className={
+                              activeScenario.status === 'passed'
+                                ? 'text-[#4cc38a]'
+                                : activeScenario.status === 'review'
+                                  ? 'text-[#e0a458]'
+                                  : 'text-[#e5484d]'
+                            }
+                          >
+                            &quot;{activeScenario.status}&quot;
+                          </span>
+                          ,{' '}
                           <span className="text-[#948b7e]">riskScore:</span>{' '}
-                          <span className="text-[#f3ede2]">0</span>
+                          <span className="text-[#f3ede2]">{activeScenario.riskScore}</span>
+                        </div>
+                        <div className="text-[#948b7e]">
+                          signals: [{activeScenario.signals}]
                         </div>
                         <div className="text-[#948b7e]">
                           pow: {demoMeta.iterations} hashes · {demoMeta.elapsedMs}ms
@@ -368,28 +438,25 @@ export default function LandingPage() {
               </div>
 
               <ol className="lg:col-span-8 divide-y divide-[#1c1814]/12 dark:divide-[#f3ede2]/10 border-t border-[#1c1814]/12 dark:border-[#f3ede2]/10 lg:border-t-0">
-                {t.features.items.map((item, idx) => {
-                  const meta = FEATURE_META[idx] || { index: String(idx + 1).padStart(2, '0'), signal: '' };
-                  return (
-                    <li
-                      key={item.title}
-                      className="grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-6 py-8 first:pt-6 lg:first:pt-0 last:pb-0 text-left"
-                    >
-                      <div className="sm:col-span-3 flex sm:flex-col items-baseline gap-3 sm:gap-1 font-mono text-xs tabular-nums text-[#635b50] dark:text-[#948b7e] pt-1">
-                        <span>{meta.index}</span>
-                        {meta.signal && <span>{meta.signal}</span>}
-                      </div>
-                      <div className="sm:col-span-9 space-y-2">
-                        <h3 className="font-serif font-normal text-xl sm:text-2xl leading-[1.2] tracking-[-0.015em] text-[#1c1814] dark:text-[#f3ede2]">
-                          {item.title}
-                        </h3>
-                        <p className="landing-prose text-sm sm:text-base text-[#574f45] dark:text-[#b8afa2]">
-                          {item.description}
-                        </p>
-                      </div>
-                    </li>
-                  );
-                })}
+                {t.features.items.map((item, idx) => (
+                  <li
+                    key={item.title}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-6 py-8 first:pt-6 lg:first:pt-0 last:pb-0 text-left"
+                  >
+                    <div className="sm:col-span-3 flex sm:flex-col items-baseline gap-3 sm:gap-1 font-mono text-xs tabular-nums text-[#635b50] dark:text-[#948b7e] pt-1">
+                      <span>{String(idx + 1).padStart(2, '0')}</span>
+                      {item.tag && <span>{item.tag}</span>}
+                    </div>
+                    <div className="sm:col-span-9 space-y-2">
+                      <h3 className="font-serif font-normal text-xl sm:text-2xl leading-[1.2] tracking-[-0.015em] text-[#1c1814] dark:text-[#f3ede2]">
+                        {item.title}
+                      </h3>
+                      <p className="landing-prose text-sm sm:text-base text-[#574f45] dark:text-[#b8afa2]">
+                        {item.description}
+                      </p>
+                    </div>
+                  </li>
+                ))}
               </ol>
             </div>
           </div>
