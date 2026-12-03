@@ -218,11 +218,27 @@ test('Full SDK + API verification flow (session, PoW, token, alt detection, VPN 
   }
 });
 
-test('Offline MMDB VPN detector loads Merged-IP.mmdb and inspects IPs', async () => {
-  const checkVpn = createVpnChecker();
+test('Asterax IP API VPN detector inspects IPs', async () => {
+  const checkVpn = createVpnChecker({
+    asteraxApiUrl: 'https://ip-api.example.test/api/ip',
+    asteraxApiKey: 'ast_test_key',
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ip: '8.8.8.8',
+        found: true,
+        data: {
+          asn: { autonomous_system_number: 15169, autonomous_system_organization: 'Google LLC' },
+          proxy: { is_vpn: false, is_proxy: false, is_tor: false, is_hosting: false, is_cdn: false, is_anonymous: false }
+        }
+      })
+    })
+  });
   const result = await checkVpn.inspect('8.8.8.8');
-  assert.equal(typeof result.blocked, 'boolean');
+  assert.equal(result.blocked, false);
   assert.equal(result.ip, '8.8.8.8');
+  assert.equal(result.offline.asn, 'AS15169');
 });
 
 test('Enterprise 2-step siteKey + /api/v1/siteverify flow', async () => {
