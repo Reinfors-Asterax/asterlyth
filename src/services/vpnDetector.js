@@ -30,7 +30,7 @@ async function lookupIp(ip, { fetchImpl = globalThis.fetch, logger = console, ..
     return null;
   }
   try {
-    const response = await fetchImpl(`${apiUrl}/${encodeURIComponent(ip)}`, {
+    const response = await fetchImpl(`${apiUrl}/${encodeURIComponent(ip)}?fields=proxy,asn,threat,provider,risk_score`, {
       headers: { 'x-api-key': apiKey },
       signal: AbortSignal.timeout(4000)
     });
