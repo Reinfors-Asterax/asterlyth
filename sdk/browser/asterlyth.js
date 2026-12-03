@@ -25,7 +25,7 @@
   async function solvePoWMainThread(challenge, difficulty = 4, signal = { isCancelled: false }, options = {}) {
     const encoder = new TextEncoder();
     let counter = 0;
-    const chunkSize = 500;
+    const chunkSize = 100;
     const fullBytes = Math.floor(difficulty / 2);
     const hasOddNibble = difficulty % 2 === 1;
     const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : POW_DEFAULT_TIMEOUT_MS;
@@ -152,48 +152,60 @@
     return solvePoWMainThread(challenge, safeDifficulty, signal, { timeoutMs, maxIterations });
   }
 
-  function getGpu() {
-    try {
-      const gl = document.createElement('canvas').getContext('webgl');
-      const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
-      if (!gl || !info) return 'unknown_gpu';
-      return `${gl.getParameter(info.UNMASKED_VENDOR_WEBGL) || ''} ${gl.getParameter(info.UNMASKED_RENDERER_WEBGL) || ''}`
-        .replace(/ANGLE\s*\(|Direct3D\d+|vs_\d+_\d+|ps_\d+_\d+|Google Inc\.|Google|Microsoft|OpenGL.*$|PCIe.*$|SSE\d*/gi, '')
-        .replace(/[(),]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .toLowerCase() || 'unknown_gpu';
-    } catch {
-      return 'gpu_error';
-    }
+  function yieldToBrowser() {
+    return new Promise(resolve => {
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => resolve());
+      } else {
+        setTimeout(resolve, 0);
+      }
+    });
   }
 
-  function getGlCaps() {
+  function getWebGlSnapshot() {
+    let gl = null;
     try {
-      const gl = document.createElement('canvas').getContext('webgl');
-      if (!gl) return 'no_gl';
-      return [
+      gl = document.createElement('canvas').getContext('webgl');
+      if (!gl) {
+        return {
+          gpu: 'unknown_gpu',
+          glCaps: 'no_gl',
+          webgl: { renderer: 'no_gl', extensions: 0 }
+        };
+      }
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      const gpu = !info
+        ? 'unknown_gpu'
+        : `${gl.getParameter(info.UNMASKED_VENDOR_WEBGL) || ''} ${gl.getParameter(info.UNMASKED_RENDERER_WEBGL) || ''}`
+            .replace(/ANGLE\s*\(|Direct3D\d+|vs_\d+_\d+|ps_\d+_\d+|Google Inc\.|Google|Microsoft|OpenGL.*$|PCIe.*$|SSE\d*/gi, '')
+            .replace(/[(),]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toLowerCase() || 'unknown_gpu';
+
+      const glCaps = [
         gl.MAX_TEXTURE_SIZE,
         gl.MAX_RENDERBUFFER_SIZE,
         gl.MAX_VERTEX_UNIFORM_VECTORS,
         gl.MAX_FRAGMENT_UNIFORM_VECTORS
       ].map(k => gl.getParameter(k)).join('_');
-    } catch {
-      return 'gl_err';
-    }
-  }
 
-  function getWebGlDetails() {
-    try {
-      const gl = document.createElement('canvas').getContext('webgl');
-      if (!gl) return { renderer: 'no_gl', extensions: 0 };
-      const info = gl.getExtension('WEBGL_debug_renderer_info');
-      return {
+      const webgl = {
         renderer: String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '').slice(0, 240),
         extensions: gl.getSupportedExtensions()?.length || 0
       };
+
+      return { gpu, glCaps, webgl };
     } catch {
-      return { renderer: 'gl_error', extensions: 0 };
+      return {
+        gpu: 'gpu_error',
+        glCaps: 'gl_err',
+        webgl: { renderer: 'gl_error', extensions: 0 }
+      };
+    } finally {
+      try {
+        gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      } catch {}
     }
   }
 
@@ -340,11 +352,11 @@
 
   async function collectSignals(nonce) {
     const runtime = await inspectRuntimeEnvironment(nonce);
-    const webgl = getWebGlDetails();
+    await yieldToBrowser();
+    const { gpu, glCaps: gl, webgl } = getWebGlSnapshot();
+    await yieldToBrowser();
     const integrityReasons = inspectApiIntegrity();
     const integrityState = integrityReasons.length ? `tampered:${integrityReasons.join(',')}` : 'ok';
-    const gpu = getGpu();
-    const gl = getGlCaps();
     const audio = await getAudio();
     const cpu = navigator.hardwareConcurrency || 0;
     const platform = navigator.platform || '';
@@ -541,6 +553,11 @@
           color: inherit;
           cursor: pointer;
           flex-shrink: 0;
+          box-sizing: border-box;
+          transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+        }
+        .trigger:not(:disabled):hover {
+          border-color: ${theme === 'dark' ? 'rgba(243,237,226,0.75)' : theme === 'light' ? 'rgba(28,24,20,0.7)' : 'light-dark(rgba(28,24,20,0.7), rgba(243,237,226,0.75))'};
         }
         .trigger:focus-visible {
           outline: 2px solid currentColor;
@@ -548,6 +565,7 @@
         }
         .trigger[data-state="verifying"] {
           border-color: transparent;
+          color: ${theme === 'dark' ? '#4cc38a' : theme === 'light' ? '#156946' : 'light-dark(#156946, #4cc38a)'};
           cursor: wait;
         }
         .trigger[data-state="passed"] {
@@ -568,19 +586,28 @@
           color: ${theme === 'dark' ? '#e5484d' : '#b91c1c'};
         }
         .spinner {
-          width: 18px;
-          height: 18px;
-          border: 2px solid currentColor;
-          border-right-color: transparent;
-          border-radius: 50%;
-          opacity: 0.7;
-          animation: spin 0.75s linear infinite;
+          display: block;
+          width: 22px;
+          height: 22px;
+          will-change: transform;
+          animation: spin 0.8s linear infinite;
         }
         @media (prefers-reduced-motion: reduce) {
-          .spinner { animation: none; }
+          .spinner {
+            will-change: opacity;
+            animation: pulse 1.2s ease-in-out infinite;
+          }
+          .spinner-arc {
+            stroke-dasharray: none;
+          }
         }
         @keyframes spin {
+          from { transform: rotate(0deg); }
           to { transform: rotate(360deg); }
+        }
+        @keyframes pulse {
+          0%, 100% { opacity: 0.35; }
+          50% { opacity: 1; }
         }
         .label {
           font-size: 13px;
@@ -637,6 +664,7 @@
     const label = shadow.querySelector('.label');
     let running = false;
 
+    const SPINNER_SVG = '<svg class="spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.2" stroke-width="2.4"/><circle class="spinner-arc" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="36 56.55"/></svg>';
     const CHECK_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
     const FAIL_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
@@ -644,7 +672,7 @@
       trigger.setAttribute('data-state', state);
       label.textContent = text;
       if (state === 'verifying') {
-        trigger.innerHTML = '<span class="spinner" aria-hidden="true"></span>';
+        trigger.innerHTML = SPINNER_SVG;
         trigger.disabled = true;
       } else if (state === 'passed') {
         trigger.innerHTML = CHECK_SVG;
@@ -669,7 +697,8 @@
       hidden.value = '';
       setState('verifying', txt.verifying);
 
-      verify({ baseUrl, siteKey })
+      yieldToBrowser()
+        .then(() => verify({ baseUrl, siteKey }))
         .then(data => {
           const status = data.result?.status || 'blocked';
           if (data.verificationToken) {

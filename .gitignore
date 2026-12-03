@@ -10,7 +10,7 @@ data/
 *.backup-*
 logs/
 tmp/
-
+skills-lock.json
 # Build artifacts
 dist/
 build/
