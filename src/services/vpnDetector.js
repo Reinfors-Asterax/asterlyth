@@ -1,91 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
-const crypto = require('node:crypto');
-const { Readable } = require('node:stream');
-const { pipeline } = require('node:stream/promises');
 const dns = require('node:dns/promises');
-const maxmind = require('maxmind');
-
-const DEFAULT_DATABASE_PATH = path.resolve(process.env.IP_MMDB_PATH || path.join(__dirname, '../../Merged-IP.mmdb'));
-const DEFAULT_CACHE_SIZE = 2048;
-
-let reader = null;
-let readerPromise = null;
-let unavailableLogged = false;
-let databaseGeneration = 0;
-
-function openDatabase({ databasePath = DEFAULT_DATABASE_PATH, logger = console } = {}) {
-  if (reader) return Promise.resolve(reader);
-  if (readerPromise) return readerPromise;
-  if (!fs.existsSync(databasePath)) {
-    if (!unavailableLogged) logger.warn(`[MMDB DISABLED] Database tidak ditemukan: ${databasePath}`);
-    unavailableLogged = true;
-    return Promise.resolve(null);
-  }
-
-  const startedAt = Date.now();
-  readerPromise = maxmind.open(databasePath, {
-    cache: { max: Number(process.env.IP_MMDB_CACHE_SIZE) || DEFAULT_CACHE_SIZE },
-    watchForUpdates: false
-  }).then(openedReader => {
-    reader = openedReader;
-    logger.log(`[MMDB READY] ${path.basename(databasePath)} dimuat dalam ${Date.now() - startedAt}ms.`);
-    return reader;
-  }).catch(error => {
-    readerPromise = null;
-    if (!unavailableLogged) logger.warn(`[MMDB ERROR] ${error.message}`);
-    unavailableLogged = true;
-    return null;
-  });
-  return readerPromise;
-}
-
-async function lookupIp(ip, options) {
-  const database = await openDatabase(options);
-  return database?.get(ip) || null;
-}
-
-function warmDatabase(options) {
-  setImmediate(() => void openDatabase(options));
-}
-
-async function installDatabase(tempPath, { databasePath = DEFAULT_DATABASE_PATH, logger = console } = {}) {
-  const resolvedTemp = path.resolve(tempPath);
-  const resolvedDestination = path.resolve(databasePath);
-  if (path.dirname(resolvedTemp) !== path.dirname(resolvedDestination) || resolvedTemp === resolvedDestination) {
-    throw new Error('File update MMDB harus berada di direktori yang sama dengan database tujuan.');
-  }
-
-  const nextReader = await maxmind.open(resolvedTemp, {
-    cache: { max: Number(process.env.IP_MMDB_CACHE_SIZE) || DEFAULT_CACHE_SIZE },
-    watchForUpdates: false
-  });
-  nextReader.get('1.1.1.1');
-
-  const backupPath = `${resolvedDestination}.backup-${Date.now()}`;
-  const hadExisting = fs.existsSync(resolvedDestination);
-  try {
-    if (hadExisting) await fs.promises.rename(resolvedDestination, backupPath);
-    await fs.promises.rename(resolvedTemp, resolvedDestination);
-    reader = nextReader;
-    readerPromise = Promise.resolve(nextReader);
-    databaseGeneration += 1;
-    unavailableLogged = false;
-    if (hadExisting) await fs.promises.unlink(backupPath).catch(error => logger.warn(`[MMDB BACKUP CLEANUP] ${error.message}`));
-    logger.log(`[MMDB RELOADED] Database aktif diperbarui tanpa restart: ${path.basename(resolvedDestination)}`);
-  } catch (error) {
-    if (!fs.existsSync(resolvedDestination) && fs.existsSync(backupPath)) {
-      await fs.promises.rename(backupPath, resolvedDestination).catch(() => {});
-    }
-    throw error;
-  }
-  return nextReader;
-}
-
-function getDatabaseGeneration() {
-  return databaseGeneration;
-}
 
 const DEFAULT_CACHE_TTL = 6 * 60 * 60 * 1000;
 const FAIL_OPEN_CACHE_TTL = 60 * 1000;
@@ -96,16 +12,53 @@ const DEFAULT_PROXYCHECK_CACHE_PATH = path.join(__dirname, '../data/proxycheck-c
 const flag = value => value === true || value === 'yes' || value === 'true' || value === 1;
 const normaliseIp = ip => (Array.isArray(ip) ? ip[0] : String(ip || '').split(',')[0]).trim().replace(/^::ffff:/i, '');
 
+function getAsteraxConfig(options = {}) {
+  const apiKey = (options.asteraxApiKey ?? process.env.ASTERAX_IP_API_KEY ?? '').trim();
+  const apiUrl = String(options.asteraxApiUrl ?? process.env.ASTERAX_IP_API_URL ?? '').trim().replace(/\/+$/, '');
+  return { apiKey, apiUrl };
+}
+
+let missingAsteraxConfigLogged = false;
+
+async function lookupIp(ip, { fetchImpl = globalThis.fetch, logger = console, ...options } = {}) {
+  const { apiKey, apiUrl } = getAsteraxConfig(options);
+  if (!apiKey || !apiUrl) {
+    if (!missingAsteraxConfigLogged) {
+      logger.warn('[ASTERAX IP API DISABLED] ASTERAX_IP_API_URL or ASTERAX_IP_API_KEY is not configured.');
+      missingAsteraxConfigLogged = true;
+    }
+    return null;
+  }
+  try {
+    const response = await fetchImpl(`${apiUrl}/${encodeURIComponent(ip)}`, {
+      headers: { 'x-api-key': apiKey },
+      signal: AbortSignal.timeout(4000)
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      logger.warn(`[ASTERAX IP API ERROR] IP: ${ip} | HTTP ${response.status}`);
+      return null;
+    }
+    const payload = await response.json();
+    return payload?.data || null;
+  } catch (error) {
+    logger.warn(`[ASTERAX IP API UNAVAILABLE] IP: ${ip} | ${error.message}`);
+    return null;
+  }
+}
+
 function offlineSummary(record) {
   const proxy = record?.proxy || {};
   const asn = record?.asn || {};
+  const threat = record?.threat || {};
   return {
     ok: Boolean(record),
     vpn: flag(proxy.is_vpn), proxy: flag(proxy.is_proxy), tor: flag(proxy.is_tor),
     anonymous: flag(proxy.is_anonymous), hosting: flag(proxy.is_hosting),
     cdn: flag(proxy.is_cdn), school: flag(proxy.is_school),
+    abuser: flag(threat.is_abuser), blocklisted: flag(threat.is_blocklisted),
     asn: asn.autonomous_system_number ? `AS${asn.autonomous_system_number}` : null,
-    provider: asn.autonomous_system_organization || null,
+    provider: record?.provider || asn.autonomous_system_organization || null,
     organisation: asn.as_domain || null
   };
 }
@@ -132,20 +85,23 @@ function proxycheckSummary(data, ip) {
 
 function createVpnChecker({
   fetchImpl = globalThis.fetch,
-  offlineLookup = lookupIp,
+  offlineLookup = null,
   now = Date.now,
   logger = console,
   cacheTtl = DEFAULT_CACHE_TTL,
   apiKey = process.env.PROXYCHECK_API_KEY,
-  databaseGenerationProvider = getDatabaseGeneration,
+  asteraxApiKey = process.env.ASTERAX_IP_API_KEY,
+  asteraxApiUrl = process.env.ASTERAX_IP_API_URL,
   proxycheckCacheTtl = Math.max(60 * 60 * 1000, Number(process.env.PROXYCHECK_CACHE_TTL_HOURS || 0) * 60 * 60 * 1000 || DEFAULT_PROXYCHECK_CACHE_TTL),
-  proxycheckCachePath = offlineLookup === lookupIp ? DEFAULT_PROXYCHECK_CACHE_PATH : null
+  proxycheckCachePath = offlineLookup ? null : DEFAULT_PROXYCHECK_CACHE_PATH
 } = {}) {
   const cache = new Map();
   const proxycheckCache = new Map();
   let apiCooldownUntil = 0;
   let missingKeyLogged = false;
   let persistTimer = null;
+
+  const resolveIp = offlineLookup || (ip => lookupIp(ip, { fetchImpl, logger, asteraxApiKey, asteraxApiUrl }));
 
   if (proxycheckCachePath) {
     try {
@@ -179,12 +135,9 @@ function createVpnChecker({
     persistTimer.unref();
   }
 
-  // Warm MMDB in background on long-running servers; load lazily on serverless cold starts
-  if (offlineLookup === lookupIp && process.env.VERCEL !== '1') warmDatabase({ logger });
-
   function setCache(ip, value, ttl = cacheTtl) {
     if (cache.size >= MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
-    cache.set(ip, { value, expiresAt: now() + ttl, databaseGeneration: databaseGenerationProvider() });
+    cache.set(ip, { value, expiresAt: now() + ttl });
   }
 
   async function queryProxycheck(ip, { cacheOnly = false } = {}) {
@@ -224,23 +177,20 @@ function createVpnChecker({
     }
 
     const cached = cache.get(cleanIp);
-    const databaseUnchanged = cached?.databaseGeneration === databaseGenerationProvider();
-    if (!bypassCache && cached?.expiresAt > now() && databaseUnchanged) return cached.value;
+    if (!bypassCache && cached?.expiresAt > now()) return cached.value;
     if (cached) cache.delete(cleanIp);
 
     let record = null;
     try {
-      record = await offlineLookup(cleanIp);
+      record = await resolveIp(cleanIp);
     } catch (error) {
-      logger.warn(`[MMDB LOOKUP ERROR] IP: ${cleanIp} | ${error.message}`);
+      logger.warn(`[ASTERAX LOOKUP ERROR] IP: ${cleanIp} | ${error.message}`);
     }
     const offline = offlineSummary(record);
-    // VPN and Tor are strong standalone signals. Proxy/anonymous flags are
-    // confirmed online first because ISP/CGNAT ranges can be mislabeled.
     const explicitOffline = offline.vpn || offline.tor;
     if (explicitOffline) {
       const value = { ip: cleanIp, blocked: true, reason: 'offline_anonymous_network', offline, proxycheck: null };
-      logger.warn(`[MMDB VPN DETECTED] IP: ${cleanIp} | VPN: ${offline.vpn} | Proxy: ${offline.proxy} | Tor: ${offline.tor} | Anonymous: ${offline.anonymous} | Provider: ${offline.provider || 'N/A'}`);
+      logger.warn(`[ASTERAX VPN DETECTED] IP: ${cleanIp} | VPN: ${offline.vpn} | Proxy: ${offline.proxy} | Tor: ${offline.tor} | Anonymous: ${offline.anonymous} | Provider: ${offline.provider || 'N/A'}`);
       setCache(cleanIp, value);
       return value;
     }
@@ -251,15 +201,11 @@ function createVpnChecker({
       return value;
     }
 
-    // Proxy/anonymous, hosting/CDN, and MMDB misses are ambiguous enough to
-    // require an online confirmation before blocking.
     const cacheOnly = proxycheckMode === 'cache-only';
     const proxycheck = await queryProxycheck(cleanIp, { cacheOnly });
     if (!proxycheck.ok) {
       if (!cacheOnly) logger.warn(`[PROXYCHECK UNAVAILABLE] IP: ${cleanIp} | ${proxycheck.error}`);
       const value = { ip: cleanIp, blocked: false, reason: cacheOnly ? 'confirmation_not_cached' : 'confirmation_unavailable', offline, proxycheck };
-      // A cache-only dashboard read must never poison the authorization cache.
-      // A later real verification still gets its normal online confirmation.
       if (!cacheOnly) setCache(cleanIp, value, FAIL_OPEN_CACHE_TTL);
       return value;
     }
@@ -274,13 +220,6 @@ function createVpnChecker({
       ? 'proxy_on_isp_network'
       : explicitOnline ? 'proxycheck_anonymous_network' : cloudflareEgress ? 'cloudflare_egress' : 'hosting_not_confirmed';
     const value = { ip: cleanIp, blocked, reason, offline, proxycheck };
-    if (blocked && !proxycheck.cached) {
-      logger.warn(`[PROXYCHECK VPN DETECTED] IP: ${cleanIp} | Reason: ${reason} | VPN: ${proxycheck.vpn} | Proxy: ${proxycheck.proxy} | Tor: ${proxycheck.tor} | Anonymous: ${proxycheck.anonymous} | Hosting: ${proxycheck.hosting} | Provider: ${proxycheck.provider || offline.provider || 'N/A'}`);
-    } else if (proxyOnlyOnIsp && !proxycheck.cached) {
-      logger.warn(`[PROXYCHECK ISP PROXY ADVISORY] IP: ${cleanIp} | Reason: ${reason} | VPN: false | Tor: false | Hosting: false | Proxy: ${proxycheck.proxy} | Anonymous: ${proxycheck.anonymous} | NetworkType: ${proxycheck.networkType} | Provider: ${proxycheck.provider || offline.provider || 'N/A'} | Allowed: true`);
-    } else if ((offline.hosting || offline.cdn || proxycheck.hosting) && !proxycheck.cached) {
-      logger.warn(`[PROXYCHECK HOSTING NOT CONFIRMED] IP: ${cleanIp} | Provider: ${proxycheck.provider || offline.provider || 'N/A'} | Allowed: true`);
-    }
     setCache(cleanIp, value);
     return value;
   }
@@ -395,118 +334,6 @@ async function checkOfflineVpn(ip, clientInfo = {}) {
   return { isVpn: false };
 }
 
-const RELEASE_API = 'https://api.github.com/repos/NetworkCats/Merged-IP-Data/releases/latest';
-let hashCache = null;
-let updatePromise = null;
-let schedulerStarted = false;
-let mmdbTimer = null;
-let mmdbInitialTimer = null;
-
-async function sha256File(filePath, stat) {
-  if (hashCache?.filePath === filePath && hashCache?.size === stat.size && hashCache?.mtimeMs === stat.mtimeMs) return hashCache.digest;
-  const hash = crypto.createHash('sha256');
-  await new Promise((resolve, reject) => {
-    const stream = fs.createReadStream(filePath);
-    stream.on('data', chunk => hash.update(chunk));
-    stream.on('error', reject);
-    stream.on('end', resolve);
-  });
-  const digest = hash.digest('hex');
-  hashCache = { filePath, size: stat.size, mtimeMs: stat.mtimeMs, digest };
-  return digest;
-}
-
-async function checkMmdbRelease({ fetchImpl = globalThis.fetch, databasePath = DEFAULT_DATABASE_PATH } = {}) {
-  const response = await fetchImpl(RELEASE_API, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'asterax-bot' },
-    signal: AbortSignal.timeout(8000)
-  });
-  if (!response.ok) throw new Error(`GitHub Releases merespons HTTP ${response.status}.`);
-  const release = await response.json();
-  const asset = (release.assets || []).find(item => item.name === 'Merged-IP.mmdb');
-  if (!asset) throw new Error('Asset Merged-IP.mmdb tidak ditemukan pada release terbaru.');
-
-  const localExists = fs.existsSync(databasePath);
-  const stat = localExists ? await fs.promises.stat(databasePath) : null;
-  const localDigest = stat ? await sha256File(databasePath, stat) : null;
-  const remoteDigest = String(asset.digest || '').replace(/^sha256:/i, '') || null;
-  const digestMatches = Boolean(localDigest && remoteDigest && localDigest === remoteDigest);
-  const sizeMatches = Boolean(stat && stat.size === Number(asset.size));
-
-  return {
-    checkedAt: new Date().toISOString(),
-    upToDate: digestMatches || (!remoteDigest && sizeMatches),
-    comparison: remoteDigest ? 'sha256' : 'size',
-    local: {
-      exists: localExists,
-      path: databasePath,
-      size: stat?.size || null,
-      modifiedAt: stat?.mtime?.toISOString() || null,
-      sha256: localDigest
-    },
-    latest: {
-      tag: release.tag_name,
-      name: release.name || release.tag_name,
-      publishedAt: release.published_at,
-      releaseUrl: release.html_url,
-      downloadUrl: asset.browser_download_url,
-      size: asset.size,
-      sha256: remoteDigest
-    }
-  };
-}
-
-async function updateMmdbIfNeeded({ fetchImpl = globalThis.fetch, databasePath = DEFAULT_DATABASE_PATH, logger = console } = {}) {
-  if (updatePromise) return updatePromise;
-  updatePromise = (async () => {
-    const status = await checkMmdbRelease({ fetchImpl, databasePath });
-    if (status.upToDate) return { ...status, updated: false };
-
-    const tempPath = `${databasePath}.download-${process.pid}-${Date.now()}.tmp`;
-    try {
-      const response = await fetchImpl(status.latest.downloadUrl, {
-        headers: { 'User-Agent': 'asterax-bot' },
-        signal: AbortSignal.timeout(120000)
-      });
-      if (!response.ok || !response.body) throw new Error(`Unduhan MMDB gagal dengan HTTP ${response.status}.`);
-      await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(tempPath, { flags: 'wx' }));
-
-      const stat = await fs.promises.stat(tempPath);
-      if (stat.size !== Number(status.latest.size)) throw new Error(`Ukuran MMDB tidak cocok (${stat.size} != ${status.latest.size}).`);
-      const downloadedDigest = await sha256File(tempPath, stat);
-      if (status.latest.sha256 && downloadedDigest !== status.latest.sha256) throw new Error('SHA-256 MMDB hasil unduhan tidak cocok dengan release GitHub.');
-
-      await installDatabase(tempPath, { databasePath, logger });
-      hashCache = { filePath: databasePath, size: stat.size, mtimeMs: (await fs.promises.stat(databasePath)).mtimeMs, digest: downloadedDigest };
-      logger.log(`[MMDB AUTO UPDATE] Berhasil memasang release ${status.latest.tag}.`);
-      return { ...status, updated: true, upToDate: true };
-    } finally {
-      if (fs.existsSync(tempPath)) await fs.promises.unlink(tempPath).catch(() => {});
-    }
-  })().finally(() => { updatePromise = null; });
-  return updatePromise;
-}
-
-function startMmdbAutoUpdater({ logger = console } = {}) {
-  if (schedulerStarted || String(process.env.IP_MMDB_AUTO_UPDATE || 'true').toLowerCase() === 'false') return;
-  schedulerStarted = true;
-  const intervalHours = Math.max(1, Number(process.env.IP_MMDB_UPDATE_INTERVAL_HOURS) || 6);
-  const run = () => updateMmdbIfNeeded({ logger }).catch(error => logger.warn(`[MMDB AUTO UPDATE ERROR] ${error.message}`));
-  mmdbInitialTimer = setTimeout(run, 60_000);
-  mmdbInitialTimer.unref?.();
-  mmdbTimer = setInterval(run, intervalHours * 60 * 60 * 1000);
-  mmdbTimer.unref?.();
-  logger.log(`[MMDB AUTO UPDATE] Aktif; pemeriksaan setiap ${intervalHours} jam.`);
-}
-
-function stopMmdbAutoUpdater() {
-  if (mmdbInitialTimer) clearTimeout(mmdbInitialTimer);
-  if (mmdbTimer) clearInterval(mmdbTimer);
-  mmdbInitialTimer = null;
-  mmdbTimer = null;
-  schedulerStarted = false;
-}
-
 module.exports = {
   createVpnChecker,
   offlineSummary,
@@ -514,14 +341,5 @@ module.exports = {
   checkOfflineVpn,
   detectWebRtcMismatch,
   isPrivateIp,
-  DEFAULT_DATABASE_PATH,
-  lookupIp,
-  openDatabase,
-  warmDatabase,
-  installDatabase,
-  getDatabaseGeneration,
-  checkMmdbRelease,
-  updateMmdbIfNeeded,
-  startMmdbAutoUpdater,
-  stopMmdbAutoUpdater
+  lookupIp
 };

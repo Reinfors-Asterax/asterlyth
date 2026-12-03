@@ -20,7 +20,6 @@
     "compression": "^1.8.2",
     "dotenv": "^18.0.5",
     "express": "^5.2.1",
-    "maxmind": "^5.0.7",
     "mysql2": "^3.24.6"
   },
   "license": "ISC"

@@ -1,14 +1,13 @@
 require('dotenv').config();
 const { loadConfig } = require('./config/runtimeConfig');
 const { createDatabase } = require('./database/db');
-const { createVpnChecker, warmDatabase } = require('./services/vpnDetector');
+const { createVpnChecker } = require('./services/vpnDetector');
 const { createVerificationService } = require('./services/verificationService');
 const { createApp } = require('./server/app');
 
 const config = loadConfig();
 const db = createDatabase(config);
 const checkVpn = createVpnChecker();
-warmDatabase();
 
 db.ready
   .then(() => console.log(`[ASTERLYTH] Database ready (${config.dbType})`))
