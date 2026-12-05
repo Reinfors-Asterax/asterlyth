@@ -6,7 +6,7 @@ Standalone anti-bot, anti-alt, browser integrity, and VPN/proxy verification pla
 
 - **Drop-in Widget (`/sdk/asterlyth.js`)**: Shadow DOM verification widget with a background WebWorker SHA-256 Proof-of-Work challenge, automation checks, and hardware/browser signal collection. No third-party CAPTCHA provider required.
 - **Multi-Account / Alt Detection**: Per-project risk scoring across signed device cookies (`aa_device`), hardware fingerprints, GPU/CPU/environment/media hashes, and IP history.
-- **Offline VPN / Proxy / Datacenter Detection**: Reads `Merged-IP.mmdb` locally with optional ProxyCheck fallback.
+- **VPN / Proxy / Datacenter Detection**: Queries the Asterax IP Intelligence API with optional ProxyCheck fallback.
 - **Developer Dashboard (`/dashboard`)**: Manage multiple website projects, toggle and simulate protection rules, inspect audit logs, manage allowlists, test webhooks, and copy SDK snippets (including an AI prompt tab).
 - **Hosted Verify Page (`/verify`)**: Optional standalone verification page with English and Bahasa Indonesia auto-detection.
 
@@ -31,7 +31,7 @@ src/
   services/
     verificationService.js     # Core 10-step verification pipeline, HMAC tokens, webhook dispatcher
     browserSignalValidation.js # Signal validation, anti-tamper checks, and weighted alt scoring
-    vpnDetector.js             # Local Merged-IP.mmdb lookup + optional ProxyCheck fallback
+    vpnDetector.js             # Asterax IP Intelligence API lookup + optional ProxyCheck fallback
     urlSafety.js               # SSRF protection for outbound webhook URLs
     mailer.js                  # Password reset emails via Resend (logs to console in dev)
 web/
@@ -88,7 +88,8 @@ See `.env.example` for the full list. The important ones:
 | `DB_TYPE` | `sqlite` | `sqlite`, `mariadb`, or `mysql` |
 | `DB_PATH` | `./data/asterlyth.sqlite` | SQLite file path (ignored when using MariaDB/MySQL) |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL` | — | MariaDB/MySQL connection settings |
-| `IP_MMDB_PATH` | `./Merged-IP.mmdb` | Path to local MaxMind MMDB database for VPN/datacenter lookups |
+| `ASTERAX_IP_API_URL` | `https://asterax.xyz/api/ip` | Asterax IP Intelligence API endpoint for VPN/datacenter lookups |
+| `ASTERAX_IP_API_KEY` | *(empty)* | API key for Asterax IP Intelligence API |
 | `PROXYCHECK_API_KEY` | *(empty)* | Optional fallback for ambiguous IPs when MMDB is inconclusive |
 | `POW_DIFFICULTY` | `4` | Default SHA-256 leading hex zeroes (overridable per project in dashboard) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | *(empty)* | Password reset email delivery via Resend (prints link to console if empty) |
@@ -152,6 +153,6 @@ const verified = await asterlyth.verifyToken(req.query.verification_token);
 ## Notes for Contributors
 
 - **Stateless tokens + DB replay protection**: Challenge nonces and `vtk_` tokens are HMAC-SHA256 signed so any serverless instance can verify them without sticky sessions. One-time consumption is enforced in both memory and the `consumed_tokens` DB table so replay fails across cold starts.
-- **Vercel serverless**: `api/index.js` wraps the Express app and skips eager `Merged-IP.mmdb` loading on boot so cold starts stay fast (the MMDB loads lazily on the first IP check). `vercel.json` pins the function region to `sin1`.
+- **Vercel serverless**: `api/index.js` wraps the Express app and reuses it across warm invocations. `vercel.json` pins the function region to `sin1`.
 - **Webhook security**: Outbound webhooks are checked against private/loopback/metadata IP ranges (both syntax and resolved DNS) in `src/services/urlSafety.js`, with `redirect: 'manual'` to block redirect-based SSRF. Requests are signed with `X-ASTERLYTH-Signature: sha256=<hmac>`.
 - **Dual DB compatibility**: `src/database/db.js` exposes the same async interface for both `better-sqlite3` and `mysql2`. If you add a new query or column, make sure you update both the SQLite and MariaDB branches and run `npm test`.
