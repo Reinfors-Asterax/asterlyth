@@ -1,19 +1,7 @@
 const express = require('express');
 const crypto = require('node:crypto');
 
-const ADMIN_COOKIE_NAME = 'asterlyth_ops_session';
-const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
-
-function deriveAdminKey(sessionSecret, adminSecret) {
-  return crypto
-    .createHmac('sha256', `${sessionSecret}:${adminSecret}`)
-    .update('asterlyth-ops-session-v1')
-    .digest();
-}
-
-function hashAdminSecret(adminSecret) {
-  return crypto.createHash('sha256').update(`ops:${adminSecret}`).digest('base64url').slice(0, 16);
-}
+const { ADMIN_COOKIE_NAME, deriveAdminKey, hashAdminSecret } = require('../adminSession');
 
 function createAdminRouter({
   db,
@@ -57,15 +45,6 @@ function createAdminRouter({
     }
     return next();
   });
-
-  function signAdminSession() {
-    const exp = Date.now() + ADMIN_SESSION_TTL_MS;
-    const payload = Buffer.from(
-      JSON.stringify({ typ: 'ops_session', sh: secretFingerprint, exp })
-    ).toString('base64url');
-    const sig = crypto.createHmac('sha256', signingKey).update(payload).digest('base64url');
-    return `${payload}.${sig}`;
-  }
 
   function verifyAdminCookie(raw) {
     if (!raw || typeof raw !== 'string') return false;
@@ -115,27 +94,6 @@ function createAdminRouter({
   function getClientIp(req) {
     return String(req.ip || req.socket?.remoteAddress || '').slice(0, 64) || null;
   }
-
-  router.post('/auth/login', (req, res) => {
-    if (!cleanAdminSecret) {
-      return res.status(404).json({ success: false, error: 'Not found.' });
-    }
-    const provided = String(req.body?.secret || '');
-    const left = Buffer.from(provided);
-    const right = Buffer.from(cleanAdminSecret);
-    if (!provided || left.length !== right.length || !crypto.timingSafeEqual(left, right)) {
-      return res.status(401).json({ success: false, error: 'Invalid administrator secret.' });
-    }
-
-    res.cookie(ADMIN_COOKIE_NAME, signAdminSession(), {
-      httpOnly: true,
-      sameSite: 'strict',
-      secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
-      path: cookiePath,
-      maxAge: ADMIN_SESSION_TTL_MS
-    });
-    return res.json({ success: true, authenticated: true });
-  });
 
   router.post('/auth/logout', (_req, res) => {
     res.clearCookie(ADMIN_COOKIE_NAME, { path: cookiePath });

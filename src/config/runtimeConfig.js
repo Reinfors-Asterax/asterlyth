@@ -118,6 +118,7 @@ function loadConfig() {
     trustProxy: parseTrustProxy(),
     sessionSecret: process.env.SESSION_SECRET || '',
     adminSecret: process.env.ADMIN_SECRET || '',
+    superadminEmail: String(process.env.SUPERADMIN_EMAIL || '').trim().toLowerCase(),
     adminPortalPath: parseAdminPortalPath(),
     resendApiKey: String(process.env.RESEND_API_KEY || '').trim(),
     emailFrom: String(process.env.EMAIL_FROM || '').trim(),

@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
-  Eye,
-  EyeOff,
   History,
   KeyRound,
   Lock,
@@ -62,7 +60,6 @@ function formatDate(iso) {
 
 export default function AdminPortalPage() {
   const { theme, toggleTheme } = useColorScheme();
-  const secretInputId = useId();
   const searchInputId = useId();
   const reasonInputId = useId();
   const deleteReasonInputId = useId();
@@ -70,10 +67,6 @@ export default function AdminPortalPage() {
 
   const [booting, setBooting] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
-  const [secretInput, setSecretInput] = useState('');
-  const [showSecret, setShowSecret] = useState(false);
-  const [authError, setAuthError] = useState('');
-  const [authLoading, setAuthLoading] = useState(false);
 
   const [tab, setTab] = useState('accounts');
   const [stats, setStats] = useState(null);
@@ -206,25 +199,6 @@ export default function AdminPortalPage() {
       loadAuditLogs();
     }
   }, [authenticated, tab, loadAuditLogs]);
-
-  async function handleLogin(e) {
-    e.preventDefault();
-    if (!secretInput.trim()) return;
-    setAuthLoading(true);
-    setAuthError('');
-    try {
-      await adminApiFetch('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ secret: secretInput })
-      });
-      setSecretInput('');
-      setAuthenticated(true);
-    } catch (err) {
-      setAuthError(err.message || 'Authentication failed.');
-    } finally {
-      setAuthLoading(false);
-    }
-  }
 
   async function handleLogout() {
     try {
@@ -394,47 +368,15 @@ export default function AdminPortalPage() {
             </button>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label htmlFor={secretInputId} className="block text-xs font-medium text-[#574f45] dark:text-[#b8afa2] mb-1.5">
-                Administrator Secret
-              </label>
-              <div className="relative">
-                <input
-                  id={secretInputId}
-                  type={showSecret ? 'text' : 'password'}
-                  value={secretInput}
-                  onChange={e => setSecretInput(e.target.value)}
-                  autoComplete="current-password"
-                  placeholder="Enter ADMIN_SECRET"
-                  required
-                  className="w-full h-10 pl-3 pr-10 rounded-[10px] border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#faf7f2] dark:bg-[#141210] text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#1c1814]/25 dark:focus:ring-[#f3ede2]/25"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowSecret(v => !v)}
-                  aria-label={showSecret ? 'Hide secret' : 'Show secret'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
-                >
-                  {showSecret ? <EyeOff className="w-4 h-4" strokeWidth={1.5} /> : <Eye className="w-4 h-4" strokeWidth={1.5} />}
-                </button>
-              </div>
-            </div>
-
-            {authError && (
-              <div className="text-xs text-[#b42318] dark:text-[#f87171] bg-[#b42318]/8 dark:bg-[#f87171]/10 border border-[#b42318]/20 dark:border-[#f87171]/25 rounded-[10px] px-3 py-2">
-                {authError}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={authLoading}
-              className="w-full h-10 rounded-[10px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium tracking-wide hover:opacity-92 disabled:opacity-50 transition-opacity cursor-pointer"
-            >
-              {authLoading ? 'Authenticating...' : 'Unlock Console'}
-            </button>
-          </form>
+          <p className="text-sm text-[#635b50] dark:text-[#b8afa2] mb-4">
+            Sign in with your account. Superadmins will be sent here automatically after login.
+          </p>
+          <a
+            href="/dashboard"
+            className="w-full h-10 rounded-[10px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium tracking-wide flex items-center justify-center hover:opacity-92 transition-opacity"
+          >
+            Go to sign in
+          </a>
         </div>
       </div>
     );

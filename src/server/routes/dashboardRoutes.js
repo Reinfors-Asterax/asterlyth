@@ -1,5 +1,6 @@
 const express = require('express');
 const crypto = require('node:crypto');
+const { ADMIN_COOKIE_NAME, ADMIN_SESSION_TTL_MS, signAdminSession } = require('../adminSession');
 const { DEFAULT_SCORING_WEIGHTS, resolveWeights } = require('../../services/browserSignalValidation');
 const { assertPublicWebhookDestination, validateWebhookUrlSyntax } = require('../../services/urlSafety');
 
@@ -61,6 +62,9 @@ function createDashboardRouter({
   checkVpn,
   getBaseUrl,
   sessionSecret = '',
+  adminSecret = '',
+  superadminEmail = '',
+  adminPortalPath = '',
   mailer = null,
   allowRegistration = true,
   requireAuthPow = process.env.NODE_ENV !== 'test',
@@ -305,7 +309,23 @@ function createDashboardRouter({
       });
     }
     setSessionCookie(req, res, developer);
-    return res.json({ success: true, developer });
+    const isSuperadmin = Boolean(String(adminSecret || '').trim())
+      && String(email || '').trim().toLowerCase() === String(superadminEmail || '').trim().toLowerCase();
+    if (isSuperadmin) {
+      res.cookie(ADMIN_COOKIE_NAME, signAdminSession(masterSecret, String(adminSecret).trim()), {
+        httpOnly: true,
+        sameSite: 'strict',
+        secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
+        path: adminPortalPath || '/',
+        maxAge: ADMIN_SESSION_TTL_MS
+      });
+    }
+    return res.json({
+      success: true,
+      developer,
+      role: isSuperadmin ? 'superadmin' : 'user',
+      redirectTo: isSuperadmin ? adminPortalPath : undefined
+    });
   });
 
   router.post('/auth/forgot-password', requireAuthPowCheck, async (req, res) => {
@@ -366,6 +386,7 @@ function createDashboardRouter({
 
   router.post('/auth/logout', (_req, res) => {
     res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+    res.clearCookie(ADMIN_COOKIE_NAME, { path: adminPortalPath || '/' });
     return res.json({ success: true });
   });
 

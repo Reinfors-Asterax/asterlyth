@@ -44,6 +44,7 @@ function createApp({
   trustProxy = false,
   webUrl = '',
   adminSecret = '',
+  superadminEmail = '',
   adminPortalPath = '/_asterlyth-ops',
   cronSecret = process.env.CRON_SECRET || '',
   sessionSecret = '',
@@ -195,7 +196,7 @@ function createApp({
 
   app.use('/api/gateway', createGatewayRouter({ db, verificationService }));
   app.use('/api/v1', createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret }));
-  app.use('/api/dashboard', createDashboardRouter({ db, verificationService, checkVpn, getBaseUrl, sessionSecret, mailer: resolvedMailer, allowRegistration, requireAuthPow }));
+  app.use('/api/dashboard', createDashboardRouter({ db, verificationService, checkVpn, getBaseUrl, sessionSecret, adminSecret, superadminEmail, adminPortalPath, mailer: resolvedMailer, allowRegistration, requireAuthPow }));
 
   // Hidden Administrator Portal (only mounted when ADMIN_SECRET is configured)
   const cleanAdminSecret = String(adminSecret || '').trim();
@@ -217,7 +218,6 @@ function createApp({
     };
 
     app.get(normalizedAdminPath, serveAdminPortalApp);
-    app.use(`${normalizedAdminPath}/api/auth/login`, createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'admin_login' }));
     app.use(`${normalizedAdminPath}/api`, createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 120, prefix: 'admin_api' }));
     app.use(
       `${normalizedAdminPath}/api`,
