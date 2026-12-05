@@ -500,7 +500,8 @@ function createVerificationService({
       riskScore: finalRiskScore,
       riskSignals: combinedSignals,
       status,
-      outcomeReason
+      outcomeReason,
+      logCooldownSeconds: siteSettings.logCooldownSeconds ?? 60
     });
 
     const resultPayload = {
