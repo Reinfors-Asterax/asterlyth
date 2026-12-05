@@ -173,7 +173,6 @@ function createDatabase(configOrPath = {}) {
             status VARCHAR(20) NOT NULL,
             outcome_reason TEXT NULL,
             verified_at VARCHAR(40) NOT NULL,
-            attempt_count INT NOT NULL DEFAULT 1,
             INDEX idx_verifications_site_user (site_id, user_id, verified_at),
             INDEX idx_verifications_site_fp (site_id, device_fingerprint),
             INDEX idx_verifications_site_ip (site_id, ip_address),
@@ -284,10 +283,6 @@ function createDatabase(configOrPath = {}) {
           })
           .catch(() => {})
       ]);
-      const [verificationCols] = await pool.query(`SHOW COLUMNS FROM verifications LIKE 'attempt_count'`);
-      if (verificationCols.length === 0) {
-        await pool.query(`ALTER TABLE verifications ADD COLUMN attempt_count INT NOT NULL DEFAULT 1`);
-      }
       return;
     }
 
@@ -383,8 +378,7 @@ function createDatabase(configOrPath = {}) {
         risk_signals_json TEXT,
         status TEXT NOT NULL,
         outcome_reason TEXT,
-        verified_at TEXT NOT NULL,
-        attempt_count INTEGER NOT NULL DEFAULT 1
+        verified_at TEXT NOT NULL
       );
 
       CREATE INDEX IF NOT EXISTS idx_verifications_site_user ON verifications(site_id, user_id, verified_at DESC);
@@ -424,10 +418,6 @@ function createDatabase(configOrPath = {}) {
     `);
 
     try {
-      const verificationCols = sqlite.prepare(`PRAGMA table_info(verifications)`).all();
-      if (!verificationCols.some(c => c.name === 'attempt_count')) {
-        sqlite.exec(`ALTER TABLE verifications ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 1`);
-      }
       const devCols = sqlite.prepare(`PRAGMA table_info(developers)`).all();
       if (!devCols.some(c => c.name === 'token_version')) {
         sqlite.exec(`ALTER TABLE developers ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1`);
@@ -934,35 +924,6 @@ function createDatabase(configOrPath = {}) {
 
   async function recordVerification(entry) {
     const verifiedAt = new Date().toISOString();
-    const cooldownSeconds = Math.max(0, Math.min(3600, Math.round(Number(entry.logCooldownSeconds ?? 60))));
-    if (cooldownSeconds > 0 && entry.serverDeviceId) {
-      const cutoff = new Date(Date.now() - cooldownSeconds * 1000).toISOString();
-      const duplicate = await queryOne(`
-        SELECT id, verified_at
-        FROM verifications
-        WHERE site_id = ? AND user_id = ? AND server_device_id = ?
-          AND status = ? AND is_alt = ? AND risk_score = ?
-          AND (matched_user_id = ? OR (matched_user_id IS NULL AND ? IS NULL))
-          AND verified_at >= ?
-        ORDER BY id DESC
-        LIMIT 1
-      `, [
-        entry.siteId,
-        entry.userId,
-        entry.serverDeviceId,
-        entry.status,
-        entry.isAlt ? 1 : 0,
-        entry.riskScore || 0,
-        entry.matchedUserId || null,
-        entry.matchedUserId || null,
-        cutoff
-      ]);
-      if (duplicate) {
-        await execute('UPDATE verifications SET attempt_count = attempt_count + 1, verified_at = ? WHERE id = ?', [verifiedAt, duplicate.id]);
-        return { id: duplicate.id, verifiedAt, deduplicated: true };
-      }
-    }
-
     const info = await execute(`
       INSERT INTO verifications (
         site_id, user_id, ip_address, device_fingerprint,
@@ -1005,7 +966,7 @@ function createDatabase(configOrPath = {}) {
   async function listVerifications(siteId, { userId = null, search = null, status = null, limit = 50, offset = 0 } = {}) {
     const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
     const safeOffset = Math.max(0, Number(offset) || 0);
-    const cols = `id, site_id, user_id, ip_address, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at, attempt_count`;
+    const cols = `id, site_id, user_id, ip_address, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at`;
     const conditions = ['site_id = ?'];
     const params = [siteId];
 

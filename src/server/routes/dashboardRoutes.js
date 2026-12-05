@@ -28,7 +28,6 @@ function sanitizeSettings(input = {}) {
   const blockThreshold = Math.max(reviewThreshold, Math.min(100, Number(input.blockThreshold ?? 70)));
   const powDifficulty = Math.max(1, Math.min(5, Math.round(Number(input.powDifficulty ?? 4))));
   const retentionDays = Math.max(1, Math.min(3650, Math.round(Number(input.retentionDays ?? 90))));
-  const logCooldownSeconds = Math.max(0, Math.min(3600, Math.round(Number(input.logCooldownSeconds ?? 60))));
   const defaultHwCap = Math.max(0, Math.min(45, blockThreshold - 5));
   const hardwareOnlyCap = input.hardwareOnlyCap !== undefined
     ? Math.max(0, Math.min(blockThreshold - 5, Math.round(Number(input.hardwareOnlyCap))))
@@ -45,7 +44,6 @@ function sanitizeSettings(input = {}) {
     blockThreshold,
     maskIpInLogs: Boolean(input.maskIpInLogs),
     retentionDays,
-    logCooldownSeconds,
     allowedOrigins: sanitizeAllowedOrigins(input.allowedOrigins),
     weights: resolveWeights(input.weights)
   };
