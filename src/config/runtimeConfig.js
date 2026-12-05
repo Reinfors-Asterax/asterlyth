@@ -91,6 +91,12 @@ function loadConfig() {
   if (!['sqlite', 'mysql', 'mariadb'].includes(dbType)) {
     throw new Error('DB_TYPE must be sqlite, mysql, or mariadb.');
   }
+  const dbHost = String(process.env.DB_HOST || '127.0.0.1').trim();
+  const dbSsl = parseBoolean('DB_SSL', false);
+  const isLoopbackDb = ['localhost', '127.0.0.1', '::1'].includes(dbHost.toLowerCase());
+  if (isProduction && dbType !== 'sqlite' && !isLoopbackDb && !dbSsl) {
+    throw new Error('DB_SSL=true is required for remote MySQL/MariaDB connections in production.');
+  }
 
   return Object.freeze({
     mode,
@@ -100,12 +106,14 @@ function loadConfig() {
     powDifficulty,
     dbType,
     dbPath: process.env.DB_PATH || './data/asterlyth.sqlite',
-    dbHost: process.env.DB_HOST || '127.0.0.1',
+    dbHost,
     dbPort: parseNumber('DB_PORT', 3306, { min: 1, max: 65535 }),
     dbUser: process.env.DB_USER || 'root',
     dbPassword: process.env.DB_PASSWORD || '',
     dbName: process.env.DB_NAME || 'asterlyth',
-    dbSsl: parseBoolean('DB_SSL', false),
+    dbSsl,
+    dbSslCa: String(process.env.DB_SSL_CA || '').trim(),
+    dbSslCaBase64: String(process.env.DB_SSL_CA_BASE64 || '').trim(),
     dbConnectionLimit: parseNumber('DB_CONNECTION_LIMIT', 10, { min: 1, max: 100 }),
     trustProxy: parseTrustProxy(),
     sessionSecret: process.env.SESSION_SECRET || '',
