@@ -39,8 +39,12 @@ const COPY = {
     corsDesc: 'One domain per line (empty = allow all). Supports *.domain.com.',
     retentionSection: 'Log Retention & IP Masking',
     maskIpTitle: 'Mask IPs in logs',
-    maskIpDesc: 'Truncate last octet before saving.',
-    retentionPeriod: 'Retention',
+    maskIpDesc: 'Truncate the IP before it is saved; scoring still uses the request IP.',
+    detailSignalsTitle: 'Retain detailed device signals',
+    detailSignalsDesc: 'Off by default. When enabled, raw GPU, platform, screen, audio, and browser signal details appear in logs.',
+    externalIpTitle: 'Allow external IP lookups',
+    externalIpDesc: 'Off uses the local IP database only. When enabled, the full IP may be sent to configured IP intelligence providers, including ProxyCheck.',
+    retentionPeriod: 'Verification log retention',
     days: 'days',
     purgeBtn: days => `Purge logs older than ${days}d`,
     signalsTitle: 'Detection Signals',
@@ -89,7 +93,11 @@ const COPY = {
     corsDesc: 'Satu domain per baris (kosong = izinkan semua). Mendukung *.domain.com.',
     retentionSection: 'Retensi Log & Samarkan IP',
     maskIpTitle: 'Samarkan IP di log',
-    maskIpDesc: 'Potong oktet terakhir sebelum disimpan.',
+    maskIpDesc: 'Potong alamat IP sebelum disimpan; penilaian tetap memakai IP permintaan.',
+    detailSignalsTitle: 'Simpan rincian sinyal perangkat',
+    detailSignalsDesc: 'Nonaktif secara bawaan. Jika aktif, GPU, platform, layar, audio, dan rincian browser disimpan di log.',
+    externalIpTitle: 'Izinkan pemeriksaan IP eksternal',
+    externalIpDesc: 'Jika nonaktif, hanya database IP lokal yang dipakai. Jika aktif, IP lengkap dapat dikirim ke penyedia intelijen IP yang dikonfigurasi, termasuk ProxyCheck.',
     retentionPeriod: 'Masa simpan',
     days: 'hari',
     purgeBtn: days => `Hapus log > ${days} hari`,
@@ -483,24 +491,36 @@ export function ScoringTab({
 
               <div className="mt-3 space-y-3">
                 <ToggleSwitch
-                  checked={Boolean(policyForm.maskIpInLogs)}
+                  checked={policyForm.maskIpInLogs !== false}
                   onChange={val => setPolicyForm({ ...policyForm, maskIpInLogs: val })}
                   title={c.maskIpTitle}
                   description={c.maskIpDesc}
+                />
+                <ToggleSwitch
+                  checked={Boolean(policyForm.storeDetailedSignals)}
+                  onChange={val => setPolicyForm({ ...policyForm, storeDetailedSignals: val })}
+                  title={c.detailSignalsTitle}
+                  description={c.detailSignalsDesc}
+                />
+                <ToggleSwitch
+                  checked={Boolean(policyForm.allowExternalIpLookup)}
+                  onChange={val => setPolicyForm({ ...policyForm, allowExternalIpLookup: val })}
+                  title={c.externalIpTitle}
+                  description={c.externalIpDesc}
                 />
                 <div>
                   <div className="flex justify-between items-center text-xs mb-1.5">
                     <span className="font-medium text-[#1c1814] dark:text-[#f3ede2]">{c.retentionPeriod}</span>
                     <span className="font-mono text-[#635b50] dark:text-[#948b7e] tabular-nums">
-                      {policyForm.retentionDays ?? 90} {c.days}
+                      {policyForm.retentionDays ?? 30} {c.days}
                     </span>
                   </div>
                   <RangeSlider
                     ariaLabel={c.retentionPeriod}
-                    min={7}
+                    min={1}
                     max={365}
                     step={1}
-                    value={policyForm.retentionDays ?? 90}
+                    value={policyForm.retentionDays ?? 30}
                     onChange={val => setPolicyForm({ ...policyForm, retentionDays: val })}
                   />
                 </div>
@@ -509,7 +529,7 @@ export function ScoringTab({
                   onClick={onPurgeExpired}
                   className="w-full min-h-9 py-1.5 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] transition-colors cursor-pointer"
                 >
-                  {c.purgeBtn(policyForm.retentionDays ?? 90)}
+                  {c.purgeBtn(policyForm.retentionDays ?? 30)}
                 </button>
               </div>
             </details>

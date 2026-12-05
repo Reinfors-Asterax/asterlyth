@@ -837,18 +837,28 @@ function createDatabase(configOrPath = {}) {
     gpuHash,
     cpuHash,
     environmentHash,
-    mediaCapabilitiesHash
+    mediaCapabilitiesHash,
+    webglCaps,
+    legacyIdentifiers = {}
   }) {
     const clauses = [];
     const params = [siteId, excludeUserId];
 
-    if (serverDeviceId) { clauses.push('server_device_id = ?'); params.push(serverDeviceId); }
-    if (deviceFingerprint && deviceFingerprint !== 'unknown') { clauses.push('device_fingerprint = ?'); params.push(deviceFingerprint); }
+    const addIdentifierMatch = (column, value, legacyValue) => {
+      const values = [...new Set([value, legacyValue].filter(Boolean))];
+      if (!values.length) return;
+      clauses.push(`${column} IN (${values.map(() => '?').join(', ')})`);
+      params.push(...values);
+    };
+
+    addIdentifierMatch('server_device_id', serverDeviceId, legacyIdentifiers.serverDeviceId);
+    addIdentifierMatch('device_fingerprint', deviceFingerprint, legacyIdentifiers.deviceFingerprint);
     if (ipAddress) { clauses.push('ip_address = ?'); params.push(ipAddress); }
-    if (gpuHash) { clauses.push('gpu_hash = ?'); params.push(gpuHash); }
-    if (cpuHash) { clauses.push('cpu_hash = ?'); params.push(cpuHash); }
-    if (environmentHash) { clauses.push('environment_hash = ?'); params.push(environmentHash); }
-    if (mediaCapabilitiesHash) { clauses.push('media_capabilities_hash = ?'); params.push(mediaCapabilitiesHash); }
+    addIdentifierMatch('gpu_hash', gpuHash, legacyIdentifiers.gpuHash);
+    addIdentifierMatch('cpu_hash', cpuHash, legacyIdentifiers.cpuHash);
+    addIdentifierMatch('environment_hash', environmentHash, legacyIdentifiers.environmentHash);
+    addIdentifierMatch('media_capabilities_hash', mediaCapabilitiesHash, legacyIdentifiers.mediaCapabilitiesHash);
+    addIdentifierMatch('webgl_caps', webglCaps, legacyIdentifiers.webglCaps);
 
     if (clauses.length === 0) return [];
 
@@ -1027,11 +1037,15 @@ function createDatabase(configOrPath = {}) {
     return res.affectedRows > 0;
   }
 
-  async function findMatchingWhitelist(siteId, { ipAddress, deviceFingerprint, userId }) {
+  async function findMatchingWhitelist(siteId, { ipAddress, deviceFingerprint, legacyDeviceFingerprint = null, userId }) {
     const checks = [];
     const params = [siteId];
     if (ipAddress) { checks.push("(type = 'ip' AND value = ?)"); params.push(ipAddress); }
-    if (deviceFingerprint && deviceFingerprint !== 'unknown') { checks.push("(type = 'device' AND value = ?)"); params.push(deviceFingerprint); }
+    const deviceValues = [...new Set([deviceFingerprint, legacyDeviceFingerprint].filter(value => value && value !== 'unknown'))];
+    if (deviceValues.length) {
+      checks.push(`(type = 'device' AND value IN (${deviceValues.map(() => '?').join(', ')}))`);
+      params.push(...deviceValues);
+    }
     if (userId) { checks.push("(type = 'user' AND value = ?)"); params.push(userId); }
     if (!checks.length) return null;
     return queryOne(`SELECT * FROM whitelists WHERE site_id = ? AND (${checks.join(' OR ')}) LIMIT 1`, params);
@@ -1042,32 +1056,37 @@ function createDatabase(configOrPath = {}) {
     await execute('UPDATE verifications SET user_id = ? WHERE id = ?', [String(userId), verificationId]);
   }
 
-  async function deleteVerificationsByUser(siteId, userId) {
-    const cleanUserId = String(userId);
-    const res = await execute('DELETE FROM verifications WHERE site_id = ? AND user_id = ?', [siteId, cleanUserId]);
-    await execute("DELETE FROM whitelists WHERE site_id = ? AND type = 'user' AND value = ?", [siteId, cleanUserId]);
+  async function deleteVerificationsByUser(siteId, userId, legacyUserId = null) {
+    const userIds = [...new Set([String(userId || '').trim(), String(legacyUserId || '').trim()].filter(Boolean))];
+    if (!userIds.length) return 0;
+    const placeholders = userIds.map(() => '?').join(', ');
+    const res = await execute(`DELETE FROM verifications WHERE site_id = ? AND user_id IN (${placeholders})`, [siteId, ...userIds]);
+    await execute(`UPDATE verifications SET matched_user_id = NULL WHERE site_id = ? AND matched_user_id IN (${placeholders})`, [siteId, ...userIds]);
+    await execute(`DELETE FROM whitelists WHERE site_id = ? AND type = 'user' AND value IN (${placeholders})`, [siteId, ...userIds]);
+    await execute(`DELETE FROM verification_sessions WHERE api_key_id = ? AND external_user_id IN (${placeholders})`, [siteId, ...userIds]);
     return res.affectedRows;
   }
 
-  async function purgeOldVerifications(siteId, retentionDays = 90) {
-    const days = Math.max(1, Math.min(3650, Number(retentionDays) || 90));
+  async function purgeOldVerifications(siteId, retentionDays = 30) {
+    const days = Math.max(1, Math.min(365, Number(retentionDays) || 30));
     const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
     const res = await execute('DELETE FROM verifications WHERE site_id = ? AND verified_at < ?', [siteId, cutoff]);
     return res.affectedRows;
   }
 
   async function purgeAllExpiredVerifications() {
-    const sites = await queryAll('SELECT id, settings_json FROM sites');
+    const sites = await queryAll('SELECT id, settings_json FROM api_keys');
     let totalPurged = 0;
     for (const site of sites) {
-      let retentionDays = 90;
+      let retentionDays = 30;
       try {
         const parsed = JSON.parse(site.settings_json || '{}');
         if (parsed.retentionDays) retentionDays = Number(parsed.retentionDays);
       } catch {}
       totalPurged += await purgeOldVerifications(site.id, retentionDays);
     }
-    return totalPurged;
+    const expiredSessions = await execute('DELETE FROM verification_sessions WHERE expires_at < ?', [Date.now() - 24 * 60 * 60 * 1000]);
+    return { verifications: totalPurged, sessions: expiredSessions.affectedRows };
   }
 
   async function claimOneTimeToken(jti, expiresAt) {

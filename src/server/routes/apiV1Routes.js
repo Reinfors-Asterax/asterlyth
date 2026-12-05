@@ -116,7 +116,7 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
 
     const session = await db.createSession({
       apiKeyId: req.apiKeyRecord.id,
-      userId: cleanUserId,
+      userId: verificationService.pseudonymizeUserId(req.apiKeyRecord.id, cleanUserId),
       redirectUrl: redirectUrl ? String(redirectUrl).trim().slice(0, 500) : null,
       metadata: typeof metadata === 'object' && metadata !== null ? metadata : {},
       policy: typeof policy === 'object' && policy !== null ? policy : {},
@@ -267,10 +267,11 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
   // Erase all verification & allowlist records for a User ID (UU PDP Art. 8 / GDPR Art. 17 / CCPA)
   router.delete('/users/:userId', requireApiKey, async (req, res) => {
     const userId = String(req.params.userId || '').trim();
-    if (!userId) {
-      return res.status(400).json({ success: false, error: 'Parameter "userId" is required.' });
+    if (!userId || userId.length > 128) {
+      return res.status(400).json({ success: false, error: 'Parameter "userId" is required and must be 128 characters or fewer.' });
     }
-    const deleted = await db.deleteVerificationsByUser(req.apiKeyRecord.id, userId);
+    const pseudonym = verificationService.pseudonymizeUserId(req.apiKeyRecord.id, userId);
+    const deleted = await db.deleteVerificationsByUser(req.apiKeyRecord.id, pseudonym, userId);
     return res.json({
       success: true,
       userId,

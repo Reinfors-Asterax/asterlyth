@@ -3,6 +3,12 @@
   "regions": ["sin1"],
   "buildCommand": "cd web && npm install --include=dev && npm run build",
   "outputDirectory": "web/dist",
+  "crons": [
+    {
+      "path": "/api/cron/retention",
+      "schedule": "0 3 * * *"
+    }
+  ],
   "functions": {
     "api/index.js": {
       "includeFiles": "{web/dist/**,sdk/browser/**,Merged-IP.mmdb}"
