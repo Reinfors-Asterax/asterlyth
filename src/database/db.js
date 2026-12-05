@@ -12,16 +12,26 @@ function safeJsonParse(raw, fallback) {
   }
 }
 
-function hashPassword(password) {
+async function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  const derived = (await new Promise((resolve, reject) => {
+    crypto.scrypt(String(password), salt, 64, (error, key) => {
+      if (error) return reject(error);
+      resolve(key);
+    });
+  })).toString('hex');
   return `${salt}:${derived}`;
 }
 
-function verifyPassword(password, storedHash) {
+async function verifyPassword(password, storedHash) {
   const [salt, key] = String(storedHash || '').split(':');
   if (!salt || !key) return false;
-  const derived = crypto.scryptSync(String(password), salt, 64);
+  const derived = await new Promise((resolve, reject) => {
+    crypto.scrypt(String(password), salt, 64, (error, result) => {
+      if (error) return reject(error);
+      resolve(result);
+    });
+  });
   const keyBuf = Buffer.from(key, 'hex');
   return derived.length === keyBuf.length && crypto.timingSafeEqual(derived, keyBuf);
 }
@@ -87,6 +97,8 @@ function createDatabase(configOrPath = {}) {
         dbPassword: configOrPath.dbPassword !== undefined ? configOrPath.dbPassword : (process.env.DB_PASSWORD || ''),
         dbName: configOrPath.dbName || process.env.DB_NAME || 'asterlyth',
         dbSsl: configOrPath.dbSsl !== undefined ? Boolean(configOrPath.dbSsl) : /^(true|1|yes)$/i.test(String(process.env.DB_SSL || '')),
+        dbSslCa: configOrPath.dbSslCa || process.env.DB_SSL_CA || '',
+        dbSslCaBase64: configOrPath.dbSslCaBase64 || process.env.DB_SSL_CA_BASE64 || '',
         dbConnectionLimit: Number(configOrPath.dbConnectionLimit || process.env.DB_CONNECTION_LIMIT || 10)
       };
 
@@ -108,7 +120,16 @@ function createDatabase(configOrPath = {}) {
         connectTimeout: 5000,
         enableKeepAlive: true,
         keepAliveInitialDelay: 10000,
-        ssl: opts.dbSsl ? { rejectUnauthorized: false } : undefined
+        ssl: opts.dbSsl
+          ? {
+              rejectUnauthorized: true,
+              ...(opts.dbSslCaBase64
+                ? { ca: Buffer.from(opts.dbSslCaBase64, 'base64') }
+                : opts.dbSslCa
+                  ? { ca: fs.readFileSync(opts.dbSslCa) }
+                  : {})
+            }
+          : undefined
       });
 
       // Batch 1: independent base tables in parallel (cuts cold-start round trips)
@@ -503,7 +524,7 @@ function createDatabase(configOrPath = {}) {
     const createdAt = new Date().toISOString();
     await execute(
       'INSERT INTO developers (id, name, email, password_hash, status, token_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, String(name).trim(), cleanEmail, hashPassword(password), 'active', 1, createdAt]
+      [id, String(name).trim(), cleanEmail, await hashPassword(password), 'active', 1, createdAt]
     );
     return {
       id,
@@ -525,7 +546,7 @@ function createDatabase(configOrPath = {}) {
   async function authenticateDeveloper({ email, password }) {
     const cleanEmail = String(email || '').trim().toLowerCase();
     const row = await queryOne('SELECT * FROM developers WHERE email = ?', [cleanEmail]);
-    if (!row || !verifyPassword(password, row.password_hash)) return null;
+    if (!row || !(await verifyPassword(password, row.password_hash))) return null;
     return formatDeveloperRow(row);
   }
 
@@ -589,7 +610,7 @@ function createDatabase(configOrPath = {}) {
 
     await execute(
       'UPDATE developers SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1 WHERE id = ?',
-      [hashPassword(newPassword), row.developer_id]
+      [await hashPassword(newPassword), row.developer_id]
     );
 
     return await findDeveloperById(row.developer_id);
@@ -604,10 +625,10 @@ function createDatabase(configOrPath = {}) {
 
   async function changeDeveloperPassword(id, currentPassword, newPassword) {
     const row = await queryOne('SELECT * FROM developers WHERE id = ?', [id]);
-    if (!row || !verifyPassword(currentPassword, row.password_hash)) return null;
+    if (!row || !(await verifyPassword(currentPassword, row.password_hash))) return null;
     await execute(
       'UPDATE developers SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1 WHERE id = ?',
-      [hashPassword(newPassword), id]
+      [await hashPassword(newPassword), id]
     );
     return findDeveloperById(id);
   }
