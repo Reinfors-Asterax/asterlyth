@@ -233,7 +233,7 @@ export const TRANSLATIONS = {
       privacy: {
         title: 'Privacy Policy',
         intro:
-          'ASTERLYTH Security Cloud ("ASTERLYTH"), operated by Asterax Studio (asterax.xyz), helps website operators detect bots, VPN abuse, and duplicate accounts. This page explains what data ASTERLYTH processes, why it is processed, and how we support compliance with Indonesian and international data protection laws.',
+          'ASTERLYTH, operated by Asterax Studio (asterax.xyz), helps website operators detect bots, VPN abuse, and duplicate accounts. This page explains what data ASTERLYTH processes, why it is processed, and how we support compliance with Indonesian and international data protection laws.',
         sections: [
           {
             id: 'data-collected',
@@ -275,7 +275,7 @@ export const TRANSLATIONS = {
       terms: {
         title: 'Terms of Service',
         intro:
-          'By using ASTERLYTH Security Cloud (operated by Asterax Studio, https://asterax.xyz), its APIs, SDKs, or Developer Dashboard, you agree to these terms.',
+          'By using ASTERLYTH (operated by Asterax Studio, https://asterax.xyz), its APIs, SDKs, or Developer Dashboard, you agree to these terms.',
         sections: [
           {
             id: 'allowed-use',
@@ -496,7 +496,7 @@ export const TRANSLATIONS = {
       privacy: {
         title: 'Kebijakan Privasi',
         intro:
-          'ASTERLYTH Security Cloud ("ASTERLYTH"), yang dikelola oleh Asterax Studio (asterax.xyz), membantu pemilik situs mendeteksi bot, penyalahgunaan VPN, dan akun ganda. Halaman ini menjelaskan data yang kami proses, tujuannya, serta kepatuhan terhadap peraturan pelindungan data di Indonesia dan internasional.',
+          'ASTERLYTH, yang dikelola oleh Asterax Studio (asterax.xyz), membantu pemilik situs mendeteksi bot, penyalahgunaan VPN, dan akun ganda. Halaman ini menjelaskan data yang kami proses, tujuannya, serta kepatuhan terhadap peraturan pelindungan data di Indonesia dan internasional.',
         sections: [
           {
             id: 'data-collected',
@@ -538,7 +538,7 @@ export const TRANSLATIONS = {
       terms: {
         title: 'Ketentuan Layanan',
         intro:
-          'Dengan menggunakan ASTERLYTH Security Cloud (dikelola oleh Asterax Studio, https://asterax.xyz), API, SDK, atau Dasbor Pengembang, Anda menyetujui ketentuan di bawah ini.',
+          'Dengan menggunakan ASTERLYTH (dikelola oleh Asterax Studio, https://asterax.xyz), API, SDK, atau Dasbor Pengembang, Anda menyetujui ketentuan di bawah ini.',
         sections: [
           {
             id: 'allowed-use',
