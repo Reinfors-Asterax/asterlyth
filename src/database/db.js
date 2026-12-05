@@ -863,6 +863,65 @@ function createDatabase(configOrPath = {}) {
     `, params);
   }
 
+  async function resolveMatchedUserRoot(siteId, userId) {
+    let rootUserId = String(userId || '');
+    const visited = new Set([rootUserId]);
+
+    while (rootUserId && visited.size < 100) {
+      const row = await queryOne(`
+        SELECT matched_user_id
+        FROM verifications
+        WHERE site_id = ? AND user_id = ? AND matched_user_id IS NOT NULL
+        ORDER BY id ASC
+        LIMIT 1
+      `, [siteId, rootUserId]);
+      const nextUserId = String(row?.matched_user_id || '');
+      if (!nextUserId || visited.has(nextUserId)) break;
+      rootUserId = nextUserId;
+      visited.add(rootUserId);
+    }
+
+    return rootUserId || null;
+  }
+
+  async function backfillMatchedUserRoots() {
+    const rows = await queryAll(`
+      SELECT id, site_id, user_id, matched_user_id
+      FROM verifications
+      WHERE is_alt = 1 AND matched_user_id IS NOT NULL
+      ORDER BY id ASC
+    `);
+    const links = new Map();
+    for (const row of rows) {
+      const key = `${row.site_id}\u0000${row.user_id}`;
+      if (!links.has(key)) links.set(key, String(row.matched_user_id));
+    }
+
+    let updated = 0;
+    for (const row of rows) {
+      const directMatch = String(row.matched_user_id);
+      let rootUserId = directMatch;
+      const visited = new Set([String(row.user_id)]);
+      while (rootUserId && visited.size < 100) {
+        if (visited.has(rootUserId)) break;
+        visited.add(rootUserId);
+        const nextUserId = links.get(`${row.site_id}\u0000${rootUserId}`);
+        if (!nextUserId || visited.has(nextUserId)) break;
+        rootUserId = nextUserId;
+      }
+      if (rootUserId && rootUserId !== directMatch) {
+        await execute(`
+          UPDATE verifications
+          SET matched_user_id = ?
+          WHERE id = ? AND site_id = ?
+        `, [rootUserId, row.id, row.site_id]);
+        updated += 1;
+      }
+    }
+
+    return { scanned: rows.length, updated };
+  }
+
   async function recordVerification(entry) {
     const verifiedAt = new Date().toISOString();
     const info = await execute(`
@@ -1324,6 +1383,8 @@ function createDatabase(configOrPath = {}) {
     getSession,
     updateSessionResult,
     findCandidateRecords,
+    resolveMatchedUserRoot,
+    backfillMatchedUserRoots,
     recordVerification,
     listVerifications,
     addWhitelistEntry,
