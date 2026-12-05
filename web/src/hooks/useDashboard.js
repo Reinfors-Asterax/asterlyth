@@ -65,6 +65,7 @@ export function useDashboard() {
   // Logs, IP check & Whitelist
   const [userFilter, setUserFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [logFilters, setLogFilters] = useState({ minRiskScore: 'all', flag: 'all', from: '', to: '' });
   const [ipInput, setIpInput] = useState('');
   const [ipResult, setIpResult] = useState(null);
   const [selectedLog, setSelectedLog] = useState(null);
@@ -104,7 +105,7 @@ export function useDashboard() {
     }
   }
 
-  async function loadProjectLogs(projectId, search = '', { status = statusFilter, offset = 0, beforeId = null, append = false } = {}) {
+  async function loadProjectLogs(projectId, search = '', { status = statusFilter, filters = logFilters, offset = 0, beforeId = null, append = false } = {}) {
     if (!projectId) return;
     setLogsLoading(true);
     try {
@@ -112,6 +113,10 @@ export function useDashboard() {
       if (beforeId) params.set('beforeId', String(beforeId));
       if (search?.trim()) params.set('search', search.trim());
       if (status && status !== 'all') params.set('status', status);
+      if (filters.minRiskScore && filters.minRiskScore !== 'all') params.set('minRiskScore', filters.minRiskScore);
+      if (filters.flag && filters.flag !== 'all') params.set('flag', filters.flag);
+      if (filters.from) params.set('from', filters.from);
+      if (filters.to) params.set('to', filters.to);
       const res = await api(`/api/dashboard/projects/${projectId}/verifications?${params.toString()}`);
       const nextRows = res.verifications || [];
       setLogs(prev => (append ? [...prev, ...nextRows] : nextRows));
@@ -169,7 +174,7 @@ export function useDashboard() {
 
   function handleLoadMoreLogs() {
     if (!activeProject || logsLoading || !hasMoreLogs) return;
-    loadProjectLogs(activeProject.id, userFilter, { status: statusFilter, beforeId: logs.at(-1)?.id, append: true });
+    loadProjectLogs(activeProject.id, userFilter, { status: statusFilter, filters: logFilters, beforeId: logs.at(-1)?.id, append: true });
   }
 
   async function handleAddWhitelist({ type, value, note }) {
@@ -582,6 +587,8 @@ export function useDashboard() {
     setUserFilter,
     statusFilter,
     setStatusFilter,
+    logFilters,
+    setLogFilters,
     ipInput,
     setIpInput,
     ipResult,

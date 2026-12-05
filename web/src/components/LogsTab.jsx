@@ -13,6 +13,8 @@ export function LogsTab({
   setUserFilter,
   statusFilter,
   setStatusFilter,
+  logFilters = { minRiskScore: 'all', flag: 'all', from: '', to: '' },
+  setLogFilters,
   onRefreshLogs,
   onLoadMoreLogs,
   hasMoreLogs,
@@ -27,6 +29,15 @@ export function LogsTab({
     () => logs.filter(r => deferredStatus === 'all' || r.status === deferredStatus),
     [logs, deferredStatus]
   );
+  const refreshLogs = (status = statusFilter, filters = logFilters) => {
+    if (filters.from && filters.to && filters.from > filters.to) return;
+    onRefreshLogs(activeProject.id, userFilter, { status, filters, offset: 0, append: false });
+  };
+  const updateLogFilter = (key, value) => {
+    const next = { ...logFilters, [key]: value };
+    setLogFilters(next);
+    refreshLogs(statusFilter, next);
+  };
 
   return (
     <div className="space-y-5">
@@ -49,7 +60,7 @@ export function LogsTab({
               onChange={e => {
                 const next = e.target.value;
                 setStatusFilter(next);
-                onRefreshLogs(activeProject.id, userFilter, { status: next, offset: 0, append: false });
+                refreshLogs(next);
               }}
               className="min-h-9 px-2.5 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]"
             >
@@ -61,7 +72,7 @@ export function LogsTab({
             <form
               onSubmit={e => {
                 e.preventDefault();
-                onRefreshLogs(activeProject.id, userFilter, { status: statusFilter, offset: 0, append: false });
+                refreshLogs();
               }}
               className="flex gap-1.5"
             >
@@ -102,6 +113,27 @@ export function LogsTab({
               CSV
             </button>
           </div>
+        </div>
+
+        <div className="px-5 py-3 flex flex-wrap items-center gap-2 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+          <label className="sr-only" htmlFor="log-risk-filter">{isId ? 'Skor risiko minimum' : 'Minimum risk score'}</label>
+          <select id="log-risk-filter" value={logFilters.minRiskScore} onChange={e => updateLogFilter('minRiskScore', e.target.value)} className="min-h-9 px-2.5 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]">
+            <option value="all">{isId ? 'Semua Skor' : 'Any Risk Score'}</option>
+            <option value="40">{isId ? 'Risiko ≥ 40' : 'Risk ≥ 40'}</option>
+            <option value="70">{isId ? 'Risiko Tinggi ≥ 70' : 'High Risk ≥ 70'}</option>
+          </select>
+          <label className="sr-only" htmlFor="log-flag-filter">{isId ? 'Filter tanda deteksi' : 'Filter detection flag'}</label>
+          <select id="log-flag-filter" value={logFilters.flag} onChange={e => updateLogFilter('flag', e.target.value)} className="min-h-9 px-2.5 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]">
+            <option value="all">{isId ? 'Semua Tanda' : 'Any Detection'}</option>
+            <option value="vpn">VPN / proxy</option>
+            <option value="alt">{isId ? 'Akun alternatif' : 'Possible alt account'}</option>
+          </select>
+          <label className="sr-only" htmlFor="log-from-filter">{isId ? 'Dari tanggal' : 'From date'}</label>
+          <input id="log-from-filter" type="date" value={logFilters.from} onChange={e => updateLogFilter('from', e.target.value)} className="min-h-9 px-2.5 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]" />
+          <label className="sr-only" htmlFor="log-to-filter">{isId ? 'Sampai tanggal' : 'To date'}</label>
+          <input id="log-to-filter" type="date" value={logFilters.to} onChange={e => updateLogFilter('to', e.target.value)} className="min-h-9 px-2.5 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]" />
+          <button type="button" onClick={() => { const clear = { minRiskScore: 'all', flag: 'all', from: '', to: '' }; setLogFilters(clear); refreshLogs(statusFilter, clear); }} className="min-h-9 px-2.5 py-1.5 text-xs text-[#635b50] dark:text-[#b8afa2] hover:underline cursor-pointer">{isId ? 'Hapus filter' : 'Clear filters'}</button>
+          {logFilters.from && logFilters.to && logFilters.from > logFilters.to && <p role="alert" className="w-full text-xs text-[#b91c1c] dark:text-[#e5484d]">{isId ? 'Tanggal awal harus sebelum atau sama dengan tanggal akhir.' : 'From date must be on or before the To date.'}</p>}
         </div>
 
         <div tabIndex={0} role="region" aria-label={isId ? 'Tabel log audit verifikasi' : 'Verification audit logs table'} className="table-wrapper max-h-[560px]">

@@ -619,13 +619,26 @@ function createDashboardRouter({
     const userId = req.query.userId ? String(req.query.userId).trim() : null;
     const search = req.query.search ? String(req.query.search).trim() : null;
     const status = req.query.status && req.query.status !== 'all' ? String(req.query.status).trim() : null;
+    const minRiskScore = req.query.minRiskScore === '40' || req.query.minRiskScore === '70' ? Number(req.query.minRiskScore) : null;
+    const flag = ['vpn', 'alt'].includes(String(req.query.flag || '')) ? String(req.query.flag) : null;
+    const from = String(req.query.from || '').trim();
+    const to = String(req.query.to || '').trim();
+    const isDate = value => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const timestamp = Date.parse(`${value}T00:00:00.000Z`);
+      return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+    };
+    if ((from && !isDate(from)) || (to && !isDate(to)) || (from && to && from > to)) {
+      return res.status(400).json({ success: false, error: 'Date filters must be valid YYYY-MM-DD values with From on or before To.' });
+    }
     const limit = Math.max(1, Math.min(Number(req.query.limit) || 50, 200));
     const offset = Math.max(0, Number(req.query.offset) || 0);
     const beforeId = req.query.beforeId ? String(req.query.beforeId) : null;
     if (beforeId && (!/^\d+$/.test(beforeId) || !Number.isSafeInteger(Number(beforeId)) || Number(beforeId) < 1)) {
       return res.status(400).json({ success: false, error: 'beforeId must be a positive integer.' });
     }
-    const rows = await db.listVerifications(owned.id, { userId, search, status, limit: limit + 1, offset, beforeId });
+    const toExclusive = to ? new Date(Date.parse(`${to}T00:00:00.000Z`) + 86400000).toISOString().slice(0, 10) : null;
+    const rows = await db.listVerifications(owned.id, { userId, search, status, minRiskScore, flag, from, to: toExclusive, limit: limit + 1, offset, beforeId });
     const hasMore = rows.length > limit;
     const verifications = hasMore ? rows.slice(0, limit) : rows;
     return res.json({

@@ -241,6 +241,8 @@ export default function App() {
                   setAnalyticsDays={d.setAnalyticsDays}
                   projectLoading={d.projectLoading}
                   onSelectLog={d.setSelectedLog}
+                  onSelectTab={setTab}
+                  onLaunchTest={d.handleLaunchTest}
                 />
               )}
 
@@ -297,6 +299,8 @@ export default function App() {
                   setUserFilter={d.setUserFilter}
                   statusFilter={d.statusFilter}
                   setStatusFilter={d.setStatusFilter}
+                  logFilters={d.logFilters}
+                  setLogFilters={d.setLogFilters}
                   onRefreshLogs={d.loadProjectLogs}
                   onLoadMoreLogs={d.handleLoadMoreLogs}
                   hasMoreLogs={d.hasMoreLogs}

@@ -1042,7 +1042,7 @@ function createDatabase(configOrPath = {}) {
     return { id: info.insertId, verifiedAt };
   }
 
-  async function listVerifications(siteId, { userId = null, search = null, status = null, limit = 50, offset = 0, beforeId = null } = {}) {
+  async function listVerifications(siteId, { userId = null, search = null, status = null, minRiskScore = null, flag = null, from = null, to = null, limit = 50, offset = 0, beforeId = null } = {}) {
     const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
     const safeOffset = Math.max(0, Number(offset) || 0);
     const cols = `id, site_id, user_id, ip_address, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at`;
@@ -1061,6 +1061,20 @@ function createDatabase(configOrPath = {}) {
     if (status && ['passed', 'review', 'blocked'].includes(String(status))) {
       conditions.push('status = ?');
       params.push(String(status));
+    }
+    if (minRiskScore !== null && Number.isFinite(Number(minRiskScore))) {
+      conditions.push('risk_score >= ?');
+      params.push(Number(minRiskScore));
+    }
+    if (flag === 'vpn') conditions.push('is_vpn = 1');
+    if (flag === 'alt') conditions.push('is_alt = 1');
+    if (from) {
+      conditions.push('verified_at >= ?');
+      params.push(`${from}T00:00:00.000Z`);
+    }
+    if (to) {
+      conditions.push('verified_at < ?');
+      params.push(`${to}T00:00:00.000Z`);
     }
 
     if (beforeId !== null && Number.isSafeInteger(Number(beforeId)) && Number(beforeId) > 0) {
