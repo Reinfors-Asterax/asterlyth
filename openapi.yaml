@@ -1,0 +1,161 @@
+openapi: 3.1.0
+info:
+  title: ASTERLYTH API
+  version: 1.0.0
+  description: Server-to-server verification, session, IP intelligence, and privacy endpoints.
+servers:
+  - url: https://your-asterlyth-domain.com/api/v1
+    description: Replace with your ASTERLYTH deployment URL.
+security:
+  - bearerAuth: []
+paths:
+  /admin/keys:
+    post:
+      operationId: createApiKey
+      security:
+        - adminSecret: []
+      summary: Provision a website API key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [siteName]
+              properties:
+                siteName: { type: string, minLength: 2, maxLength: 100 }
+                webhookUrl: { type: string, format: uri }
+                settings: { type: object }
+      responses:
+        '201': { description: API key created }
+        '400': { description: Invalid request }
+        '403': { description: Invalid admin secret or provisioning disabled }
+  /me:
+    get:
+      operationId: getProfile
+      summary: Inspect the authenticated API key
+      responses:
+        '200': { description: Key profile }
+        '401': { description: Missing, invalid, or revoked key }
+  /sessions:
+    post:
+      operationId: createSession
+      summary: Create a hosted verification session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId: { type: string, minLength: 1, maxLength: 128 }
+                redirectUrl: { type: string, format: uri }
+                metadata: { type: object }
+                policy: { type: object }
+                ttlSeconds: { type: integer }
+      responses:
+        '201': { description: Session and hosted verification URL }
+        '400': { description: Invalid request }
+        '401': { description: Unauthorized }
+  /sessions/{sessionId}:
+    get:
+      operationId: getSession
+      summary: Read session status and result
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Session status }
+        '403': { description: Session belongs to another API key }
+        '404': { description: Session not found }
+  /verify/token:
+    post:
+      operationId: verifyToken
+      summary: Consume a one-time verification token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string }
+                verificationToken: { type: string }
+                userId: { type: string }
+      responses:
+        '200': { description: Token validity and verification result }
+        '400': { description: Missing, invalid, or consumed token }
+  /siteverify:
+    post:
+      operationId: siteVerify
+      summary: Verify and consume a widget token
+      description: Accepts bearer API key, X-API-Key, or a secret in the JSON body.
+      security:
+        - bearerAuth: []
+        - apiKeyHeader: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string }
+                response: { type: string }
+                verificationToken: { type: string }
+                userId: { type: string }
+                secret: { type: string, description: API key; keep it server-side. }
+      responses:
+        '200': { description: Verification result }
+        '400': { description: Missing or invalid token }
+        '401': { description: Missing, invalid, or revoked key }
+  /ip/check:
+    post:
+      operationId: checkIp
+      summary: Check an IP for VPN, proxy, Tor, or hosting signals
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ip]
+              properties:
+                ip: { type: string }
+      responses:
+        '200': { description: IP inspection result }
+        '400': { description: IP is required }
+        '500': { description: Inspection failed }
+  /verifications:
+    get:
+      operationId: listVerifications
+      summary: List recent verification audit records
+      parameters:
+        - { name: userId, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Verification records }
+  /users/{userId}:
+    delete:
+      operationId: deleteUser
+      summary: Erase verification and allowlist records for a user
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, maxLength: 128 } }
+      responses:
+        '200': { description: Deletion summary }
+        '400': { description: Invalid user ID }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Website API key
+    apiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    adminSecret:
+      type: apiKey
+      in: header
+      name: X-Admin-Secret

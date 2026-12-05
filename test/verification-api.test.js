@@ -143,7 +143,7 @@ test('Full SDK + API verification flow (session, PoW, token, alt detection, VPN 
     // 5. Verify & consume one-time token via Node SDK
     const tokenCheck = await client.verifyToken(verifyData.verificationToken);
     assert.equal(tokenCheck.valid, true);
-    assert.equal(tokenCheck.userId, 'user_1');
+    assert.match(tokenCheck.userId, /^usr_[a-f0-9]{64}$/);
     assert.equal(tokenCheck.result.status, 'passed');
 
     // Reusing the same token must fail
@@ -167,7 +167,7 @@ test('Full SDK + API verification flow (session, PoW, token, alt detection, VPN 
 
     assert.equal(verify2.result.status, 'blocked');
     assert.equal(verify2.result.flags.isAlt, true);
-    assert.equal(verify2.result.matchedUserId, 'user_1');
+    assert.match(verify2.result.matchedUserId, /^usr_[a-f0-9]{64}$/);
 
     // 7. Third user with different fingerprint but VPN active -> blocked for VPN
     mockVpnFlag = true;
@@ -301,7 +301,7 @@ test('Enterprise 2-step siteKey + /api/v1/siteverify flow', async () => {
     });
     assert.equal(siteCheck.valid, true);
     assert.equal(siteCheck.status, 'passed');
-    assert.equal(siteCheck.userId, 'new_user_42');
+    assert.match(siteCheck.userId, /^usr_[a-f0-9]{64}$/);
 
     // Replay of same token must fail
     await assert.rejects(
@@ -309,7 +309,7 @@ test('Enterprise 2-step siteKey + /api/v1/siteverify flow', async () => {
       /already been used/i
     );
 
-    const logs = await client.listVerifications({ userId: 'new_user_42' });
+    const logs = await client.listVerifications({ userId: siteCheck.userId });
     assert.equal(logs.count, 1);
   } finally {
     await new Promise(resolve => server.close(resolve));
