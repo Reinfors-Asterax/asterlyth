@@ -470,7 +470,10 @@ function createVerificationService({
 
     const storedIp = siteSettings.maskIpInLogs ? maskIpAddress(ipAddress) : ipAddress;
 
-    const matchedUserId = isAlt ? (highestMatch?.record?.user_id || null) : null;
+    const directMatchUserId = isAlt ? (highestMatch?.record?.user_id || null) : null;
+    const matchedUserId = directMatchUserId && typeof db.resolveMatchedUserRoot === 'function'
+      ? await db.resolveMatchedUserRoot(siteId, directMatchUserId)
+      : directMatchUserId;
 
     // 10. Persist verification audit record
     const recorded = await db.recordVerification({
