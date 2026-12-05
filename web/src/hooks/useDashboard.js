@@ -90,14 +90,12 @@ export function useDashboard() {
 
   async function loadDashboard() {
     try {
-      const [me, list] = await Promise.all([
-        api('/api/dashboard/auth/me'),
-        api('/api/dashboard/projects')
-      ]);
+      const me = await api('/api/dashboard/auth/me');
       if (me.role === 'superadmin' && me.redirectTo && window.location.pathname !== me.redirectTo) {
         window.location.assign(me.redirectTo);
         return;
       }
+      const list = await api('/api/dashboard/projects');
       setDeveloper(me.developer);
       setDefaultWeights(me.defaultWeights || {});
       const items = list.projects || [];
