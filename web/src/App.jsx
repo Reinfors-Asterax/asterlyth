@@ -305,6 +305,7 @@ export default function App() {
                   onLoadMoreLogs={d.handleLoadMoreLogs}
                   hasMoreLogs={d.hasMoreLogs}
                   logsLoading={d.logsLoading}
+                  exportingLogs={d.exportingLogs}
                   onExportCsv={d.exportLogsCsv}
                   onSelectLog={d.setSelectedLog}
                 />

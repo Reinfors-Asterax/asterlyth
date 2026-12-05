@@ -32,6 +32,7 @@ export function useDashboard() {
   const [logs, setLogs] = useState([]);
   const [hasMoreLogs, setHasMoreLogs] = useState(false);
   const [logsLoading, setLogsLoading] = useState(false);
+  const [exportingLogs, setExportingLogs] = useState(false);
   const [projectLoading, setProjectLoading] = useState(false);
   const [analytics, setAnalytics] = useState([]);
   const [analyticsDays, setAnalyticsDays] = useState(7);
@@ -274,7 +275,7 @@ export function useDashboard() {
 
       const pow = await solveDashboardAuthPow();
       const endpoint = authMode === 'login' ? '/api/dashboard/auth/login' : '/api/dashboard/auth/register';
-      await api(endpoint, {
+      const authResult = await api(endpoint, {
         method: 'POST',
         body: JSON.stringify(
           authMode === 'login'
@@ -282,6 +283,10 @@ export function useDashboard() {
             : { ...authForm, ...pow }
         )
       });
+      if (authResult.role === 'superadmin' && authResult.redirectTo) {
+        window.location.assign(authResult.redirectTo);
+        return;
+      }
       await loadDashboard();
     } catch (err) {
       setAuthError(err.message);
@@ -513,30 +518,53 @@ export function useDashboard() {
     }
   }
 
-  function exportLogsCsv(rows) {
-    if (!rows.length) {
-      notify('No logs to export');
-      return;
+  async function exportLogsCsv() {
+    if (!activeProject || exportingLogs) return;
+    setExportingLogs(true);
+    try {
+      const rows = [];
+      const seenCursors = new Set();
+      let beforeId = null;
+      while (true) {
+        const params = new URLSearchParams({ limit: '200', offset: '0' });
+        if (beforeId) params.set('beforeId', beforeId);
+        if (userFilter.trim()) params.set('search', userFilter.trim());
+        if (statusFilter !== 'all') params.set('status', statusFilter);
+        if (logFilters.minRiskScore !== 'all') params.set('minRiskScore', logFilters.minRiskScore);
+        if (logFilters.flag !== 'all') params.set('flag', logFilters.flag);
+        if (logFilters.from) params.set('from', logFilters.from);
+        if (logFilters.to) params.set('to', logFilters.to);
+        const res = await api(`/api/dashboard/projects/${activeProject.id}/verifications?${params.toString()}`);
+        rows.push(...(res.verifications || []));
+        const nextCursor = res.nextCursor ? String(res.nextCursor) : null;
+        if (!res.hasMore || !nextCursor || seenCursors.has(nextCursor)) break;
+        seenCursors.add(nextCursor);
+        beforeId = nextCursor;
+      }
+      if (!rows.length) {
+        notify('No matching logs to export');
+        return;
+      }
+      const header = ['user_id', 'status', 'risk_score', 'ip_address', 'is_vpn', 'is_alt', 'is_mobile', 'matched_user_id', 'verified_at'];
+      const escape = v => {
+        let s = String(v ?? '');
+        if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+        return `"${s.replace(/"/g, '""')}"`;
+      };
+      const csv = [header.join(','), ...rows.map(r => header.map(k => escape(r[k])).join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `asterlyth-logs-${activeProject.siteName.replace(/[^a-z0-9_-]/gi, '-')}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify(`Exported ${rows.length} matching audit logs`);
+    } catch (err) {
+      notify(err.message || 'Unable to export audit logs');
+    } finally {
+      setExportingLogs(false);
     }
-    const header = ['user_id', 'status', 'risk_score', 'ip_address', 'is_vpn', 'is_alt', 'is_mobile', 'matched_user_id', 'verified_at'];
-    // Neutralize CSV formula injection (Excel/Sheets cells starting with =, +, -, @, tab, CR)
-    const escape = v => {
-      let s = String(v ?? '');
-      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-      return `"${s.replace(/"/g, '""')}"`;
-    };
-    const csv = [
-      header.join(','),
-      ...rows.map(r => header.map(k => escape(r[k])).join(','))
-    ].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `asterlyth-logs-${activeProject?.siteName || 'export'}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    notify('Audit logs exported as CSV');
   }
 
   return {
@@ -550,6 +578,7 @@ export function useDashboard() {
     logs,
     hasMoreLogs,
     logsLoading,
+    exportingLogs,
     projectLoading,
     analytics,
     analyticsDays,

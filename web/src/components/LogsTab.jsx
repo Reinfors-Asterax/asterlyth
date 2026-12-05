@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
-import { ChevronDown, Download, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Download, Eye, EyeOff, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
 
 export function LogsTab({
   lang = 'en',
@@ -19,145 +19,180 @@ export function LogsTab({
   onLoadMoreLogs,
   hasMoreLogs,
   logsLoading,
+  exportingLogs,
   onExportCsv,
   onSelectLog
 }) {
   const [revealIps, setRevealIps] = useState(false);
+  const [sortState, setSortState] = useState({ key: 'verified_at', direction: 'descending' });
+  const [sortAnnouncement, setSortAnnouncement] = useState('');
   const deferredStatus = useDeferredValue(statusFilter);
   const isId = lang === 'id';
   const filteredLogs = useMemo(
     () => logs.filter(r => deferredStatus === 'all' || r.status === deferredStatus),
     [logs, deferredStatus]
   );
-  const refreshLogs = (status = statusFilter, filters = logFilters) => {
+  const sortedLogs = useMemo(() => [...filteredLogs].sort((a, b) => {
+    const left = sortState.key === 'risk_score' ? Number(a.risk_score || 0) : Date.parse(a.verified_at || '') || 0;
+    const right = sortState.key === 'risk_score' ? Number(b.risk_score || 0) : Date.parse(b.verified_at || '') || 0;
+    const result = sortState.direction === 'ascending' ? left - right : right - left;
+    return result || Number(b.id || 0) - Number(a.id || 0);
+  }), [filteredLogs, sortState]);
+  const advancedFilterCount = Number(logFilters.minRiskScore !== 'all') + Number(Boolean(logFilters.from)) + Number(Boolean(logFilters.to));
+  const hasActiveFilters = Boolean(userFilter.trim()) || statusFilter !== 'all' || logFilters.flag !== 'all' || advancedFilterCount > 0;
+  const refreshLogs = (status = statusFilter, filters = logFilters, search = userFilter) => {
     if (filters.from && filters.to && filters.from > filters.to) return;
-    onRefreshLogs(activeProject.id, userFilter, { status, filters, offset: 0, append: false });
+    onRefreshLogs(activeProject.id, search, { status, filters, offset: 0, append: false });
   };
   const updateLogFilter = (key, value) => {
     const next = { ...logFilters, [key]: value };
     setLogFilters(next);
     refreshLogs(statusFilter, next);
   };
+  const clearFilters = () => {
+    const clear = { minRiskScore: 'all', flag: 'all', from: '', to: '' };
+    setUserFilter('');
+    setStatusFilter('all');
+    setLogFilters(clear);
+    refreshLogs('all', clear, '');
+  };
+  const toggleSort = (key, label) => {
+    const direction = sortState.key === key && sortState.direction === 'ascending' ? 'descending' : 'ascending';
+    setSortState({ key, direction });
+    setSortAnnouncement(`${isId ? 'Diurutkan berdasarkan' : 'Sorted by'} ${label}, ${direction === 'ascending' ? (isId ? 'menaik' : 'ascending') : (isId ? 'menurun' : 'descending')}`);
+  };
+  const sortHeader = (key, label) => (
+    <button type="button" aria-description="Sortable" onClick={() => toggleSort(key, label)} className="w-full min-h-10 inline-flex items-center gap-1.5 text-left px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#156946]">
+      {label}
+      {sortState.key === key ? (sortState.direction === 'ascending' ? <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" /> : <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />) : <ArrowDown className="w-3.5 h-3.5 opacity-30" aria-hidden="true" />}
+    </button>
+  );
 
   return (
     <div className="space-y-5">
       {/* Audit Logs Table (Primary) */}
       <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden">
         <div className="px-5 py-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div>
             <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
               {isId ? 'Log Audit Verifikasi' : 'Verification Audit Logs'}
             </h2>
-            <span className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] tabular-nums">
-              ({filteredLogs.length})
-            </span>
+            <p className="mt-1 text-xs text-[#635b50] dark:text-[#948b7e] tabular-nums">
+              {hasMoreLogs
+                ? (isId ? `Menampilkan ${filteredLogs.length} log yang dimuat` : `Showing ${filteredLogs.length} loaded logs`)
+                : (isId ? `${filteredLogs.length} log cocok` : `${filteredLogs.length} matching logs`)}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label={isId ? 'Filter log berdasarkan status' : 'Filter logs by status'}
-              value={statusFilter}
-              onChange={e => {
-                const next = e.target.value;
-                setStatusFilter(next);
-                refreshLogs(next);
-              }}
-              className="min-h-9 px-2.5 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]"
-            >
-              <option value="all">{isId ? 'Semua Status' : 'All Statuses'}</option>
-              <option value="passed">{isId ? 'Lolos' : 'Passed'}</option>
-              <option value="review">{isId ? 'Tinjau' : 'Review'}</option>
-              <option value="blocked">{isId ? 'Diblokir' : 'Blocked'}</option>
-            </select>
-            <form
-              onSubmit={e => {
-                e.preventDefault();
-                refreshLogs();
-              }}
-              className="flex gap-1.5"
-            >
-              <input
-                type="search"
-                aria-label={isId ? 'Cari berdasarkan User ID, IP, atau jejak perangkat' : 'Search by User ID, IP, or device fingerprint'}
-                enterKeyHint="search"
-                spellCheck={false}
-                value={userFilter}
-                onChange={e => setUserFilter(e.target.value)}
-                placeholder={isId ? 'User ID, IP, atau hash...' : 'User ID, IP, or fingerprint...'}
-                className="min-h-9 px-3 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-[8px]"
-              />
-              <button
-                type="submit"
-                disabled={logsLoading}
-                className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] rounded-[8px] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] disabled:opacity-50 transition-colors cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 text-[#635b50] dark:text-[#948b7e] ${logsLoading ? 'animate-spin' : ''}`} strokeWidth={1.5} />
-                {isId ? 'Muat Ulang' : 'Refresh'}
-              </button>
-            </form>
-            <button
-              type="button"
-              aria-pressed={revealIps}
-              onClick={() => setRevealIps(v => !v)}
-              className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] rounded-[8px] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
-            >
-              {revealIps ? <EyeOff className="w-3.5 h-3.5 text-[#635b50] dark:text-[#948b7e]" strokeWidth={1.5} /> : <Eye className="w-3.5 h-3.5 text-[#635b50] dark:text-[#948b7e]" strokeWidth={1.5} />}
+            <button type="button" aria-pressed={revealIps} onClick={() => setRevealIps(v => !v)} className="inline-flex items-center gap-1.5 min-h-10 px-3 border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] rounded-[8px] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer">
+              {revealIps ? <EyeOff className="w-3.5 h-3.5" aria-hidden="true" /> : <Eye className="w-3.5 h-3.5" aria-hidden="true" />}
               {revealIps ? (isId ? 'Samarkan IP' : 'Blur IPs') : (isId ? 'Tampilkan IP' : 'Reveal IPs')}
             </button>
-            <button
-              type="button"
-              onClick={() => onExportCsv(filteredLogs)}
-              className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] rounded-[8px] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 text-[#635b50] dark:text-[#948b7e]" strokeWidth={1.5} />
-              CSV
+            <button type="button" disabled={exportingLogs || logsLoading} onClick={() => onExportCsv()} className="inline-flex items-center gap-1.5 min-h-10 px-3 border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#1c1814] dark:bg-[#f3ede2] rounded-[8px] text-xs font-medium text-[#faf7f2] dark:text-[#141210] disabled:opacity-50 transition-colors cursor-pointer">
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              {exportingLogs ? (isId ? 'Mengekspor…' : 'Exporting…') : (isId ? 'Ekspor CSV' : 'Export CSV')}
             </button>
           </div>
         </div>
 
-        <div className="px-5 py-3 flex flex-wrap items-center gap-2 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
-          <label className="sr-only" htmlFor="log-risk-filter">{isId ? 'Skor risiko minimum' : 'Minimum risk score'}</label>
-          <select id="log-risk-filter" value={logFilters.minRiskScore} onChange={e => updateLogFilter('minRiskScore', e.target.value)} className="min-h-9 px-2.5 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]">
-            <option value="all">{isId ? 'Semua Skor' : 'Any Risk Score'}</option>
-            <option value="40">{isId ? 'Risiko ≥ 40' : 'Risk ≥ 40'}</option>
-            <option value="70">{isId ? 'Risiko Tinggi ≥ 70' : 'High Risk ≥ 70'}</option>
-          </select>
-          <label className="sr-only" htmlFor="log-flag-filter">{isId ? 'Filter tanda deteksi' : 'Filter detection flag'}</label>
-          <select id="log-flag-filter" value={logFilters.flag} onChange={e => updateLogFilter('flag', e.target.value)} className="min-h-9 px-2.5 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]">
-            <option value="all">{isId ? 'Semua Tanda' : 'Any Detection'}</option>
-            <option value="vpn">VPN / proxy</option>
-            <option value="alt">{isId ? 'Akun alternatif' : 'Possible alt account'}</option>
-          </select>
-          <label className="sr-only" htmlFor="log-from-filter">{isId ? 'Dari tanggal' : 'From date'}</label>
-          <input id="log-from-filter" type="date" value={logFilters.from} onChange={e => updateLogFilter('from', e.target.value)} className="min-h-9 px-2.5 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]" />
-          <label className="sr-only" htmlFor="log-to-filter">{isId ? 'Sampai tanggal' : 'To date'}</label>
-          <input id="log-to-filter" type="date" value={logFilters.to} onChange={e => updateLogFilter('to', e.target.value)} className="min-h-9 px-2.5 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]" />
-          <button type="button" onClick={() => { const clear = { minRiskScore: 'all', flag: 'all', from: '', to: '' }; setLogFilters(clear); refreshLogs(statusFilter, clear); }} className="min-h-9 px-2.5 py-1.5 text-xs text-[#635b50] dark:text-[#b8afa2] hover:underline cursor-pointer">{isId ? 'Hapus filter' : 'Clear filters'}</button>
-          {logFilters.from && logFilters.to && logFilters.from > logFilters.to && <p role="alert" className="w-full text-xs text-[#b91c1c] dark:text-[#e5484d]">{isId ? 'Tanggal awal harus sebelum atau sama dengan tanggal akhir.' : 'From date must be on or before the To date.'}</p>}
+        <div className="px-5 py-4 space-y-3 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+          <form onSubmit={e => { e.preventDefault(); refreshLogs(); }} className="flex gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2 px-3 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a]">
+              <Search className="w-4 h-4 shrink-0 text-[#635b50] dark:text-[#948b7e]" aria-hidden="true" />
+              <input type="search" aria-label={isId ? 'Cari User ID, IP, atau fingerprint perangkat' : 'Search user ID, IP, or device fingerprint'} enterKeyHint="search" spellCheck={false} value={userFilter} onChange={e => setUserFilter(e.target.value)} placeholder={isId ? 'Cari User ID, IP, atau fingerprint…' : 'Search user ID, IP, or device fingerprint…'} className="min-w-0 flex-1 min-h-10 bg-transparent text-sm text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/70 dark:placeholder-[#948b7e]/70 outline-none" />
+            </div>
+            <button type="submit" disabled={logsLoading} className="inline-flex min-h-10 items-center gap-2 px-4 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-xs font-medium text-[#faf7f2] dark:text-[#141210] disabled:opacity-50 cursor-pointer">
+              <Search className="w-3.5 h-3.5" aria-hidden="true" />
+              {isId ? 'Cari' : 'Search'}
+            </button>
+            <button type="button" aria-label={isId ? 'Muat ulang log' : 'Refresh logs'} disabled={logsLoading} onClick={() => refreshLogs()} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] disabled:opacity-50 cursor-pointer">
+              <RefreshCw className={`w-4 h-4 ${logsLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            </button>
+          </form>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="log-status-filter">{isId ? 'Filter berdasarkan status' : 'Filter by status'}</label>
+            <select id="log-status-filter" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); refreshLogs(e.target.value); }} className="min-h-10 px-3 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]">
+              <option value="all">{isId ? 'Semua status' : 'All statuses'}</option>
+              <option value="passed">{isId ? 'Lolos' : 'Passed'}</option>
+              <option value="review">{isId ? 'Perlu ditinjau' : 'Review'}</option>
+              <option value="blocked">{isId ? 'Diblokir' : 'Blocked'}</option>
+            </select>
+            <label className="sr-only" htmlFor="log-flag-filter">{isId ? 'Filter deteksi' : 'Filter detections'}</label>
+            <select id="log-flag-filter" value={logFilters.flag} onChange={e => updateLogFilter('flag', e.target.value)} className="min-h-10 px-3 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]">
+              <option value="all">{isId ? 'Semua deteksi' : 'All detections'}</option>
+              <option value="vpn">VPN / proxy</option>
+              <option value="alt">{isId ? 'Kemungkinan akun alternatif' : 'Possible alt account'}</option>
+            </select>
+
+            <details className="asterlyth-disclosure">
+              <summary className="inline-flex min-h-10 items-center gap-2 px-3 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] cursor-pointer">
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                {isId ? 'Filter lainnya' : 'More filters'}
+                {advancedFilterCount > 0 && <span className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-[#156946] text-white text-[10px]">{advancedFilterCount}</span>}
+                <ChevronDown className="disclosure-chevron w-3.5 h-3.5" aria-hidden="true" />
+              </summary>
+              <div className="mt-2 grid gap-3 sm:grid-cols-3 rounded-[8px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 bg-[#fffdf9] dark:bg-[#1c1916] p-3">
+                <div>
+                  <label htmlFor="log-risk-filter" className="block mb-1.5 text-xs text-[#635b50] dark:text-[#948b7e]">{isId ? 'Skor risiko minimum' : 'Minimum risk score'}</label>
+                  <select id="log-risk-filter" value={logFilters.minRiskScore} onChange={e => updateLogFilter('minRiskScore', e.target.value)} className="w-full min-h-10 px-3 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]">
+                    <option value="all">{isId ? 'Semua skor' : 'Any risk score'}</option>
+                    <option value="40">{isId ? 'Risiko ≥ 40' : 'Risk ≥ 40'}</option>
+                    <option value="70">{isId ? 'Risiko tinggi ≥ 70' : 'High risk ≥ 70'}</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="log-from-filter" className="block mb-1.5 text-xs text-[#635b50] dark:text-[#948b7e]">{isId ? 'Dari tanggal' : 'From date'}</label>
+                  <input id="log-from-filter" type="date" value={logFilters.from} onChange={e => updateLogFilter('from', e.target.value)} className="w-full min-h-10 px-3 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]" />
+                </div>
+                <div>
+                  <label htmlFor="log-to-filter" className="block mb-1.5 text-xs text-[#635b50] dark:text-[#948b7e]">{isId ? 'Sampai tanggal' : 'To date'}</label>
+                  <input id="log-to-filter" type="date" value={logFilters.to} onChange={e => updateLogFilter('to', e.target.value)} className="w-full min-h-10 px-3 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]" />
+                </div>
+                <p className="sm:col-span-3 text-xs text-[#635b50] dark:text-[#948b7e]">{isId ? 'Filter tanggal memakai UTC; waktu log ditampilkan dalam zona waktu perangkat.' : 'Date filters use UTC; log timestamps use your local time zone.'}</p>
+                {logFilters.from && logFilters.to && logFilters.from > logFilters.to && <p role="alert" className="sm:col-span-3 text-xs text-[#b91c1c] dark:text-[#e5484d]">{isId ? 'Tanggal awal harus sebelum atau sama dengan tanggal akhir.' : 'From date must be on or before the To date.'}</p>}
+              </div>
+            </details>
+          </div>
+
+          {hasActiveFilters && (
+            <div role="group" className="flex flex-wrap items-center gap-2" aria-label={isId ? 'Filter aktif' : 'Active filters'}>
+              {userFilter.trim() && <button type="button" onClick={() => { setUserFilter(''); refreshLogs(statusFilter, logFilters, ''); }} className="inline-flex min-h-8 items-center gap-1.5 px-2.5 rounded-full bg-[#f3ede3] dark:bg-[#26221e] text-xs text-[#1c1814] dark:text-[#f3ede2]">{isId ? 'Cari:' : 'Search:'} {userFilter}<X className="w-3 h-3" aria-hidden="true" /></button>}
+              {statusFilter !== 'all' && <button type="button" onClick={() => { setStatusFilter('all'); refreshLogs('all'); }} className="inline-flex min-h-8 items-center gap-1.5 px-2.5 rounded-full bg-[#f3ede3] dark:bg-[#26221e] text-xs text-[#1c1814] dark:text-[#f3ede2]">Status: {statusFilter}<X className="w-3 h-3" aria-hidden="true" /></button>}
+              {logFilters.flag !== 'all' && <button type="button" onClick={() => updateLogFilter('flag', 'all')} className="inline-flex min-h-8 items-center gap-1.5 px-2.5 rounded-full bg-[#f3ede3] dark:bg-[#26221e] text-xs text-[#1c1814] dark:text-[#f3ede2]">{logFilters.flag === 'vpn' ? 'VPN / proxy' : (isId ? 'Akun alternatif' : 'Possible alt account')}<X className="w-3 h-3" aria-hidden="true" /></button>}
+              {logFilters.minRiskScore !== 'all' && <button type="button" onClick={() => updateLogFilter('minRiskScore', 'all')} className="inline-flex min-h-8 items-center gap-1.5 px-2.5 rounded-full bg-[#f3ede3] dark:bg-[#26221e] text-xs text-[#1c1814] dark:text-[#f3ede2]">{isId ? 'Skor ≥' : 'Risk ≥'} {logFilters.minRiskScore}<X className="w-3 h-3" aria-hidden="true" /></button>}
+              {logFilters.from && <button type="button" onClick={() => updateLogFilter('from', '')} className="inline-flex min-h-8 items-center gap-1.5 px-2.5 rounded-full bg-[#f3ede3] dark:bg-[#26221e] text-xs text-[#1c1814] dark:text-[#f3ede2]">{isId ? 'Dari:' : 'From:'} {logFilters.from}<X className="w-3 h-3" aria-hidden="true" /></button>}
+              {logFilters.to && <button type="button" onClick={() => updateLogFilter('to', '')} className="inline-flex min-h-8 items-center gap-1.5 px-2.5 rounded-full bg-[#f3ede3] dark:bg-[#26221e] text-xs text-[#1c1814] dark:text-[#f3ede2]">{isId ? 'Sampai:' : 'To:'} {logFilters.to}<X className="w-3 h-3" aria-hidden="true" /></button>}
+              <button type="button" onClick={clearFilters} className="min-h-8 px-2.5 text-xs text-[#635b50] dark:text-[#b8afa2] underline underline-offset-2 cursor-pointer">{isId ? 'Hapus semua' : 'Clear all'}</button>
+            </div>
+          )}
         </div>
 
-        <div tabIndex={0} role="region" aria-label={isId ? 'Tabel log audit verifikasi' : 'Verification audit logs table'} className="table-wrapper max-h-[560px]">
-          <table className="w-full text-left text-xs">
+        <div tabIndex={0} role="region" aria-labelledby="logs-table-caption" className="table-wrapper max-h-[560px] overflow-x-auto">
+          <table className="w-full min-w-[960px] text-left text-xs">
+            <caption id="logs-table-caption" className="sr-only">{isId ? 'Log audit verifikasi' : 'Verification audit logs'}</caption>
             <thead>
               <tr className="bg-[#f3ede3]/70 dark:bg-[#211e1a] text-xs font-medium text-[#635b50] dark:text-[#948b7e] border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
-                <th className="py-2.5 px-5 font-medium">User ID</th>
-                <th className="py-2.5 px-4 font-medium">Status</th>
-                <th className="py-2.5 px-4 font-medium">{isId ? 'Skor' : 'Score'}</th>
-                <th className="py-2.5 px-4 font-medium">{isId ? 'Tanda' : 'Flags'}</th>
-                <th className="py-2.5 px-4 font-medium">{isId ? 'Alamat IP' : 'IP Address'}</th>
-                <th className="py-2.5 px-4 font-medium">{isId ? 'Cocok Dengan' : 'Matched'}</th>
-                <th className="py-2.5 px-4 font-medium">{isId ? 'Waktu' : 'Timestamp'}</th>
-                <th className="py-2.5 px-5 font-medium text-right">{isId ? 'Detail' : 'Details'}</th>
+                <th scope="col" className="py-2.5 px-5 font-medium">User ID</th>
+                <th scope="col" className="py-2.5 px-4 font-medium">{isId ? 'Status' : 'Status'}</th>
+                <th scope="col" aria-sort={sortState.key === 'risk_score' ? sortState.direction : undefined} className="p-0 font-medium">{sortHeader('risk_score', isId ? 'Skor' : 'Risk score')}</th>
+                <th scope="col" className="py-2.5 px-4 font-medium">{isId ? 'Tanda' : 'Flags'}</th>
+                <th scope="col" className="py-2.5 px-4 font-medium">{isId ? 'Alamat IP' : 'IP address'}</th>
+                <th scope="col" className="py-2.5 px-4 font-medium">{isId ? 'Cocok Dengan' : 'Matched account'}</th>
+                <th scope="col" aria-sort={sortState.key === 'verified_at' ? sortState.direction : undefined} className="p-0 font-medium">{sortHeader('verified_at', isId ? 'Waktu' : 'Timestamp')}</th>
+                <th scope="col" className="py-2.5 px-5 font-medium text-right">{isId ? 'Detail' : 'Details'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
-              {filteredLogs.length === 0 ? (
+              {sortedLogs.length === 0 ? (
                 <tr>
                   <td colSpan="8" className="py-10 text-center text-[#635b50] dark:text-[#948b7e]">
-                    {isId ? 'Tidak ada catatan verifikasi yang cocok dengan filter ini.' : 'No verification records match this filter.'}
+                    <p>{isId ? 'Tidak ada catatan verifikasi yang cocok dengan filter ini.' : 'No verification records match these filters.'}</p>
+                    {hasActiveFilters && <button type="button" onClick={clearFilters} className="mt-2 min-h-9 px-3 text-xs font-medium underline underline-offset-2 cursor-pointer">{isId ? 'Hapus filter' : 'Clear filters'}</button>}
                   </td>
                 </tr>
-              ) : filteredLogs.map(row => {
+              ) : sortedLogs.map(row => {
                 const dotColor =
                   row.status === 'passed'
                     ? 'bg-[#156946] dark:bg-[#4cc38a]'
@@ -179,7 +214,7 @@ export function LogsTab({
                         {statusText}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-mono text-[#574f45] dark:text-[#b8afa2] tabular-nums whitespace-nowrap">{row.risk_score}/100</td>
+                    <td className="py-3 px-4 whitespace-nowrap"><span className={`inline-flex items-center rounded-[5px] px-2 py-1 font-mono tabular-nums text-xs ${row.risk_score >= 70 ? 'bg-[#b91c1c]/10 text-[#b91c1c] dark:text-[#ff8585]' : row.risk_score >= 40 ? 'bg-[#b45309]/10 text-[#9a4d05] dark:text-[#e0a458]' : 'bg-[#156946]/10 text-[#156946] dark:text-[#4cc38a]'}`}>{row.risk_score}/100</span></td>
                     <td className="py-3 px-4 space-x-1 whitespace-nowrap">
                       {row.is_vpn ? <span className="px-1.5 py-0.5 rounded-[4px] bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">vpn</span> : null}
                       {row.is_alt ? <span className="px-1.5 py-0.5 rounded-[4px] bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">alt</span> : null}
@@ -213,6 +248,7 @@ export function LogsTab({
             </tbody>
           </table>
         </div>
+        <p role="status" className="sr-only">{sortAnnouncement}</p>
 
         {hasMoreLogs && (
           <div className="px-5 py-3.5 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex justify-center">
