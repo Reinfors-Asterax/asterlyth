@@ -932,6 +932,70 @@ function createDatabase(configOrPath = {}) {
     return { scanned: rows.length, updated };
   }
 
+  async function mergeExistingCooldownLogs() {
+    const rows = await queryAll(`
+      SELECT v.id, v.site_id, v.user_id, v.ip_address, v.server_device_id,
+        v.is_vpn, v.is_alt, v.is_mobile, v.matched_user_id, v.risk_score,
+        v.risk_signals_json, v.status, v.outcome_reason, v.verified_at,
+        v.attempt_count, k.settings_json
+      FROM verifications v
+      LEFT JOIN api_keys k ON k.id = v.site_id
+      WHERE v.server_device_id IS NOT NULL
+      ORDER BY v.site_id ASC, v.user_id ASC, v.server_device_id ASC, v.verified_at ASC, v.id ASC
+    `);
+    const groups = new Map();
+
+    for (const row of rows) {
+      const settings = safeJsonParse(row.settings_json, {});
+      const cooldownSeconds = Math.max(0, Math.min(3600, Math.round(Number(settings.logCooldownSeconds ?? 60))));
+      if (cooldownSeconds === 0) continue;
+
+      const key = JSON.stringify([
+        row.site_id, row.user_id, row.server_device_id, row.ip_address,
+        row.status, row.is_vpn, row.is_alt, row.is_mobile, row.matched_user_id,
+        row.risk_score, row.risk_signals_json, row.outcome_reason
+      ]);
+      const verifiedAtMs = new Date(row.verified_at).getTime();
+      const windows = groups.get(key) || [];
+      let window = windows[windows.length - 1];
+      if (!window || !Number.isFinite(verifiedAtMs) || verifiedAtMs - window.lastAtMs > cooldownSeconds * 1000) {
+        window = {
+          keeper: row,
+          lastAtMs: verifiedAtMs,
+          latestAt: row.verified_at,
+          attempts: Number(row.attempt_count) || 1,
+          duplicateIds: []
+        };
+        windows.push(window);
+        groups.set(key, windows);
+      } else {
+        window.lastAtMs = verifiedAtMs;
+        window.latestAt = row.verified_at;
+        window.attempts += Number(row.attempt_count) || 1;
+        window.duplicateIds.push(row.id);
+      }
+    }
+
+    let mergedGroups = 0;
+    let removedRows = 0;
+    for (const windows of groups.values()) {
+      for (const window of windows) {
+        if (window.duplicateIds.length === 0) continue;
+        await execute(
+          'UPDATE verifications SET attempt_count = ?, verified_at = ? WHERE id = ?',
+          [window.attempts, window.latestAt, window.keeper.id]
+        );
+        for (const id of window.duplicateIds) {
+          await execute('DELETE FROM verifications WHERE id = ?', [id]);
+        }
+        mergedGroups += 1;
+        removedRows += window.duplicateIds.length;
+      }
+    }
+
+    return { scanned: rows.length, mergedGroups, removedRows };
+  }
+
   async function recordVerification(entry) {
     const verifiedAt = new Date().toISOString();
     const cooldownSeconds = Math.max(0, Math.min(3600, Math.round(Number(entry.logCooldownSeconds ?? 60))));
@@ -941,8 +1005,11 @@ function createDatabase(configOrPath = {}) {
         SELECT id, verified_at
         FROM verifications
         WHERE site_id = ? AND user_id = ? AND server_device_id = ?
-          AND status = ? AND is_alt = ? AND risk_score = ?
+          AND ip_address = ? AND status = ? AND is_vpn = ? AND is_alt = ? AND is_mobile = ?
+          AND risk_score = ?
+          AND (risk_signals_json = ? OR (risk_signals_json IS NULL AND ? IS NULL))
           AND (matched_user_id = ? OR (matched_user_id IS NULL AND ? IS NULL))
+          AND (outcome_reason = ? OR (outcome_reason IS NULL AND ? IS NULL))
           AND verified_at >= ?
         ORDER BY id DESC
         LIMIT 1
@@ -950,11 +1017,18 @@ function createDatabase(configOrPath = {}) {
         entry.siteId,
         entry.userId,
         entry.serverDeviceId,
+        entry.ipAddress,
         entry.status,
+        entry.isVpn ? 1 : 0,
         entry.isAlt ? 1 : 0,
+        entry.isMobile ? 1 : 0,
         entry.riskScore || 0,
+        entry.riskSignals ? JSON.stringify(entry.riskSignals) : null,
+        entry.riskSignals ? JSON.stringify(entry.riskSignals) : null,
         entry.matchedUserId || null,
         entry.matchedUserId || null,
+        entry.outcomeReason || null,
+        entry.outcomeReason || null,
         cutoff
       ]);
       if (duplicate) {
@@ -1424,6 +1498,7 @@ function createDatabase(configOrPath = {}) {
     findCandidateRecords,
     resolveMatchedUserRoot,
     backfillMatchedUserRoots,
+    mergeExistingCooldownLogs,
     recordVerification,
     listVerifications,
     addWhitelistEntry,
