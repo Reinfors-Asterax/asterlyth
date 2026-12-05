@@ -94,6 +94,10 @@ export function useDashboard() {
         api('/api/dashboard/auth/me'),
         api('/api/dashboard/projects')
       ]);
+      if (me.role === 'superadmin' && me.redirectTo && window.location.pathname !== me.redirectTo) {
+        window.location.assign(me.redirectTo);
+        return;
+      }
       setDeveloper(me.developer);
       setDefaultWeights(me.defaultWeights || {});
       const items = list.projects || [];
