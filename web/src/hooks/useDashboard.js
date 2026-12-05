@@ -104,11 +104,12 @@ export function useDashboard() {
     }
   }
 
-  async function loadProjectLogs(projectId, search = '', { status = statusFilter, offset = 0, append = false } = {}) {
+  async function loadProjectLogs(projectId, search = '', { status = statusFilter, offset = 0, beforeId = null, append = false } = {}) {
     if (!projectId) return;
     setLogsLoading(true);
     try {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
+      if (beforeId) params.set('beforeId', String(beforeId));
       if (search?.trim()) params.set('search', search.trim());
       if (status && status !== 'all') params.set('status', status);
       const res = await api(`/api/dashboard/projects/${projectId}/verifications?${params.toString()}`);
@@ -168,7 +169,7 @@ export function useDashboard() {
 
   function handleLoadMoreLogs() {
     if (!activeProject || logsLoading || !hasMoreLogs) return;
-    loadProjectLogs(activeProject.id, userFilter, { status: statusFilter, offset: logs.length, append: true });
+    loadProjectLogs(activeProject.id, userFilter, { status: statusFilter, beforeId: logs.at(-1)?.id, append: true });
   }
 
   async function handleAddWhitelist({ type, value, note }) {

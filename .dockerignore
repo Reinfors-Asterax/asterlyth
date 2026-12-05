@@ -1,0 +1,15 @@
+.git
+.github
+.agents
+node_modules
+web/node_modules
+web/dist
+.env
+.env.*
+!.env.selfhost.example
+data
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+Merged-IP.mmdb
+test

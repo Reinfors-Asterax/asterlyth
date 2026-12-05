@@ -621,14 +621,19 @@ function createDashboardRouter({
     const status = req.query.status && req.query.status !== 'all' ? String(req.query.status).trim() : null;
     const limit = Math.max(1, Math.min(Number(req.query.limit) || 50, 200));
     const offset = Math.max(0, Number(req.query.offset) || 0);
-    const rows = await db.listVerifications(owned.id, { userId, search, status, limit: limit + 1, offset });
+    const beforeId = req.query.beforeId ? String(req.query.beforeId) : null;
+    if (beforeId && (!/^\d+$/.test(beforeId) || !Number.isSafeInteger(Number(beforeId)) || Number(beforeId) < 1)) {
+      return res.status(400).json({ success: false, error: 'beforeId must be a positive integer.' });
+    }
+    const rows = await db.listVerifications(owned.id, { userId, search, status, limit: limit + 1, offset, beforeId });
     const hasMore = rows.length > limit;
     const verifications = hasMore ? rows.slice(0, limit) : rows;
     return res.json({
       success: true,
       stats: await db.getSiteStats(owned.id),
       verifications,
-      hasMore
+      hasMore,
+      nextCursor: hasMore && verifications.length ? String(verifications[verifications.length - 1].id) : null
     });
   });
 
