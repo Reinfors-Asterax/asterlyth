@@ -40,6 +40,10 @@ const COPY = {
     retentionSection: 'Log Retention & IP Masking',
     maskIpTitle: 'Mask IPs in logs',
     maskIpDesc: 'Truncate last octet before saving.',
+    logCooldownTitle: 'Group repeated verification logs',
+    logCooldownDesc: 'Same outcome on the same device is grouped during the cooldown. Verification checks still run.',
+    logCooldownOff: 'Off',
+    logCooldownSeconds: 'seconds',
     retentionPeriod: 'Retention',
     days: 'days',
     purgeBtn: days => `Purge logs older than ${days}d`,
@@ -90,6 +94,10 @@ const COPY = {
     retentionSection: 'Retensi Log & Samarkan IP',
     maskIpTitle: 'Samarkan IP di log',
     maskIpDesc: 'Potong oktet terakhir sebelum disimpan.',
+    logCooldownTitle: 'Gabungkan log verifikasi berulang',
+    logCooldownDesc: 'Hasil yang sama dari perangkat yang sama digabung selama masa jeda. Pemeriksaan tetap berjalan.',
+    logCooldownOff: 'Nonaktif',
+    logCooldownSeconds: 'detik',
     retentionPeriod: 'Masa simpan',
     days: 'hari',
     purgeBtn: days => `Hapus log > ${days} hari`,
@@ -488,6 +496,25 @@ export function ScoringTab({
                   title={c.maskIpTitle}
                   description={c.maskIpDesc}
                 />
+                <div>
+                  <div className="flex justify-between items-center text-xs mb-1.5">
+                    <span className="font-medium text-[#1c1814] dark:text-[#f3ede2]">{c.logCooldownTitle}</span>
+                    <span className="font-mono text-[#635b50] dark:text-[#948b7e] tabular-nums">
+                      {(policyForm.logCooldownSeconds ?? 60) === 0
+                        ? c.logCooldownOff
+                        : `${policyForm.logCooldownSeconds ?? 60} ${c.logCooldownSeconds}`}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#635b50] dark:text-[#948b7e] mb-2">{c.logCooldownDesc}</p>
+                  <RangeSlider
+                    ariaLabel={c.logCooldownTitle}
+                    min={0}
+                    max={600}
+                    step={15}
+                    value={policyForm.logCooldownSeconds ?? 60}
+                    onChange={val => setPolicyForm({ ...policyForm, logCooldownSeconds: val })}
+                  />
+                </div>
                 <div>
                   <div className="flex justify-between items-center text-xs mb-1.5">
                     <span className="font-medium text-[#1c1814] dark:text-[#f3ede2]">{c.retentionPeriod}</span>
