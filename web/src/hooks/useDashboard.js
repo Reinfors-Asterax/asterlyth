@@ -91,12 +91,8 @@ export function useDashboard() {
   async function loadDashboard() {
     try {
       const me = await api('/api/dashboard/auth/me');
-      if (me.role === 'superadmin' && me.redirectTo && window.location.pathname !== me.redirectTo) {
-        window.location.assign(me.redirectTo);
-        return;
-      }
       const list = await api('/api/dashboard/projects');
-      setDeveloper(me.developer);
+      setDeveloper({ ...me.developer, role: me.role, adminUrl: me.adminUrl });
       setDefaultWeights(me.defaultWeights || {});
       const items = list.projects || [];
       setProjects(items);
@@ -277,7 +273,7 @@ export function useDashboard() {
 
       const pow = await solveDashboardAuthPow();
       const endpoint = authMode === 'login' ? '/api/dashboard/auth/login' : '/api/dashboard/auth/register';
-      const authResult = await api(endpoint, {
+      await api(endpoint, {
         method: 'POST',
         body: JSON.stringify(
           authMode === 'login'
@@ -285,10 +281,6 @@ export function useDashboard() {
             : { ...authForm, ...pow }
         )
       });
-      if (authResult.role === 'superadmin' && authResult.redirectTo) {
-        window.location.assign(authResult.redirectTo);
-        return;
-      }
       await loadDashboard();
     } catch (err) {
       setAuthError(err.message);
@@ -301,6 +293,15 @@ export function useDashboard() {
     await api('/api/dashboard/auth/logout', { method: 'POST' });
     setDeveloper(null);
     setProjects([]);
+  }
+
+  async function openAdminConsole() {
+    try {
+      const result = await api('/api/dashboard/auth/admin-session', { method: 'POST' });
+      if (result.redirectTo) window.location.assign(result.redirectTo);
+    } catch (err) {
+      notify(err.message || 'Unable to open operations console.');
+    }
   }
 
   async function handleUpdateProfile(name) {
@@ -635,6 +636,7 @@ export function useDashboard() {
     handleEraseUser,
     handlePurgeExpired,
     handleAuthSubmit,
+    openAdminConsole,
     handleLogout,
     handleUpdateProfile,
     handleChangePassword,

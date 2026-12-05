@@ -97,6 +97,7 @@ export default function App() {
         lang={lang}
         setLang={setLang}
         onLogout={d.handleLogout}
+        onOpenAdmin={d.openAdminConsole}
         drawerOpen={drawerOpen}
         setDrawerOpen={setDrawerOpen}
       />

@@ -309,23 +309,7 @@ function createDashboardRouter({
       });
     }
     setSessionCookie(req, res, developer);
-    const isSuperadmin = Boolean(String(adminSecret || '').trim())
-      && String(email || '').trim().toLowerCase() === String(superadminEmail || '').trim().toLowerCase();
-    if (isSuperadmin) {
-      res.cookie(ADMIN_COOKIE_NAME, signAdminSession(masterSecret, String(adminSecret).trim()), {
-        httpOnly: true,
-        sameSite: 'strict',
-        secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
-        path: adminPortalPath || '/',
-        maxAge: ADMIN_SESSION_TTL_MS
-      });
-    }
-    return res.json({
-      success: true,
-      developer,
-      role: isSuperadmin ? 'superadmin' : 'user',
-      redirectTo: isSuperadmin ? adminPortalPath : undefined
-    });
+    return res.json({ success: true, developer });
   });
 
   router.post('/auth/forgot-password', requireAuthPowCheck, async (req, res) => {
@@ -393,22 +377,29 @@ function createDashboardRouter({
   router.get('/auth/me', requireDeveloper, (req, res) => {
     const isSuperadmin = Boolean(String(adminSecret || '').trim())
       && String(req.developer.email || '').trim().toLowerCase() === String(superadminEmail || '').trim().toLowerCase();
-    if (isSuperadmin) {
-      res.cookie(ADMIN_COOKIE_NAME, signAdminSession(masterSecret, String(adminSecret).trim()), {
-        httpOnly: true,
-        sameSite: 'strict',
-        secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
-        path: adminPortalPath || '/',
-        maxAge: ADMIN_SESSION_TTL_MS
-      });
-    }
     return res.json({
       success: true,
       developer: req.developer,
       role: isSuperadmin ? 'superadmin' : 'user',
-      redirectTo: isSuperadmin ? adminPortalPath : undefined,
+      adminUrl: isSuperadmin ? adminPortalPath : undefined,
       defaultWeights: DEFAULT_SCORING_WEIGHTS
     });
+  });
+
+  router.post('/auth/admin-session', requireDeveloper, (req, res) => {
+    const isSuperadmin = Boolean(String(adminSecret || '').trim())
+      && String(req.developer.email || '').trim().toLowerCase() === String(superadminEmail || '').trim().toLowerCase();
+    if (!isSuperadmin) {
+      return res.status(403).json({ success: false, error: 'Superadministrator access required.' });
+    }
+    res.cookie(ADMIN_COOKIE_NAME, signAdminSession(masterSecret, String(adminSecret).trim()), {
+      httpOnly: true,
+      sameSite: 'strict',
+      secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
+      path: adminPortalPath || '/',
+      maxAge: ADMIN_SESSION_TTL_MS
+    });
+    return res.json({ success: true, redirectTo: adminPortalPath });
   });
 
   router.patch('/auth/profile', requireDeveloper, async (req, res) => {
