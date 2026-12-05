@@ -173,6 +173,7 @@ export function DashboardSidebar({
   lang,
   setLang,
   onLogout,
+  onOpenAdmin,
   drawerOpen,
   setDrawerOpen
 }) {
@@ -343,6 +344,16 @@ export function DashboardSidebar({
 
         {/* Account Footer */}
         <div className="p-3.5 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10 space-y-2.5 shrink-0">
+          {developer?.role === 'superadmin' && (
+            <button
+              type="button"
+              onClick={() => { setDrawerOpen(false); onOpenAdmin(); }}
+              className="w-full min-h-9 inline-flex items-center gap-2.5 px-2.5 py-2 rounded-[8px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#fffdf9] dark:bg-[#211e1a] text-sm font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
+            >
+              <Shield className="w-4 h-4 text-[#156946] dark:text-[#4cc38a]" strokeWidth={1.5} />
+              <span>{isId ? 'Konsol Operasi' : 'Operations Console'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => { setDrawerOpen(false); onOpenAccountSettings(); }}
