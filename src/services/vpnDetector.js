@@ -19,8 +19,43 @@ function getAsteraxConfig(options = {}) {
 }
 
 let missingAsteraxConfigLogged = false;
+let mmdbReaderPromise = null;
+let mmdbErrorLogged = false;
+
+async function lookupMmdb(ip, { mmdbPath = process.env.IP_MMDB_PATH, logger = console } = {}) {
+  const targetPath = String(mmdbPath || '').trim();
+  if (!targetPath) return null;
+
+  if (!mmdbReaderPromise) {
+    mmdbReaderPromise = (async () => {
+      const resolvedPath = path.resolve(targetPath);
+      if (!fs.existsSync(resolvedPath)) {
+        throw new Error(`MMDB file not found at ${resolvedPath}`);
+      }
+      let maxmind;
+      try {
+        maxmind = require('maxmind');
+      } catch {
+        throw new Error('Package "maxmind" is not installed (run: npm install maxmind)');
+      }
+      return maxmind.open(resolvedPath);
+    })().catch(error => {
+      if (!mmdbErrorLogged) {
+        logger.warn(`[MMDB DISABLED] ${error.message}`);
+        mmdbErrorLogged = true;
+      }
+      return null;
+    });
+  }
+
+  const reader = await mmdbReaderPromise;
+  return reader ? reader.get(ip) || null : null;
+}
 
 async function lookupIp(ip, { fetchImpl = globalThis.fetch, logger = console, ...options } = {}) {
+  const mmdbRecord = await lookupMmdb(ip, { mmdbPath: options.mmdbPath, logger });
+  if (mmdbRecord) return mmdbRecord;
+
   const { apiKey, apiUrl } = getAsteraxConfig(options);
   if (!apiKey || !apiUrl) {
     if (!missingAsteraxConfigLogged) {
