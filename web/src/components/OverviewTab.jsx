@@ -17,13 +17,52 @@ export function OverviewTab({
   analyticsDays,
   setAnalyticsDays,
   projectLoading,
-  onSelectLog
+  onSelectLog,
+  onSelectTab,
+  onLaunchTest
 }) {
   const [secondaryMetric, setSecondaryMetric] = useState('risk'); // risk | threats
   const isId = lang === 'id';
+  const setupKey = `asterlyth:setup:${activeProject?.id}:widget`;
+  const [widgetInstalled, setWidgetInstalled] = useState(() => window.localStorage.getItem(setupKey) === '1');
+  const hasOrigin = Boolean(activeProject?.settings?.allowedOrigins?.length);
+  const hasVerification = Number(stats.total || 0) > 0;
+  const setupDone = Number(hasOrigin) + Number(widgetInstalled) + Number(hasVerification);
 
   return (
     <div className="space-y-6">
+      {activeProject && setupDone < 3 && (
+        <section aria-labelledby="project-setup-title" className="rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 bg-[#fffdf9] dark:bg-[#1c1916] p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h2 id="project-setup-title" className="text-base font-medium text-[#1c1814] dark:text-[#f3ede2]">{isId ? 'Selesaikan penyiapan proyek' : 'Finish setting up this project'}</h2>
+              <p className="mt-1 text-xs text-[#635b50] dark:text-[#948b7e]">{isId ? `${setupDone} dari 3 langkah selesai` : `${setupDone} of 3 steps complete`}</p>
+            </div>
+            <progress max={3} value={setupDone} aria-label={isId ? 'Kemajuan penyiapan proyek' : 'Project setup progress'} className="w-32 h-2 accent-[#156946]" />
+          </div>
+          <ol className="mt-4 grid gap-2 md:grid-cols-3">
+            <li>
+              <button type="button" onClick={() => onSelectTab('scoring')} className="w-full text-left rounded-[8px] p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">
+                <span className="block text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">{hasOrigin ? '✓ ' : ''}{isId ? 'Izinkan domain situs' : 'Allow your website domain'}</span>
+                <span className="block mt-1 text-xs text-[#635b50] dark:text-[#948b7e]">{hasOrigin ? (isId ? 'Domain sudah dikonfigurasi' : 'Allowed origins are configured') : (isId ? 'Atur di aturan proteksi' : 'Configure in protection rules')}</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" onClick={() => onSelectTab('sdk')} className="w-full text-left rounded-[8px] p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">
+                <span className="block text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">{widgetInstalled ? '✓ ' : ''}{isId ? 'Pasang widget Asterlyth' : 'Install the Asterlyth widget'}</span>
+                <span className="block mt-1 text-xs text-[#635b50] dark:text-[#948b7e]">{widgetInstalled ? (isId ? 'Ditandai selesai' : 'Marked as installed') : (isId ? 'Buka SDK untuk menyalin snippet' : 'Open SDK to copy the install snippet')}</span>
+              </button>
+              {!widgetInstalled && <label className="ml-3 inline-flex items-center gap-2 text-xs text-[#635b50] dark:text-[#b8afa2]"><input type="checkbox" checked={widgetInstalled} onChange={e => { setWidgetInstalled(e.target.checked); window.localStorage.setItem(setupKey, e.target.checked ? '1' : '0'); }} />{isId ? 'Saya sudah memasang widget' : 'I have installed the widget'}</label>}
+            </li>
+            <li>
+              <button type="button" onClick={onLaunchTest} className="w-full text-left rounded-[8px] p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">
+                <span className="block text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">{hasVerification ? '✓ ' : ''}{isId ? 'Kirim verifikasi pertama' : 'Send the first verification'}</span>
+                <span className="block mt-1 text-xs text-[#635b50] dark:text-[#948b7e]">{hasVerification ? (isId ? 'Verifikasi berhasil diterima' : 'A verification has been received') : (isId ? 'Jalankan halaman uji proyek' : 'Open the project test page')}</span>
+              </button>
+            </li>
+          </ol>
+        </section>
+      )}
       {/* Unified 4-column KPI strip */}
       <dl className="grid grid-cols-2 lg:grid-cols-4 rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 bg-[#fffdf9] dark:bg-[#1c1916] divide-y lg:divide-y-0 lg:divide-x divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
         <div className="p-5">
