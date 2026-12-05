@@ -67,60 +67,6 @@ npm run dev
 
 For active frontend work, run `npm run dev` in one terminal and `npm run dev:web` in another (Vite proxies API calls or serves on its dev port).
 
-## Self-hosted Deployment
-
-Asterlyth can run on infrastructure you control. The Docker Compose setup uses SQLite in a persistent local volume and binds to `127.0.0.1` by default, so put your own HTTPS reverse proxy in front of it. Browser verification requests go to this instance, which stores and processes them locally.
-
-```bash
-cp .env.selfhost.example .env
-# Replace SESSION_SECRET with: openssl rand -hex 32
-docker compose up --build -d
-```
-
-Open `https://verify.example.com/dashboard` after configuring `WEB_URL` and your reverse proxy. Set `TRUST_PROXY` to the exact proxy IP or CIDR that reaches the container; do not use `true`. Keep `ALLOW_REGISTRATION=true` only while creating the first developer account, then set it to `false` and restart with `docker compose up -d`. Back up the Docker volume `asterlyth_data` securely; it contains account and verification records.
-
-By default, project settings do not allow external IP lookups. Leave `ASTERAX_IP_API_KEY` and `PROXYCHECK_API_KEY` empty to avoid sending visitor IPs to those providers; VPN/proxy classification will then be unavailable unless you configure an approved IP intelligence source. If you enable an external provider or password-reset email, visitor IPs or account email addresses are sent to that provider. The supplied container image does not bundle an IP intelligence database.
-
-If you want local IP intelligence, download the latest `Merged-IP.mmdb` from [NetworkCats/Merged-IP-Data releases](https://github.com/NetworkCats/Merged-IP-Data/releases/latest). The repository publishes the file as a GitHub release asset and updates it daily. Set `IP_MMDB_PATH=/app/data/Merged-IP.mmdb` in `.env`, start the service once to create its volume, then copy the file into that volume and restart:
-
-```bash
-curl --fail --location \
-  https://github.com/NetworkCats/Merged-IP-Data/releases/latest/download/Merged-IP.mmdb \
-  --output Merged-IP.mmdb
-docker compose up -d
-docker compose cp Merged-IP.mmdb asterlyth:/app/data/Merged-IP.mmdb
-docker compose restart asterlyth
-```
-
-Download a fresh release asset periodically to keep the local database current. It is stored in the persistent data volume and does not require sending visitor IPs to an external lookup API.
-
-For a developer-owned processing path, configure the SDK to use this self-hosted instance and have your own backend call its verification API. Keep API secrets on your server; never embed them in browser code.
-
-### Back up and restore self-hosted data
-
-Stop the service before copying the SQLite volume so the database and its WAL files are captured together. Find the volume name with `docker volume ls --filter label=com.docker.compose.volume=asterlyth_data`, then replace `<volume-name>` below with the listed name.
-
-```bash
-mkdir -p backups
-docker compose stop asterlyth
-docker run --rm -v <volume-name>:/data:ro -v "$PWD/backups:/backup" busybox \
-  tar -czf /backup/asterlyth-backup.tar.gz -C /data .
-docker compose start asterlyth
-```
-
-To restore, stop the service and extract a known-good archive into the same volume, then start the service and check `docker compose ps` for a healthy status:
-
-```bash
-docker compose stop asterlyth
-docker run --rm -v <volume-name>:/data -v "$PWD/backups:/backup" busybox \
-  tar -xzf /backup/asterlyth-backup.tar.gz -C /data
-docker compose start asterlyth
-docker compose ps
-```
-
-Take and verify a backup before upgrading with `docker compose up --build -d`. Keep backup archives outside the host running the service as well.
-
-
 ### Running Tests
 
 ```bash
@@ -171,7 +117,7 @@ Add the widget to any HTML form using your project's public `siteKey` (`asterlyt
 </form>
 ```
 
-When the check completes, the widget injects a hidden `<input name="asterlyth-token" value="vtk_...">` into the form. For a self-hosted instance on a different domain, set `data-baseurl` to that instance and allow your website’s origin in the project settings. Verify and consume the one-time token on your backend:
+When the check completes, the widget injects a hidden `<input name="asterlyth-token" value="vtk_...">` into the form. If your ASTERLYTH instance is on a different domain, set `data-baseurl` to that instance and allow your website’s origin in the project settings. Verify and consume the one-time token on your backend:
 
 ```js
 const { AsterlythClient } = require('./sdk/node');
@@ -205,6 +151,22 @@ const session = await asterlyth.createSession({
 // On callback, redeem the one-time token:
 const verified = await asterlyth.verifyToken(req.query.verification_token);
 ```
+
+### API contract and Node.js types
+
+The complete REST endpoint contract is in [`openapi.yaml`](./openapi.yaml). The CommonJS Node client includes TypeScript declarations in `sdk/node/index.d.ts`:
+
+```ts
+import { AsterlythClient } from './sdk/node';
+
+const asterlyth = new AsterlythClient({
+  apiKey: process.env.ASTERLYTH_API_KEY!,
+  baseUrl: process.env.ASTERLYTH_BASE_URL
+});
+const result = await asterlyth.siteVerify({ token: submittedToken, userId: account.id });
+```
+
+For a runnable Express widget integration, configure `ASTERLYTH_API_KEY`, `ASTERLYTH_SITE_KEY`, and `ASTERLYTH_BASE_URL`, then run `node examples/node-express/server.js` from the project root. Open `http://localhost:4000`. Use your own approved site key and allow the example app origin in the project settings. The API key stays on the server.
 
 ## Notes for Contributors
 
