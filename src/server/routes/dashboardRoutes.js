@@ -27,7 +27,7 @@ function sanitizeSettings(input = {}) {
   const reviewThreshold = Math.max(0, Math.min(100, Number(input.reviewThreshold ?? 40)));
   const blockThreshold = Math.max(reviewThreshold, Math.min(100, Number(input.blockThreshold ?? 70)));
   const powDifficulty = Math.max(1, Math.min(5, Math.round(Number(input.powDifficulty ?? 4))));
-  const retentionDays = Math.max(1, Math.min(3650, Math.round(Number(input.retentionDays ?? 90))));
+  const retentionDays = Math.max(1, Math.min(365, Math.round(Number(input.retentionDays ?? 30))));
   const defaultHwCap = Math.max(0, Math.min(45, blockThreshold - 5));
   const hardwareOnlyCap = input.hardwareOnlyCap !== undefined
     ? Math.max(0, Math.min(blockThreshold - 5, Math.round(Number(input.hardwareOnlyCap))))
@@ -42,7 +42,9 @@ function sanitizeSettings(input = {}) {
     powDifficulty,
     reviewThreshold,
     blockThreshold,
-    maskIpInLogs: Boolean(input.maskIpInLogs),
+    maskIpInLogs: input.maskIpInLogs !== undefined ? Boolean(input.maskIpInLogs) : true,
+    storeDetailedSignals: Boolean(input.storeDetailedSignals),
+    allowExternalIpLookup: Boolean(input.allowExternalIpLookup),
     retentionDays,
     allowedOrigins: sanitizeAllowedOrigins(input.allowedOrigins),
     weights: resolveWeights(input.weights)
@@ -55,6 +57,7 @@ function deriveDashboardKey(masterSecret, purpose) {
 
 function createDashboardRouter({
   db,
+  verificationService,
   checkVpn,
   getBaseUrl,
   sessionSecret = '',
@@ -681,7 +684,10 @@ function createDashboardRouter({
     if (!owned) return res.status(404).json({ success: false, error: 'Project not found.' });
     const { type, value, note } = req.body || {};
     try {
-      const entry = await db.addWhitelistEntry({ siteId: owned.id, type, value, note });
+      const safeValue = String(type || '').toLowerCase() === 'user'
+        ? verificationService.pseudonymizeUserId(owned.id, value)
+        : value;
+      const entry = await db.addWhitelistEntry({ siteId: owned.id, type, value: safeValue, note });
       return res.status(201).json({ success: true, entry });
     } catch (err) {
       return res.status(400).json({ success: false, error: err.message });
@@ -704,7 +710,8 @@ function createDashboardRouter({
 
     const userId = req.query.userId ? String(req.query.userId).trim() : '';
     if (userId) {
-      const deletedCount = await db.deleteVerificationsByUser(owned.id, userId);
+      const pseudonym = verificationService.pseudonymizeUserId(owned.id, userId);
+      const deletedCount = await db.deleteVerificationsByUser(owned.id, pseudonym, userId);
       return res.json({ success: true, deletedCount, scope: 'user', userId });
     }
 

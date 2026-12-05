@@ -450,6 +450,7 @@
     en: {
       groupLabel: 'Asterlyth Security Verification',
       idle: 'Verify you are human',
+      consent: 'I agree to a device and network check for bot and repeat-account prevention.',
       verifying: 'Checking browser...',
       passed: 'Verified',
       review: 'Additional check required',
@@ -463,6 +464,7 @@
     id: {
       groupLabel: 'Verifikasi Keamanan Asterlyth',
       idle: 'Verifikasi Anda bukan bot',
+      consent: 'Saya setuju perangkat dan jaringan diperiksa untuk mencegah bot dan akun berulang.',
       verifying: 'Memeriksa browser...',
       passed: 'Terverifikasi',
       review: 'Perlu verifikasi tambahan',
@@ -522,6 +524,7 @@
         }
         .card {
           display: flex;
+          flex-wrap: wrap;
           align-items: center;
           justify-content: space-between;
           gap: 12px;
@@ -641,6 +644,21 @@
         .links a:hover {
           text-decoration: underline;
         }
+        .notice {
+          display: flex;
+          align-items: flex-start;
+          gap: 7px;
+          width: 100%;
+          font-size: 11px;
+          line-height: 1.4;
+          opacity: 0.78;
+          cursor: pointer;
+        }
+        .notice input {
+          margin: 1px 0 0;
+          accent-color: #156946;
+          flex: 0 0 auto;
+        }
       </style>
       <div class="card" role="group" aria-label="${txt.groupLabel}">
         <div class="left">
@@ -657,11 +675,14 @@
             <a href="${termsHref}" target="_blank" rel="noopener">${txt.terms}</a>
           </span>
         </div>
+        <label class="notice"><input class="consent" type="checkbox" /><span>${txt.consent}</span></label>
       </div>
     `;
 
     const trigger = shadow.querySelector('.trigger');
     const label = shadow.querySelector('.label');
+    const consentBox = shadow.querySelector('.consent');
+    trigger.disabled = true;
     let running = false;
 
     const SPINNER_SVG = '<svg class="spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.2" stroke-width="2.4"/><circle class="spinner-arc" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="36 56.55"/></svg>';
@@ -687,13 +708,14 @@
         trigger.setAttribute('aria-label', txt.ariaRetry);
       } else {
         trigger.innerHTML = '';
-        trigger.disabled = false;
+        trigger.disabled = !consentBox.checked;
       }
     }
 
     function runCheck() {
-      if (running) return;
+      if (running || !consentBox.checked) return;
       running = true;
+      consentBox.disabled = true;
       hidden.value = '';
       setState('verifying', txt.verifying);
 
@@ -720,12 +742,18 @@
         })
         .finally(() => {
           running = false;
+          consentBox.disabled = false;
         });
     }
 
     trigger.addEventListener('click', event => {
       if (!event.isTrusted) return;
       runCheck();
+    });
+    consentBox.addEventListener('change', () => {
+      if (running) return;
+      if (!['verifying', 'passed'].includes(trigger.dataset.state)) trigger.disabled = !consentBox.checked;
+      if (consentBox.checked && mode !== 'interactive') runCheck();
     });
 
     el.appendChild(host);

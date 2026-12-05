@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const compression = require('compression');
@@ -52,6 +53,7 @@ function createApp({
   webUrl = '',
   adminSecret = '',
   adminPortalPath = '/_asterlyth-ops',
+  cronSecret = process.env.CRON_SECRET || '',
   sessionSecret = '',
   resendApiKey = '',
   emailFrom = '',
@@ -63,10 +65,12 @@ function createApp({
   app.set('trust proxy', trustProxy);
 
   // Daily background retention cleanup (UU PDP Art. 43 / GDPR Art. 5(1)(e) / PDPA) & scheduled account deletion purge
-  if (db && process.env.NODE_ENV !== 'test') {
+  if (db && process.env.NODE_ENV !== 'test' && process.env.VERCEL !== '1') {
     if (typeof db.purgeAllExpiredVerifications === 'function') {
       const runRetentionPurge = () => {
-        db.purgeAllExpiredVerifications().catch(() => {});
+        db.purgeAllExpiredVerifications().catch(err => {
+          console.error('[ASTERLYTH] Retention cleanup failed:', err.message);
+        });
       };
       setTimeout(runRetentionPurge, 60_000).unref();
       setInterval(runRetentionPurge, 24 * 60 * 60 * 1000).unref();
@@ -127,6 +131,24 @@ function createApp({
     return `${String(proto).split(',')[0].trim()}://${String(host).split(',')[0].trim()}`;
   };
 
+  app.get('/api/cron/retention', async (req, res) => {
+    const configuredSecret = String(cronSecret || '');
+    const providedSecret = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const expected = Buffer.from(configuredSecret);
+    const provided = Buffer.from(providedSecret);
+    if (!configuredSecret || expected.length !== provided.length || !crypto.timingSafeEqual(expected, provided)) {
+      return res.status(401).json({ success: false, error: 'Unauthorized.' });
+    }
+    try {
+      const retention = await db.purgeAllExpiredVerifications();
+      const deletedAccounts = await db.purgeDueAccountDeletions();
+      return res.json({ success: true, retention, deletedAccounts });
+    } catch (err) {
+      console.error('[ASTERLYTH] Scheduled privacy cleanup failed:', err.message);
+      return res.status(500).json({ success: false, error: 'Scheduled cleanup failed.' });
+    }
+  });
+
   app.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'asterlyth-verification' });
   });
@@ -180,7 +202,7 @@ function createApp({
 
   app.use('/api/gateway', createGatewayRouter({ db, verificationService }));
   app.use('/api/v1', createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret }));
-  app.use('/api/dashboard', createDashboardRouter({ db, checkVpn, getBaseUrl, sessionSecret, mailer: resolvedMailer, allowRegistration, requireAuthPow }));
+  app.use('/api/dashboard', createDashboardRouter({ db, verificationService, checkVpn, getBaseUrl, sessionSecret, mailer: resolvedMailer, allowRegistration, requireAuthPow }));
 
   // Hidden Administrator Portal (only mounted when ADMIN_SECRET is configured)
   const cleanAdminSecret = String(adminSecret || '').trim();

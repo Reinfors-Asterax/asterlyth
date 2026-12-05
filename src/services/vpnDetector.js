@@ -6,8 +6,7 @@ const dns = require('node:dns/promises');
 const DEFAULT_CACHE_TTL = 6 * 60 * 60 * 1000;
 const FAIL_OPEN_CACHE_TTL = 60 * 1000;
 const MAX_CACHE_ENTRIES = 5000;
-const DEFAULT_PROXYCHECK_CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
-const DEFAULT_PROXYCHECK_CACHE_PATH = path.join(__dirname, '../data/proxycheck-cache.json');
+const DEFAULT_PROXYCHECK_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 const flag = value => value === true || value === 'yes' || value === 'true' || value === 1;
 const normaliseIp = ip => (Array.isArray(ip) ? ip[0] : String(ip || '').split(',')[0]).trim().replace(/^::ffff:/i, '');
@@ -71,13 +70,13 @@ async function lookupIp(ip, { fetchImpl = globalThis.fetch, logger = console, ..
     });
     if (response.status === 404) return null;
     if (!response.ok) {
-      logger.warn(`[ASTERAX IP API ERROR] IP: ${ip} | HTTP ${response.status}`);
+      logger.warn(`[ASTERAX IP API ERROR] HTTP ${response.status}`);
       return null;
     }
     const payload = await response.json();
     return payload?.data || null;
   } catch (error) {
-    logger.warn(`[ASTERAX IP API UNAVAILABLE] IP: ${ip} | ${error.message}`);
+    logger.warn(`[ASTERAX IP API UNAVAILABLE] ${error.message}`);
     return null;
   }
 }
@@ -128,7 +127,7 @@ function createVpnChecker({
   asteraxApiKey = process.env.ASTERAX_IP_API_KEY,
   asteraxApiUrl = process.env.ASTERAX_IP_API_URL,
   proxycheckCacheTtl = Math.max(60 * 60 * 1000, Number(process.env.PROXYCHECK_CACHE_TTL_HOURS || 0) * 60 * 60 * 1000 || DEFAULT_PROXYCHECK_CACHE_TTL),
-  proxycheckCachePath = offlineLookup ? null : DEFAULT_PROXYCHECK_CACHE_PATH
+  proxycheckCachePath = null
 } = {}) {
   const cache = new Map();
   const proxycheckCache = new Map();
@@ -137,6 +136,7 @@ function createVpnChecker({
   let persistTimer = null;
 
   const resolveIp = offlineLookup || (ip => lookupIp(ip, { fetchImpl, logger, asteraxApiKey, asteraxApiUrl }));
+  const resolveOfflineIp = offlineLookup || (ip => lookupMmdb(ip, { mmdbPath: process.env.IP_MMDB_PATH, logger }));
 
   if (proxycheckCachePath) {
     try {
@@ -205,27 +205,27 @@ function createVpnChecker({
     }
   }
 
-  async function inspect(ip, { bypassCache = false, proxycheckMode = 'network' } = {}) {
+  async function inspect(ip, { bypassCache = false, proxycheckMode = 'network', offlineOnly = false } = {}) {
     const cleanIp = normaliseIp(ip);
     if (!cleanIp || cleanIp === '127.0.0.1' || cleanIp === '::1') {
       return { ip: cleanIp, blocked: false, reason: 'local_address', offline: { ok: false }, proxycheck: null };
     }
 
     const cached = cache.get(cleanIp);
-    if (!bypassCache && cached?.expiresAt > now()) return cached.value;
+    if (!bypassCache && !offlineOnly && cached?.expiresAt > now()) return cached.value;
     if (cached) cache.delete(cleanIp);
 
     let record = null;
     try {
-      record = await resolveIp(cleanIp);
+      record = await (offlineOnly ? resolveOfflineIp(cleanIp) : resolveIp(cleanIp));
     } catch (error) {
-      logger.warn(`[ASTERAX LOOKUP ERROR] IP: ${cleanIp} | ${error.message}`);
+      logger.warn(`[ASTERAX LOOKUP ERROR] ${error.message}`);
     }
     const offline = offlineSummary(record);
     const explicitOffline = offline.vpn || offline.tor;
     if (explicitOffline) {
       const value = { ip: cleanIp, blocked: true, reason: 'offline_anonymous_network', offline, proxycheck: null };
-      logger.warn(`[ASTERAX VPN DETECTED] IP: ${cleanIp} | VPN: ${offline.vpn} | Proxy: ${offline.proxy} | Tor: ${offline.tor} | Anonymous: ${offline.anonymous} | Provider: ${offline.provider || 'N/A'}`);
+      logger.warn(`[ASTERAX VPN DETECTED] VPN: ${offline.vpn} | Proxy: ${offline.proxy} | Tor: ${offline.tor} | Anonymous: ${offline.anonymous} | Provider: ${offline.provider || 'N/A'}`);
       setCache(cleanIp, value);
       return value;
     }
@@ -236,10 +236,10 @@ function createVpnChecker({
       return value;
     }
 
-    const cacheOnly = proxycheckMode === 'cache-only';
+    const cacheOnly = offlineOnly || proxycheckMode === 'cache-only';
     const proxycheck = await queryProxycheck(cleanIp, { cacheOnly });
     if (!proxycheck.ok) {
-      if (!cacheOnly) logger.warn(`[PROXYCHECK UNAVAILABLE] IP: ${cleanIp} | ${proxycheck.error}`);
+      if (!cacheOnly) logger.warn(`[PROXYCHECK UNAVAILABLE] ${proxycheck.error}`);
       const value = { ip: cleanIp, blocked: false, reason: cacheOnly ? 'confirmation_not_cached' : 'confirmation_unavailable', offline, proxycheck };
       if (!cacheOnly) setCache(cleanIp, value, FAIL_OPEN_CACHE_TTL);
       return value;

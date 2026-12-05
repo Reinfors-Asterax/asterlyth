@@ -238,7 +238,7 @@ export const TRANSLATIONS = {
           {
             id: 'data-collected',
             heading: '1. Data we process',
-            body: 'When a user completes a verification check on a protected site, ASTERLYTH generates one-way hashes of browser and hardware attributes (such as WebGL renderer, Canvas output, AudioContext, screen size, and CPU count) and records the connection IP address and a signed device cookie. For developer accounts, we store your name, email address, and a salted scrypt password hash.'
+            body: 'During a verification, ASTERLYTH processes project-scoped pseudonymous identifiers derived from device and browser signals, a signed random device identifier, and the connection IP. By default, logs retain matching identifiers, risk outcomes, CPU core count, and a masked IP; detailed GPU, platform, screen, audio, and browser telemetry is stored only when the site operator enables detailed signal retention. Developer accounts include name, email address, and a salted scrypt password hash.'
           },
           {
             id: 'data-not-collected',
@@ -252,8 +252,8 @@ export const TRANSLATIONS = {
           },
           {
             id: 'data-protection',
-            heading: '4. Automatic retention, IP masking & consent-first controls',
-            body: 'Each website operator sets their own log retention window (90 days by default), which ASTERLYTH enforces automatically via a daily background purge in addition to manual purge from the dashboard. Operators can enable IP masking so the last IPv4 octet or IPv6 suffix is truncated before storage. On hosted /verify pages, no device cookies or browser/hardware signals are collected until the user checks consent and initiates verification; embedded forms also support click-to-verify mode (data-mode="interactive").'
+            heading: '4. Retention, IP handling & consent controls',
+            body: 'Verification logs are retained for 30 days by default; site operators can choose a period from 1 to 365 days and run a manual purge. IP masking is enabled by default and applies before an IP is written to verification logs; the full IP is still used transiently for the requested check. External IP intelligence lookups are disabled by default and can be enabled per site; when enabled, the full IP may be sent to configured providers such as ProxyCheck. Both the hosted /verify page and embedded widget wait for the user to accept the device and network check before requesting a challenge or collecting browser signals.'
           },
           {
             id: 'indonesia-compliance',
@@ -263,7 +263,7 @@ export const TRANSLATIONS = {
           {
             id: 'international-compliance',
             heading: '6. International Compliance (GDPR, UK GDPR, CCPA/CPRA & PDPA)',
-            body: 'For international deployments, ASTERLYTH supports key requirements under the EU GDPR (Regulation 2016/679) and UK GDPR (data minimization via one-way hashes, IP masking, daily automatic retention cleanup, consent-first /verify flow, and Article 17 right to erasure via dashboard or API), the California Consumer Privacy Act / CPRA (no sale or sharing of personal information and right to deletion), and the Singapore Personal Data Protection Act (PDPA) purpose and retention limitation obligations.'
+            body: 'ASTERLYTH provides privacy controls such as project-scoped pseudonymous identifiers, configurable log retention, IP masking, optional detailed signal storage, optional external IP lookups, and deletion tools. These controls do not by themselves determine whether a deployment complies with the EU GDPR, UK GDPR, CCPA/CPRA, Singapore PDPA, or other applicable laws; website operators remain responsible for their notices, legal basis, and user requests.'
           },
           {
             id: 'contact',
@@ -316,7 +316,7 @@ export const TRANSLATIONS = {
       checksHeading: 'What gets checked',
       check1: 'SHA-256 Proof-of-Work and browser API integrity',
       check2: 'Hardware signals and VPN or proxy detection',
-      consent: 'I consent to automated device and network verification for this session.',
+      consent: 'I agree to this device and network check for bot and repeat-account prevention.',
       btnInit: 'Solving Security Challenge...',
       btnReady: 'Verify Device',
       btnSubmitting: 'Verifying...',
@@ -329,11 +329,11 @@ export const TRANSLATIONS = {
       footerNote: 'No ad tracking',
       privacySummary: 'Privacy & Data',
       privacyProcessedLabel: 'What we process:',
-      privacyProcessed: 'One-way hashes of browser and hardware capabilities (WebGL, Canvas, Audio, CPU count) and your IP address to detect bots, VPNs, and duplicate accounts.',
+      privacyProcessed: 'Project-scoped matching identifiers and risk results. Detailed device signals are not retained unless the site operator enables them; IPs are masked in logs by default.',
       privacyNeverLabel: 'Never collected:',
       privacyNever: 'Passwords, personal files, browsing history on other sites, contacts, or ad IDs.',
       privacyRetentionLabel: 'Retention and rights:',
-      privacyRetention: 'Records are kept according to the site owner policy and can be deleted upon request through the site administrator.'
+      privacyRetention: 'Logs are kept according to the site owner policy and can be deleted upon request through the site administrator. External IP lookups are optional.'
     }
   },
   id: {
@@ -501,7 +501,7 @@ export const TRANSLATIONS = {
           {
             id: 'data-collected',
             heading: '1. Data yang kami proses',
-            body: 'Saat pengguna melewati pemeriksaan di situs yang dilindungi, ASTERLYTH membuat hash satu arah dari atribut browser dan perangkat keras (seperti renderer WebGL, output Canvas, AudioContext, ukuran layar, dan jumlah CPU), lalu mencatat alamat IP serta cookie perangkat bertanda tangan. Untuk akun pengembang, kami menyimpan nama, email, dan hash kata sandi scrypt.'
+            body: 'Saat verifikasi berlangsung, ASTERLYTH memproses pengenal pseudonim per situs yang diturunkan dari sinyal perangkat dan browser, pengenal perangkat acak bertanda tangan, serta alamat IP. Secara bawaan, log menyimpan pengenal pencocokan, hasil risiko, jumlah inti CPU, dan IP yang disamarkan; rincian GPU, platform, layar, audio, dan browser hanya disimpan jika pemilik situs mengaktifkan penyimpanan sinyal terperinci. Akun pengembang mencakup nama, email, dan hash kata sandi scrypt bersalt.'
           },
           {
             id: 'data-not-collected',
@@ -515,8 +515,8 @@ export const TRANSLATIONS = {
           },
           {
             id: 'data-protection',
-            heading: '4. Retensi otomatis, penyamaran IP & kontrol persetujuan',
-            body: 'Setiap pemilik situs mengatur lama penyimpanan log sendiri (bawaan 90 hari), yang dijalankan otomatis oleh ASTERLYTH lewat pembersihan harian di latar belakang selain tombol hapus manual di dasbor. Penyamaran IP memotong oktet terakhir IPv4 atau akhiran IPv6 sebelum disimpan. Di halaman /verify, cookie perangkat dan sinyal browser/hardware tidak diambil sebelum pengguna mencentang persetujuan dan menekan tombol verifikasi; formulir embed juga mendukung mode klik-untuk-verifikasi (data-mode="interactive").'
+            heading: '4. Retensi, pemrosesan IP & persetujuan',
+            body: 'Log verifikasi disimpan selama 30 hari secara bawaan; pemilik situs dapat memilih masa simpan 1–365 hari dan menjalankan penghapusan manual. Penyamaran IP aktif secara bawaan dan diterapkan sebelum IP ditulis ke log verifikasi; IP lengkap tetap digunakan sementara untuk pemeriksaan. Pencarian intelijen IP eksternal nonaktif secara bawaan dan dapat diaktifkan per situs; jika aktif, IP lengkap dapat dikirim ke penyedia yang dikonfigurasi seperti ProxyCheck. Halaman /verify dan widget embed menunggu persetujuan pengguna sebelum meminta tantangan atau mengambil sinyal browser.'
           },
           {
             id: 'indonesia-compliance',
@@ -526,7 +526,7 @@ export const TRANSLATIONS = {
           {
             id: 'international-compliance',
             heading: '6. Kepatuhan Internasional (GDPR, UK GDPR, CCPA/CPRA & PDPA)',
-            body: 'Untuk pengguna dan situs lintas negara, ASTERLYTH mendukung prinsip utama EU GDPR (Regulasi 2016/679) dan UK GDPR (minimalisasi data melalui hash satu arah, penyamaran IP, pembersihan retensi harian otomatis, alur /verify berbasis persetujuan awal, dan hak penghapusan Pasal 17 lewat dasbor atau API), California Consumer Privacy Act / CPRA (tidak menjual atau membagikan data pribadi untuk iklan serta hak penghapusan), dan Singapore Personal Data Protection Act (PDPA) terkait pembatasan tujuan dan masa simpan data.'
+            body: 'ASTERLYTH menyediakan kontrol privasi seperti pengenal pseudonim per situs, retensi log yang dapat diatur, penyamaran IP, penyimpanan sinyal terperinci yang opsional, pencarian IP eksternal yang opsional, dan alat penghapusan. Kontrol ini tidak dengan sendirinya menentukan kepatuhan terhadap EU GDPR, UK GDPR, CCPA/CPRA, Singapore PDPA, atau hukum lain; pemilik situs tetap bertanggung jawab atas pemberitahuan, dasar pemrosesan, dan permintaan pengguna.'
           },
           {
             id: 'contact',
@@ -579,7 +579,7 @@ export const TRANSLATIONS = {
       checksHeading: 'Yang diperiksa',
       check1: 'Proof-of-Work SHA-256 dan keaslian API browser',
       check2: 'Sinyal perangkat keras serta deteksi VPN atau proxy',
-      consent: 'Saya menyetujui verifikasi perangkat dan jaringan otomatis untuk sesi ini.',
+      consent: 'Saya setuju perangkat dan jaringan diperiksa untuk mencegah bot dan akun berulang.',
       btnInit: 'Menyelesaikan Tantangan Keamanan...',
       btnReady: 'Verifikasi Perangkat',
       btnSubmitting: 'Memverifikasi...',
@@ -592,11 +592,11 @@ export const TRANSLATIONS = {
       footerNote: 'Tanpa pelacakan iklan',
       privacySummary: 'Privasi & Data',
       privacyProcessedLabel: 'Data yang diproses:',
-      privacyProcessed: 'Hash satu arah dari kapabilitas browser dan perangkat keras (WebGL, Canvas, Audio, jumlah CPU) serta alamat IP untuk mendeteksi bot, VPN, dan akun ganda.',
+      privacyProcessed: 'Pengenal pencocokan per situs dan hasil risiko. Rincian perangkat tidak disimpan kecuali pemilik situs mengaktifkannya; IP disamarkan di log secara bawaan.',
       privacyNeverLabel: 'Tidak pernah diambil:',
       privacyNever: 'Kata sandi, file pribadi, riwayat situs lain, kontak, atau ID iklan.',
       privacyRetentionLabel: 'Masa simpan dan hak:',
-      privacyRetention: 'Catatan disimpan sesuai kebijakan pemilik situs dan dapat dihapus atas permintaan melalui pengelola situs.'
+      privacyRetention: 'Log disimpan sesuai kebijakan pemilik situs dan dapat dihapus atas permintaan melalui pengelola situs. Pencarian IP eksternal bersifat opsional.'
     }
   }
 };

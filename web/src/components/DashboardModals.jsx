@@ -404,7 +404,7 @@ export function AuditLogModal({
               <div className="p-3 rounded-[10px] bg-[#faf7f2] dark:bg-[#141210]/60 border border-[#1c1814]/10 dark:border-[#f3ede2]/10">
                 <div className="text-xs text-[#635b50] dark:text-[#948b7e]">Platform / Browser</div>
                 <div className="text-[#1c1814] dark:text-[#f3ede2] mt-1">
-                  {selectedLog.platform || '—'} ({browserSignals.browserFamily || '—'})
+                  {selectedLog.platform || (isId ? 'Tidak disimpan' : 'Not retained')} ({browserSignals.browserFamily || (isId ? 'Tidak disimpan' : 'Not retained')})
                 </div>
               </div>
 
@@ -413,14 +413,14 @@ export function AuditLogModal({
                   {isId ? 'Layar / CPU' : 'Screen / CPU cores'}
                 </div>
                 <div className="text-[#1c1814] dark:text-[#f3ede2] mt-1 tabular-nums">
-                  {selectedLog.screen_res || '—'} · {selectedLog.cpu_cores || 0} cores
+                  {selectedLog.screen_res || (isId ? 'Tidak disimpan' : 'Not retained')} · {selectedLog.cpu_cores || 0} cores
                 </div>
               </div>
 
               <div className="sm:col-span-2 p-3 rounded-[10px] bg-[#faf7f2] dark:bg-[#141210]/60 border border-[#1c1814]/10 dark:border-[#f3ede2]/10">
                 <div className="text-xs text-[#635b50] dark:text-[#948b7e]">GPU / WebGL Renderer</div>
                 <div className="font-mono text-xs text-[#1c1814] dark:text-[#f3ede2] break-all mt-1">
-                  {browserSignals.webglRenderer || selectedLog.gpu_model || '—'}
+                  {browserSignals.webglRenderer || selectedLog.gpu_model || (isId ? 'Tidak disimpan' : 'Not retained')}
                 </div>
               </div>
             </div>

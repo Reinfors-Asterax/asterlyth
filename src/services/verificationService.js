@@ -74,6 +74,25 @@ function createVerificationService({
   const deviceCookieKey = deriveSubkey(masterSecret, 'device-cookie');
   const challengeNonceKey = deriveSubkey(masterSecret, 'challenge-nonce');
   const verificationTokenKey = deriveSubkey(masterSecret, 'verification-token');
+  const privacyIdentifierKey = deriveSubkey(masterSecret, 'privacy-identifiers');
+
+  function scopeIdentifier(siteId, purpose, value) {
+    const cleanValue = String(value || '');
+    if (!cleanValue || cleanValue === 'unknown') return cleanValue;
+    const digest = crypto.createHmac('sha256', privacyIdentifierKey)
+      .update(`${siteId}\u0000${purpose}\u0000${cleanValue}`)
+      .digest('hex');
+    return `p_${digest}`;
+  }
+
+  function pseudonymizeUserId(siteId, userId) {
+    const cleanUserId = String(userId || '').trim();
+    if (!cleanUserId) return '';
+    if (/^usr_[a-f0-9]{64}$/i.test(cleanUserId)) return cleanUserId;
+    return `usr_${crypto.createHmac('sha256', privacyIdentifierKey)
+      .update(`${siteId}\u0000external-user-id\u0000${cleanUserId}`)
+      .digest('hex')}`;
+  }
 
   function signDeviceId(id) {
     const sig = crypto.createHmac('sha256', deviceCookieKey).update(id).digest('base64url');
@@ -228,7 +247,7 @@ function createVerificationService({
     }
 
     let finalUserId = entry.userId;
-    const cleanUserId = userId ? cleanSignal(userId, 128) : '';
+    const cleanUserId = userId ? pseudonymizeUserId(apiKeyId, cleanSignal(userId, 128)) : '';
     if (cleanUserId && cleanUserId !== entry.userId) {
       finalUserId = cleanUserId;
       if (entry.verificationId && typeof db.updateVerificationUserId === 'function') {
@@ -357,17 +376,17 @@ function createVerificationService({
     }
 
     const gpu = cleanSignal(params.gpu, 200);
-    const gpuHash = cleanSignal(params.gpu_hash, 100);
-    const cpuHash = cleanSignal(params.cpu_hash, 100);
+    const rawGpuHash = cleanSignal(params.gpu_hash, 100);
+    const rawCpuHash = cleanSignal(params.cpu_hash, 100);
     const screenRes = cleanSignal(params.screen, 32);
     const cpu = Math.max(0, Math.min(Number(params.cpu) || 0, 1024));
     const plat = cleanSignal(params.plat, 100);
     const audio = cleanSignal(params.audio, 100);
     const gl = cleanSignal(params.gl, 200);
-    const environmentHash = cleanSignal(params.env_hash, 64);
-    const mediaCapabilitiesHash = cleanSignal(params.media_hash, 64);
+    const rawEnvironmentHash = cleanSignal(params.env_hash, 64);
+    const rawMediaCapabilitiesHash = cleanSignal(params.media_hash, 64);
     const webrtcIp = cleanSignal(params.webrtc_ip, 45);
-    const deviceFingerprint = cleanSignal(params.fp, 100, 'unknown');
+    const rawDeviceFingerprint = cleanSignal(params.fp, 100, 'unknown');
     const isMobile = detectMobileHardware(gpu, plat, userAgent, params.is_mobile === '1');
 
     const browserSignals = {
@@ -382,21 +401,45 @@ function createVerificationService({
       timingJitter: Math.max(0, Math.min(Number(params.timing_jitter) || 0, 10000))
     };
 
-    // 7. VPN / Proxy / Tor / Datacenter check
-    const isVpn = Boolean(await checkVpn(ipAddress, { webrtcIp }));
-
-    // 8. Alt / Multi-account Risk Scoring (scoped to the website/apiKeyId)
+    // 7. Alt / Multi-account Risk Scoring (scoped to the website/apiKeyId)
     const siteId = apiKeyRecord?.id || 'demo';
-    const userId = session?.userId || `anon_${effectiveDeviceId}`;
+    const userId = session?.userId
+      ? pseudonymizeUserId(siteId, session.userId)
+      : `anon_${scopeIdentifier(siteId, 'server-device', effectiveDeviceId)}`;
+    const deviceFingerprint = scopeIdentifier(siteId, 'device-fingerprint', rawDeviceFingerprint);
+    const serverDeviceId = scopeIdentifier(siteId, 'server-device', effectiveDeviceId);
+    const gpuHash = scopeIdentifier(siteId, 'gpu-hash', rawGpuHash);
+    const cpuHash = scopeIdentifier(siteId, 'cpu-hash', rawCpuHash);
+    const environmentHash = scopeIdentifier(siteId, 'environment-hash', rawEnvironmentHash);
+    const mediaCapabilitiesHash = scopeIdentifier(siteId, 'media-capabilities-hash', rawMediaCapabilitiesHash);
+    const webglCaps = scopeIdentifier(siteId, 'webgl-caps', gl);
+
+    // 8. VPN / Proxy / Tor / Datacenter check
+    const vpnResult = typeof checkVpn.inspect === 'function'
+      ? await checkVpn.inspect(ipAddress, { webrtcIp, proxycheckMode: siteSettings.allowExternalIpLookup ? 'network' : 'cache-only', offlineOnly: !siteSettings.allowExternalIpLookup })
+      : await checkVpn(ipAddress, { webrtcIp, proxycheckMode: siteSettings.allowExternalIpLookup ? 'network' : 'cache-only', offlineOnly: !siteSettings.allowExternalIpLookup });
+    const isVpn = Boolean(typeof vpnResult === 'object' ? vpnResult?.blocked : vpnResult);
+
+    const legacyIdentifiers = {
+      deviceFingerprint: rawDeviceFingerprint,
+      serverDeviceId: effectiveDeviceId,
+      gpuHash: rawGpuHash,
+      cpuHash: rawCpuHash,
+      environmentHash: rawEnvironmentHash,
+      mediaCapabilitiesHash: rawMediaCapabilitiesHash,
+      webglCaps: gl
+    };
 
     const candidates = await db.findCandidateRecords(siteId, userId, {
       deviceFingerprint,
-      serverDeviceId: effectiveDeviceId,
+      serverDeviceId,
       ipAddress,
       gpuHash,
       cpuHash,
       environmentHash,
-      mediaCapabilitiesHash
+      mediaCapabilitiesHash,
+      webglCaps,
+      legacyIdentifiers
     });
 
     const highestMatch = findHighestRisk({
@@ -404,11 +447,12 @@ function createVerificationService({
       deviceFingerprint,
       gpuHash,
       cpuHash,
-      webglCaps: gl,
+      webglCaps,
       cpu,
       environmentHash,
       mediaCapabilitiesHash,
-      ipAddress
+      ipAddress,
+      legacyIdentifiers
     }, candidates, customWeights, {
       capHardwareOnly: policy.capHardwareOnly,
       hardwareOnlyCap: policy.hardwareOnlyCap
@@ -425,6 +469,7 @@ function createVerificationService({
     const whitelistMatch = await db.findMatchingWhitelist(siteId, {
       ipAddress,
       deviceFingerprint,
+      legacyDeviceFingerprint: rawDeviceFingerprint,
       userId
     });
 
@@ -471,9 +516,10 @@ function createVerificationService({
     const storedIp = siteSettings.maskIpInLogs ? maskIpAddress(ipAddress) : ipAddress;
 
     const directMatchUserId = isAlt ? (highestMatch?.record?.user_id || null) : null;
-    const matchedUserId = directMatchUserId && typeof db.resolveMatchedUserRoot === 'function'
+    const matchedUserRoot = directMatchUserId && typeof db.resolveMatchedUserRoot === 'function'
       ? await db.resolveMatchedUserRoot(siteId, directMatchUserId)
       : directMatchUserId;
+    const matchedUserId = matchedUserRoot ? pseudonymizeUserId(siteId, matchedUserRoot) : null;
 
     // 10. Persist verification audit record
     const recorded = await db.recordVerification({
@@ -481,18 +527,18 @@ function createVerificationService({
       userId,
       ipAddress: storedIp,
       deviceFingerprint,
-      gpuModel: gpu,
+      gpuModel: siteSettings.storeDetailedSignals ? gpu : null,
       gpuHash,
       cpuHash,
-      screenRes,
+      screenRes: siteSettings.storeDetailedSignals ? screenRes : null,
       cpuCores: cpu,
-      platform: plat,
-      audioHash: audio,
-      webglCaps: gl,
+      platform: siteSettings.storeDetailedSignals ? plat : null,
+      audioHash: siteSettings.storeDetailedSignals ? audio : null,
+      webglCaps,
       environmentHash,
       mediaCapabilitiesHash,
-      serverDeviceId: effectiveDeviceId,
-      browserSignals,
+      serverDeviceId,
+      browserSignals: siteSettings.storeDetailedSignals ? browserSignals : null,
       isVpn,
       isAlt,
       isMobile,
@@ -557,6 +603,7 @@ function createVerificationService({
   return {
     signDeviceId,
     unsignDeviceId,
+    pseudonymizeUserId,
     createChallengeContext,
     processVerification,
     consumeVerificationToken,

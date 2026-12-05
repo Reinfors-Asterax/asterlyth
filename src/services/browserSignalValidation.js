@@ -190,15 +190,17 @@ function scoreCandidate(current, record, weights = null, options = {}) {
     signals.push({ points, label });
   };
 
-  const deviceCookieMatch = same(current.serverDeviceId, record.server_device_id);
+  const matchesIdentifier = (name, recordValue) => [current[name], current.legacyIdentifiers?.[name]]
+    .some(value => same(value, recordValue));
+  const deviceCookieMatch = matchesIdentifier('serverDeviceId', record.server_device_id);
   if (deviceCookieMatch) add(w.serverDeviceId, 'Signed server device identity match');
-  if (same(current.deviceFingerprint, record.device_fingerprint)) add(w.deviceFingerprint, 'Browser hardware fingerprint match');
+  if (matchesIdentifier('deviceFingerprint', record.device_fingerprint)) add(w.deviceFingerprint, 'Browser hardware fingerprint match');
 
-  const gpuMatch = same(current.gpuHash, record.gpu_hash);
-  const cpuMatch = same(current.cpuHash, record.cpu_hash);
-  const webglCapsMatch = same(current.webglCaps, record.webgl_caps);
-  const environmentMatch = same(current.environmentHash, record.environment_hash);
-  const mediaCapabilitiesMatch = same(current.mediaCapabilitiesHash, record.media_capabilities_hash);
+  const gpuMatch = matchesIdentifier('gpuHash', record.gpu_hash);
+  const cpuMatch = matchesIdentifier('cpuHash', record.cpu_hash);
+  const webglCapsMatch = matchesIdentifier('webglCaps', record.webgl_caps);
+  const environmentMatch = matchesIdentifier('environmentHash', record.environment_hash);
+  const mediaCapabilitiesMatch = matchesIdentifier('mediaCapabilitiesHash', record.media_capabilities_hash);
   const ipMatch = same(current.ipAddress, record.ip_address);
   const subnetMatch = !ipMatch && sameSubnet(current.ipAddress, record.ip_address);
 
