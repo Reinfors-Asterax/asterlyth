@@ -317,7 +317,7 @@ export function AuditLogModal({
             <p className="text-xs text-[#574f45] dark:text-[#b8afa2] leading-relaxed">
               {selectedLog.outcome_reason || (isId ? 'Tidak ada alasan tambahan tercatat.' : 'No reason recorded.')}
             </p>
-            {selectedLog.matched_user_id && (
+            {selectedLog.is_alt && selectedLog.matched_user_id && (
               <div className="pt-1 text-xs font-mono text-[#574f45] dark:text-[#b8afa2]">
                 {isId ? 'Cocok dengan akun:' : 'Matched account:'}{' '}
                 <span className="text-[#1c1814] dark:text-[#f3ede2] font-medium">{selectedLog.matched_user_id}</span>

@@ -164,7 +164,7 @@ export function LogsTab({
                         {row.ip_address}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-mono text-[#635b50] dark:text-[#948b7e] whitespace-nowrap">{row.matched_user_id || '—'}</td>
+                    <td className="py-3 px-4 font-mono text-[#635b50] dark:text-[#948b7e] whitespace-nowrap">{row.is_alt && row.matched_user_id ? row.matched_user_id : '—'}</td>
                     <td className="py-3 px-4 text-[#635b50] dark:text-[#948b7e] tabular-nums whitespace-nowrap">{new Date(row.verified_at).toLocaleString()}</td>
                     <td className="py-3 px-5 text-right whitespace-nowrap">
                       <button
