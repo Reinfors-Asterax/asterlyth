@@ -206,10 +206,7 @@ export default function AdminPortalPage() {
     } catch {
       // Ignore
     }
-    setAuthenticated(false);
-    setSelectedDevId(null);
-    setSelectedDetails(null);
-    setFeedback(null);
+    window.location.assign('/dashboard');
   }
 
   async function handleSuspendToggle(dev, shouldSuspend) {
@@ -369,13 +366,13 @@ export default function AdminPortalPage() {
           </div>
 
           <p className="text-sm text-[#635b50] dark:text-[#b8afa2] mb-4">
-            Sign in with your account. Superadmins will be sent here automatically after login.
+            Sign in to your dashboard as usual. Open the operations console only when you choose it from the dashboard.
           </p>
           <a
             href="/dashboard"
             className="w-full h-10 rounded-[10px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium tracking-wide flex items-center justify-center hover:opacity-92 transition-opacity"
           >
-            Go to sign in
+            Return to dashboard
           </a>
         </div>
       </div>
