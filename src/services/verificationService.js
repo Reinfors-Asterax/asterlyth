@@ -470,6 +470,8 @@ function createVerificationService({
 
     const storedIp = siteSettings.maskIpInLogs ? maskIpAddress(ipAddress) : ipAddress;
 
+    const matchedUserId = isAlt ? (highestMatch?.record?.user_id || null) : null;
+
     // 10. Persist verification audit record
     const recorded = await db.recordVerification({
       siteId,
@@ -491,7 +493,7 @@ function createVerificationService({
       isVpn,
       isAlt,
       isMobile,
-      matchedUserId: highestMatch?.record?.user_id || null,
+      matchedUserId,
       riskScore: finalRiskScore,
       riskSignals: combinedSignals,
       status,
@@ -512,7 +514,7 @@ function createVerificationService({
         isAlt,
         isMobile
       },
-      matchedUserId: highestMatch?.record?.user_id || null,
+      matchedUserId,
       deviceFingerprint,
       completedAt: new Date().toISOString()
     };
