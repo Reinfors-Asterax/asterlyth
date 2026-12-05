@@ -391,9 +391,22 @@ function createDashboardRouter({
   });
 
   router.get('/auth/me', requireDeveloper, (req, res) => {
+    const isSuperadmin = Boolean(String(adminSecret || '').trim())
+      && String(req.developer.email || '').trim().toLowerCase() === String(superadminEmail || '').trim().toLowerCase();
+    if (isSuperadmin) {
+      res.cookie(ADMIN_COOKIE_NAME, signAdminSession(masterSecret, String(adminSecret).trim()), {
+        httpOnly: true,
+        sameSite: 'strict',
+        secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
+        path: adminPortalPath || '/',
+        maxAge: ADMIN_SESSION_TTL_MS
+      });
+    }
     return res.json({
       success: true,
       developer: req.developer,
+      role: isSuperadmin ? 'superadmin' : 'user',
+      redirectTo: isSuperadmin ? adminPortalPath : undefined,
       defaultWeights: DEFAULT_SCORING_WEIGHTS
     });
   });
