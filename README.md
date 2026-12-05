@@ -90,6 +90,7 @@ See `.env.example` for the full list. The important ones:
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL` | — | MariaDB/MySQL connection settings |
 | `ASTERAX_IP_API_URL` | `https://asterax.xyz/api/ip` | Asterax IP Intelligence API endpoint for VPN/datacenter lookups |
 | `ASTERAX_IP_API_KEY` | *(empty)* | API key for Asterax IP Intelligence API |
+| `IP_MMDB_PATH` | *(empty)* | Optional path to local `Merged-IP.mmdb` (requires `npm install maxmind`; get it from [NetworkCats/Merged-IP-Data](https://github.com/NetworkCats/Merged-IP-Data/releases)) |
 | `PROXYCHECK_API_KEY` | *(empty)* | Optional fallback for ambiguous IPs when MMDB is inconclusive |
 | `POW_DIFFICULTY` | `4` | Default SHA-256 leading hex zeroes (overridable per project in dashboard) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | *(empty)* | Password reset email delivery via Resend (prints link to console if empty) |
