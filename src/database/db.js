@@ -197,7 +197,8 @@ function createDatabase(configOrPath = {}) {
             INDEX idx_verifications_site_user (site_id, user_id, verified_at),
             INDEX idx_verifications_site_fp (site_id, device_fingerprint),
             INDEX idx_verifications_site_ip (site_id, ip_address),
-            INDEX idx_verifications_site_sdid (site_id, server_device_id)
+            INDEX idx_verifications_site_sdid (site_id, server_device_id),
+            INDEX idx_verifications_site_id (site_id, id)
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         `),
         pool.query(`
@@ -229,6 +230,14 @@ function createDatabase(configOrPath = {}) {
             ip_address VARCHAR(64) NULL,
             created_at VARCHAR(40) NOT NULL,
             INDEX idx_admin_audit_created (created_at)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        `),
+        pool.query(`
+          CREATE TABLE IF NOT EXISTS rate_limit_buckets (
+            bucket_key CHAR(64) PRIMARY KEY,
+            reset_at BIGINT NOT NULL,
+            request_count INT NOT NULL,
+            INDEX idx_rate_limit_reset (reset_at)
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         `)
       ]);
@@ -302,7 +311,13 @@ function createDatabase(configOrPath = {}) {
               await pool.query('UPDATE api_keys SET site_key = ? WHERE id = ?', [generateSiteKey(), r.id]);
             }
           })
-          .catch(() => {})
+          .catch(() => {}),
+        pool.query("SHOW INDEX FROM verifications WHERE Key_name = 'idx_verifications_site_id'")
+          .then(async ([indexes]) => {
+            if (!indexes.length) {
+              await pool.query('CREATE INDEX idx_verifications_site_id ON verifications(site_id, id)');
+            }
+          })
       ]);
       return;
     }
@@ -406,6 +421,7 @@ function createDatabase(configOrPath = {}) {
       CREATE INDEX IF NOT EXISTS idx_verifications_site_fp ON verifications(site_id, device_fingerprint);
       CREATE INDEX IF NOT EXISTS idx_verifications_site_ip ON verifications(site_id, ip_address);
       CREATE INDEX IF NOT EXISTS idx_verifications_site_sdid ON verifications(site_id, server_device_id);
+      CREATE INDEX IF NOT EXISTS idx_verifications_site_id ON verifications(site_id, id DESC);
 
       CREATE TABLE IF NOT EXISTS whitelists (
         id TEXT PRIMARY KEY,
@@ -423,6 +439,13 @@ function createDatabase(configOrPath = {}) {
       );
 
       CREATE INDEX IF NOT EXISTS idx_consumed_exp ON consumed_tokens(expires_at);
+
+      CREATE TABLE IF NOT EXISTS rate_limit_buckets (
+        bucket_key TEXT PRIMARY KEY,
+        reset_at INTEGER NOT NULL,
+        request_count INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_rate_limit_reset ON rate_limit_buckets(reset_at);
 
       CREATE TABLE IF NOT EXISTS admin_audit_logs (
         id TEXT PRIMARY KEY,
@@ -510,6 +533,31 @@ function createDatabase(configOrPath = {}) {
     }
     const info = sqlite.prepare(sql).run(...params);
     return { insertId: info.lastInsertRowid, affectedRows: info.changes };
+  }
+
+  async function consumeRateLimit(bucketKey, now, windowMs) {
+    if (isMaria) {
+      await execute(`
+        INSERT INTO rate_limit_buckets (bucket_key, reset_at, request_count)
+        VALUES (?, ?, 1)
+        ON DUPLICATE KEY UPDATE
+          request_count = IF(reset_at <= ?, 1, request_count + 1),
+          reset_at = IF(reset_at <= ?, VALUES(reset_at), reset_at)
+      `, [bucketKey, now + windowMs, now, now]);
+    } else {
+      await execute(`
+        INSERT INTO rate_limit_buckets (bucket_key, reset_at, request_count)
+        VALUES (?, ?, 1)
+        ON CONFLICT(bucket_key) DO UPDATE SET
+          request_count = CASE WHEN reset_at <= ? THEN 1 ELSE request_count + 1 END,
+          reset_at = CASE WHEN reset_at <= ? THEN excluded.reset_at ELSE reset_at END
+      `, [bucketKey, now + windowMs, now, now]);
+    }
+    return queryOne('SELECT request_count, reset_at FROM rate_limit_buckets WHERE bucket_key = ?', [bucketKey]);
+  }
+
+  async function pruneRateLimitBuckets(now = Date.now()) {
+    return execute('DELETE FROM rate_limit_buckets WHERE reset_at <= ?', [now]);
   }
 
   async function createDeveloper({ name, email, password }) {
@@ -994,7 +1042,7 @@ function createDatabase(configOrPath = {}) {
     return { id: info.insertId, verifiedAt };
   }
 
-  async function listVerifications(siteId, { userId = null, search = null, status = null, limit = 50, offset = 0 } = {}) {
+  async function listVerifications(siteId, { userId = null, search = null, status = null, limit = 50, offset = 0, beforeId = null } = {}) {
     const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
     const safeOffset = Math.max(0, Number(offset) || 0);
     const cols = `id, site_id, user_id, ip_address, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at`;
@@ -1015,7 +1063,12 @@ function createDatabase(configOrPath = {}) {
       params.push(String(status));
     }
 
-    params.push(safeLimit, safeOffset);
+    if (beforeId !== null && Number.isSafeInteger(Number(beforeId)) && Number(beforeId) > 0) {
+      conditions.push('id < ?');
+      params.push(Number(beforeId));
+    }
+
+    params.push(safeLimit, beforeId ? 0 : safeOffset);
     return queryAll(`
       SELECT ${cols}
       FROM verifications
@@ -1427,6 +1480,8 @@ function createDatabase(configOrPath = {}) {
     backfillMatchedUserRoots,
     recordVerification,
     listVerifications,
+    consumeRateLimit,
+    pruneRateLimitBuckets,
     addWhitelistEntry,
     listWhitelistEntries,
     removeWhitelistEntry,

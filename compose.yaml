@@ -1,0 +1,39 @@
+services:
+  asterlyth:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_TYPE: sqlite
+      DB_PATH: /app/data/asterlyth.sqlite
+      WEB_URL: ${WEB_URL:-http://localhost:3000}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+      ASTERAX_IP_API_KEY: ${ASTERAX_IP_API_KEY:-}
+      PROXYCHECK_API_KEY: ${PROXYCHECK_API_KEY:-}
+      IP_MMDB_PATH: ${IP_MMDB_PATH:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+    ports:
+      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-3000}:3000"
+    volumes:
+      - asterlyth_data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  asterlyth_data:

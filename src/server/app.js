@@ -9,36 +9,28 @@ const { createDashboardRouter } = require('./routes/dashboardRoutes');
 const { createAdminRouter } = require('./routes/adminRoutes');
 const { createMailer } = require('../services/mailer');
 
-// Lightweight in-memory fixed-window limiter.
-// Fine for single-node/VPS and warm serverless instances; swap for Redis if running high-volume multi-region.
-function createRateLimiter({ windowMs, max, prefix }) {
-  const buckets = new Map();
-  setInterval(() => {
-    const now = Date.now();
-    for (const [k, b] of buckets.entries()) {
-      if (now >= b.resetAt) buckets.delete(k);
-    }
-  }, 60_000).unref();
+function createRateLimiter({ db, keySecret, windowMs, max, prefix }) {
+  if (prefix === 'gateway') {
+    setInterval(() => {
+      db.pruneRateLimitBuckets().catch(() => {});
+    }, 5 * 60_000).unref();
+  }
 
-  return (req, res, next) => {
+  return async (req, res, next) => {
     const now = Date.now();
     const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
-    const key = `${prefix}:${ip}`;
-    const prev = buckets.get(key);
-    const bucket = !prev || now >= prev.resetAt ? { count: 0, resetAt: now + windowMs } : prev;
-    bucket.count += 1;
-    buckets.set(key, bucket);
-
-    // Cap map size so an IP spray can't grow memory unbounded
-    if (buckets.size > 50_000) {
-      const oldest = buckets.keys().next().value;
-      if (oldest) buckets.delete(oldest);
+    const key = crypto.createHmac('sha256', keySecret).update(`${prefix}:${ip}`).digest('hex');
+    let bucket;
+    try {
+      bucket = await db.consumeRateLimit(key, now, windowMs);
+    } catch {
+      return res.status(503).json({ success: false, error: 'Request limiting is temporarily unavailable.' });
     }
 
     res.setHeader('RateLimit-Limit', String(max));
-    res.setHeader('RateLimit-Remaining', String(Math.max(0, max - bucket.count)));
-    if (bucket.count > max) {
-      res.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+    res.setHeader('RateLimit-Remaining', String(Math.max(0, max - bucket.request_count)));
+    if (bucket.request_count > max) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((bucket.reset_at - now) / 1000))));
       return res.status(429).json({ success: false, error: 'Too many requests. Please try again later.' });
     }
     return next();
@@ -192,13 +184,14 @@ function createApp({
   const resolvedMailer = mailer || createMailer({ resendApiKey, emailFrom });
 
   // Rate-limited API routes
-  app.use('/api/gateway', createRateLimiter({ windowMs: 60_000, max: 90, prefix: 'gateway' }));
-  app.use('/api/v1', createRateLimiter({ windowMs: 60_000, max: 180, prefix: 'apiv1' }));
-  app.use('/api/dashboard/auth/login', createRateLimiter({ windowMs: 15 * 60_000, max: 20, prefix: 'auth_login' }));
-  app.use('/api/dashboard/auth/register', createRateLimiter({ windowMs: 15 * 60_000, max: 10, prefix: 'auth_register' }));
-  app.use('/api/dashboard/auth/forgot-password', createRateLimiter({ windowMs: 15 * 60_000, max: 10, prefix: 'forgot_pw' }));
-  app.use('/api/dashboard/auth/reset-password', createRateLimiter({ windowMs: 15 * 60_000, max: 10, prefix: 'reset_pw' }));
-  app.use('/api/dashboard', createRateLimiter({ windowMs: 60_000, max: 180, prefix: 'dashboard' }));
+  const rateLimitKeySecret = String(sessionSecret || 'asterlyth-rate-limit');
+  app.use('/api/gateway', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 90, prefix: 'gateway' }));
+  app.use('/api/v1', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 180, prefix: 'apiv1' }));
+  app.use('/api/dashboard/auth/login', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 20, prefix: 'auth_login' }));
+  app.use('/api/dashboard/auth/register', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'auth_register' }));
+  app.use('/api/dashboard/auth/forgot-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'forgot_pw' }));
+  app.use('/api/dashboard/auth/reset-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'reset_pw' }));
+  app.use('/api/dashboard', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 180, prefix: 'dashboard' }));
 
   app.use('/api/gateway', createGatewayRouter({ db, verificationService }));
   app.use('/api/v1', createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret }));
@@ -224,8 +217,8 @@ function createApp({
     };
 
     app.get(normalizedAdminPath, serveAdminPortalApp);
-    app.use(`${normalizedAdminPath}/api/auth/login`, createRateLimiter({ windowMs: 15 * 60_000, max: 10, prefix: 'admin_login' }));
-    app.use(`${normalizedAdminPath}/api`, createRateLimiter({ windowMs: 60_000, max: 120, prefix: 'admin_api' }));
+    app.use(`${normalizedAdminPath}/api/auth/login`, createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'admin_login' }));
+    app.use(`${normalizedAdminPath}/api`, createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 120, prefix: 'admin_api' }));
     app.use(
       `${normalizedAdminPath}/api`,
       createAdminRouter({
