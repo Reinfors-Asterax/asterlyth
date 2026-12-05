@@ -1079,7 +1079,7 @@ function createDatabase(configOrPath = {}) {
   async function listVerifications(siteId, { userId = null, search = null, status = null, limit = 50, offset = 0 } = {}) {
     const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
     const safeOffset = Math.max(0, Number(offset) || 0);
-    const cols = `id, site_id, user_id, ip_address, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at, attempt_count`;
+    const cols = `id, site_id, user_id, ip_address, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, server_device_id, risk_score, risk_signals_json, status, outcome_reason, verified_at, attempt_count`;
     const conditions = ['site_id = ?'];
     const params = [siteId];
 
