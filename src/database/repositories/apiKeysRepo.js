@@ -48,10 +48,11 @@ function createApiKeysRepo(db) {
     const webhookSecret = generateWebhookSecret();
     const createdAt = new Date().toISOString();
     const normalizedScopes = parseApiKeyScopes(scopes);
+    const policyMode = settings?.policyMode === 'observe' ? 'observe' : 'enforce';
 
     await db.execute(
-      'INSERT INTO api_keys (id, developer_id, site_name, api_key, site_key, webhook_url, webhook_secret, settings_json, scopes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [id, developerId || null, String(siteName).trim(), apiKey, siteKey, webhookUrl || null, webhookSecret, JSON.stringify(settings || {}), JSON.stringify(normalizedScopes), 'active', createdAt]
+      'INSERT INTO api_keys (id, developer_id, site_name, api_key, site_key, webhook_url, webhook_secret, settings_json, policy_mode, scopes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, developerId || null, String(siteName).trim(), apiKey, siteKey, webhookUrl || null, webhookSecret, JSON.stringify(settings || {}), policyMode, JSON.stringify(normalizedScopes), 'active', createdAt]
     );
 
     return {
@@ -63,6 +64,7 @@ function createApiKeysRepo(db) {
       webhookUrl: webhookUrl || null,
       webhookSecret,
       settings: settings || {},
+      policyMode,
       scopes: normalizedScopes,
       status: 'active',
       role: developerId ? 'owner' : null,
@@ -286,6 +288,9 @@ function createApiKeysRepo(db) {
     const nextSiteName = siteName !== undefined ? String(siteName).trim().slice(0, 100) : existing.site_name;
     const nextWebhookUrl = webhookUrl !== undefined ? (webhookUrl ? String(webhookUrl).trim().slice(0, 500) : null) : existing.webhook_url;
     const nextSettings = settings !== undefined ? JSON.stringify(settings || {}) : existing.settings_json;
+    const nextPolicyMode = settings !== undefined
+      ? (settings?.policyMode === 'observe' ? 'observe' : 'enforce')
+      : (existing.policy_mode === 'observe' ? 'observe' : 'enforce');
     const nextScopes = scopes !== undefined ? JSON.stringify(parseApiKeyScopes(scopes)) : existing.scopes;
     const nextStatus = status !== undefined && ['active', 'revoked'].includes(status) ? status : existing.status;
     if (nextStatus === 'active' && existing.revoked_by === 'admin') {
@@ -295,8 +300,8 @@ function createApiKeysRepo(db) {
     }
 
     await db.execute(
-      'UPDATE api_keys SET site_name = ?, webhook_url = ?, settings_json = ?, scopes = ?, status = ? WHERE id = ?',
-      [nextSiteName, nextWebhookUrl, nextSettings, nextScopes, nextStatus, id]
+      'UPDATE api_keys SET site_name = ?, webhook_url = ?, settings_json = ?, policy_mode = ?, scopes = ?, status = ? WHERE id = ?',
+      [nextSiteName, nextWebhookUrl, nextSettings, nextPolicyMode, nextScopes, nextStatus, id]
     );
     invalidateApiKeyCache(id);
 

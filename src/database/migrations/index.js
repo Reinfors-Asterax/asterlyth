@@ -8,8 +8,9 @@ const adminAbuseFlags = require('./007_admin_abuse_flags');
 const developerEmailVerification = require('./008_developer_email_verification');
 const teamsAndScopedKeys = require('./009_teams_and_scoped_keys');
 const platformAllowlist = require('./010_platform_allowlist');
+const observeMode = require('./011_observe_mode');
 
-const MIGRATIONS = [initialSchema, fingerprintSubhashes, subnetVelocity, keyRevocationGuard, webhookDeliveries, hotPathIndexes, adminAbuseFlags, developerEmailVerification, teamsAndScopedKeys, platformAllowlist];
+const MIGRATIONS = [initialSchema, fingerprintSubhashes, subnetVelocity, keyRevocationGuard, webhookDeliveries, hotPathIndexes, adminAbuseFlags, developerEmailVerification, teamsAndScopedKeys, platformAllowlist, observeMode];
 
 async function runMigrations(adapter) {
   await adapter.exec(`

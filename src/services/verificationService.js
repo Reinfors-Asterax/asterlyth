@@ -434,6 +434,9 @@ function createVerificationService({
 
     const siteSettings = apiKeyRecord?.settings || {};
     const sessionPolicy = session?.policy || {};
+    const policyMode = (sessionPolicy.policyMode || apiKeyRecord?.policyMode || siteSettings.policyMode) === 'observe'
+      ? 'observe'
+      : 'enforce';
     const customWeights = sessionPolicy.weights || siteSettings.weights || null;
     const reviewThreshold = Number(sessionPolicy.reviewThreshold ?? siteSettings.reviewThreshold ?? 40);
     const blockThreshold = Number(sessionPolicy.blockThreshold ?? siteSettings.blockThreshold ?? 70);
@@ -736,6 +739,10 @@ function createVerificationService({
         if (params.step_up_completed) {
           status = 'passed';
           outcomeReason = 'Passed step-up verification challenge.';
+        } else if (policyMode === 'observe') {
+          status = 'step_up';
+          isAlt = Boolean(highestMatch && collisionScore >= 30);
+          outcomeReason = `Elevated risk score (${totalRiskScore}) would trigger step-up challenge.`;
         } else {
           const stepUpChallenge = createChallengeContext({
             apiKeyRecord: {
@@ -771,6 +778,14 @@ function createVerificationService({
         status = 'review';
         outcomeReason = 'Declared AI browser agent flagged for review.';
       }
+    }
+
+    let shadow = false;
+    let wouldDecide = null;
+    if (policyMode === 'observe' && status !== 'passed') {
+      shadow = true;
+      wouldDecide = status === 'blocked' ? 'block' : 'challenge';
+      status = 'passed';
     }
 
     const storedIp = siteSettings.maskIpInLogs ? maskIpAddress(ipAddress) : ipAddress;
@@ -813,6 +828,8 @@ function createVerificationService({
       riskScore: finalRiskScore,
       riskSignals: combinedSignals,
       status,
+      shadow,
+      wouldDecide,
       outcomeReason
     });
 
@@ -829,6 +846,8 @@ function createVerificationService({
       blinded: isBlinded,
       status,
       passed: status === 'passed',
+      shadow,
+      would_decide: wouldDecide,
       whitelisted: Boolean(whitelistMatch),
       reason: outcomeReason,
       reasons: [...new Set(combinedSignals.map(s => s.code).filter(Boolean))],

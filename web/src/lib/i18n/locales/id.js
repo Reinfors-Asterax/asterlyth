@@ -558,5 +558,29 @@ export default {
       roleUpdated: 'Peran anggota diperbarui',
       memberRemoved: 'Anggota tim dihapus',
       memberError: 'Gagal memperbarui tim'
+    },
+    policyMode: {
+      title: 'Mode Kebijakan',
+      description: 'Pilih apakah aturan memblokir/menantang trafik secara aktif atau berjalan dalam mode bayangan (dry-run).',
+      enforce: 'Terapkan (Enforce)',
+      observe: 'Pantau (Dry-Run)',
+      observeHint: 'Semua permintaan tetap diizinkan lewat. Keputusan blokir atau tantangan asli dicatat sebagai event bayangan.'
+    },
+    shadowLogs: {
+      badge: 'Bayangan',
+      wouldBlock: 'Akan Diblokir',
+      wouldChallenge: 'Akan Ditantang'
+    },
+    replay24h: {
+      title: 'Putar Ulang Trafik 24 Jam Terakhir',
+      subtitle: 'Uji ambang batas skor kandidat Anda terhadap trafik tersimpan dalam 24 jam terakhir.',
+      button: 'Putar Ulang Trafik 24 Jam',
+      running: 'Memutar ulang…',
+      totalEvaluated: 'Total Dievaluasi',
+      newlyBlocked: 'Baru Diblokir',
+      newlyChallenged: 'Baru Ditantang',
+      newlyAllowed: 'Baru Diizinkan',
+      empty: 'Belum ada trafik verifikasi yang tercatat dalam 24 jam terakhir.',
+      error: 'Gagal memutar ulang trafik 24 jam.'
     }
 };

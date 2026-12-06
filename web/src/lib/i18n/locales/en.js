@@ -558,5 +558,29 @@ export default {
       roleUpdated: 'Member role updated',
       memberRemoved: 'Team member removed',
       memberError: 'Failed to update team'
+    },
+    policyMode: {
+      title: 'Policy Mode',
+      description: 'Choose whether rules actively block/challenge traffic or run in dry-run shadow mode.',
+      enforce: 'Enforce',
+      observe: 'Observe (Dry-Run)',
+      observeHint: 'All requests are allowed through. Real block or challenge decisions are logged as shadow events.'
+    },
+    shadowLogs: {
+      badge: 'Shadow',
+      wouldBlock: 'Would Block',
+      wouldChallenge: 'Would Challenge'
+    },
+    replay24h: {
+      title: 'Historical 24h Traffic Replay',
+      subtitle: 'Re-evaluate your candidate score thresholds against the last 24 hours of stored traffic.',
+      button: 'Replay Last 24h Traffic',
+      running: 'Replaying…',
+      totalEvaluated: 'Total Evaluated',
+      newlyBlocked: 'Newly Blocked',
+      newlyChallenged: 'Newly Challenged',
+      newlyAllowed: 'Newly Allowed',
+      empty: 'No verification traffic recorded in the last 24 hours.',
+      error: 'Failed to replay 24h traffic.'
     }
 };

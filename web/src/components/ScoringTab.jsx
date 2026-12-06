@@ -1,7 +1,7 @@
 import React, { useId, useRef, useState } from 'react';
 import { ChevronDown, FlaskConical, RotateCcw } from 'lucide-react';
 import { WEIGHT_GROUPS } from '../lib/api';
-import { RangeSlider, ThresholdPreview, ToggleSwitch } from './PolicyControls';
+import { PolicyModeToggle, RangeSlider, ThresholdPreview, ToggleSwitch } from './PolicyControls';
 import { PolicySimulator } from './PolicySimulator';
 
 const COPY = {
@@ -429,6 +429,7 @@ export function ScoringTab({
         <div className="asterlyth-animate-in">
           <PolicySimulator
             lang={lang}
+            activeProjectId={activeProjectId}
             policyForm={policyForm}
             setPolicyForm={setPolicyForm}
             defaultWeights={defaultWeights}
@@ -442,6 +443,11 @@ export function ScoringTab({
         {/* Left 5/12: Core Policies & Thresholds */}
         <section className="lg:col-span-5 bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-5">
           <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">{c.accessTitle}</h2>
+
+          <PolicyModeToggle
+            value={policyForm.policyMode || 'enforce'}
+            onChange={val => setPolicyForm({ ...policyForm, policyMode: val })}
+          />
 
           <div>
             <ToggleSwitch

@@ -357,10 +357,29 @@ export function LogsTab({
                       </span>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 text-[#1c1814] dark:text-[#f3ede2] font-medium">
-                        <span className={`w-2 h-2 rounded-full ${dotColor}`} aria-hidden="true" />
-                        {statusText}
-                      </span>
+                      <div className="inline-flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 text-[#1c1814] dark:text-[#f3ede2] font-medium">
+                          <span className={`w-2 h-2 rounded-full ${dotColor}`} aria-hidden="true" />
+                          {statusText}
+                        </span>
+                        {Boolean(row.shadow) && (
+                          <span
+                            title={row.would_decide === 'block' ? (isId ? 'Mode Pantau: Akan Diblokir' : 'Observe Mode: Would Block') : (isId ? 'Mode Pantau: Akan Ditantang' : 'Observe Mode: Would Challenge')}
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+                              row.would_decide === 'block'
+                                ? 'bg-[#b91c1c]/10 text-[#b91c1c] dark:text-[#ff8585] border-[#b91c1c]/25 dark:border-[#e5484d]/30'
+                                : 'bg-[#b45309]/10 text-[#9a4d05] dark:text-[#e0a458] border-[#b45309]/25 dark:border-[#e0a458]/30'
+                            }`}
+                          >
+                            <span>{isId ? 'Bayangan' : 'Shadow'}</span>
+                            {row.would_decide && (
+                              <span className="font-mono">
+                                · {row.would_decide === 'block' ? (isId ? 'Akan Diblokir' : 'Would Block') : (isId ? 'Akan Ditantang' : 'Would Challenge')}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap"><span className={`inline-flex items-center rounded-[5px] px-2 py-1 font-mono tabular-nums text-xs ${row.risk_score >= 70 ? 'bg-[#b91c1c]/10 text-[#b91c1c] dark:text-[#ff8585]' : row.risk_score >= 40 ? 'bg-[#b45309]/10 text-[#9a4d05] dark:text-[#e0a458]' : 'bg-[#156946]/10 text-[#156946] dark:text-[#4cc38a]'}`}>{row.risk_score}/100</span></td>
                     <td className="py-3 px-4 space-x-1 whitespace-nowrap">

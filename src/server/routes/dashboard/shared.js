@@ -48,6 +48,7 @@ function sanitizeSettings(input = {}) {
     blockThreshold,
     reviewPolicy: ['allow', 'step_up', 'block'].includes(input.reviewPolicy) ? input.reviewPolicy : 'allow',
     aiAgentPolicy: ['allow', 'review', 'block'].includes(input.aiAgentPolicy) ? input.aiAgentPolicy : 'review',
+    policyMode: input.policyMode === 'observe' ? 'observe' : 'enforce',
     maskIpInLogs: input.maskIpInLogs !== undefined ? Boolean(input.maskIpInLogs) : true,
     storeDetailedSignals: Boolean(input.storeDetailedSignals),
     allowExternalIpLookup: input.allowExternalIpLookup !== undefined

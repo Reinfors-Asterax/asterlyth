@@ -74,6 +74,7 @@ function formatApiKeyRow(row, { includeSecrets = false } = {}) {
     hasWebhookSecret: Boolean(row.webhook_secret),
     webhookSecret: includeSecrets ? row.webhook_secret : null,
     settings: safeJsonParse(row.settings_json, {}),
+    policyMode: row.policy_mode === 'observe' ? 'observe' : 'enforce',
     scopes: parseApiKeyScopes(row.scopes),
     status: row.status,
     revokedBy: row.revoked_by || null,

@@ -93,3 +93,59 @@ export function ThresholdPreview({ reviewThreshold, blockThreshold }) {
     </div>
   );
 }
+
+export function PolicyModeToggle({ value = 'enforce', onChange }) {
+  const { t } = useLanguage();
+  const mode = value === 'observe' ? 'observe' : 'enforce';
+
+  return (
+    <div className="pb-4 mb-2 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
+            {t('policyMode.title')}
+          </div>
+          <div className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5 leading-relaxed">
+            {t('policyMode.description')}
+          </div>
+        </div>
+      </div>
+
+      <div
+        role="group"
+        aria-label={t('policyMode.title')}
+        className="grid grid-cols-2 gap-1 rounded-lg bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-1"
+      >
+        {[
+          { id: 'enforce', label: t('policyMode.enforce') },
+          { id: 'observe', label: t('policyMode.observe') }
+        ].map(opt => {
+          const active = mode === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChange(opt.id)}
+              className={`min-h-8 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                active
+                  ? opt.id === 'observe'
+                    ? 'bg-[#b45309] dark:bg-[#e0a458] text-[#fffdf9] dark:text-[#141210] shadow-sm'
+                    : 'bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] shadow-sm'
+                  : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {mode === 'observe' && (
+        <div className="px-3 py-2 rounded-lg bg-[#b45309]/10 dark:bg-[#e0a458]/10 border border-[#b45309]/25 dark:border-[#e0a458]/25 text-xs text-[#9a4d05] dark:text-[#e0a458]">
+          {t('policyMode.observeHint')}
+        </div>
+      )}
+    </div>
+  );
+}
