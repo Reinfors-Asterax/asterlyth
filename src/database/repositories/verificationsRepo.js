@@ -412,7 +412,18 @@ function createVerificationsRepo(db) {
     return Array.from(byUser.values());
   }
 
+  async function getPublicStats() {
+    const row = await db.queryOne(
+      `SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked FROM verifications`
+    );
+    return {
+      totalVerifications: Number(row?.total || 0),
+      blockedCount: Number(row?.blocked || 0)
+    };
+  }
+
   return {
+    getPublicStats,
     findCandidateRecords,
     getRecentScoresForSimulation,
     getClusterForUser,
