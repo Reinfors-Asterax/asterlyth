@@ -10,6 +10,10 @@ const { createAdminRouter } = require('./routes/adminRoutes');
 const { createMailer } = require('../services/mailer');
 
 function createRateLimiter({ db, keySecret, windowMs, max, prefix }) {
+  const useMemoryFastPath = prefix === 'gateway' || prefix === 'apiv1';
+  const memBuckets = useMemoryFastPath ? new Map() : null;
+  const MAX_MEM_BUCKETS = 10000;
+
   if (prefix === 'gateway' && process.env.NODE_ENV !== 'test' && process.env.VERCEL !== '1') {
     setInterval(() => {
       db.pruneRateLimitBuckets().catch(() => {});
@@ -20,6 +24,29 @@ function createRateLimiter({ db, keySecret, windowMs, max, prefix }) {
     const now = Date.now();
     const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
     const key = crypto.createHmac('sha256', keySecret).update(`${prefix}:${ip}`).digest('hex');
+
+    if (memBuckets) {
+      let mem = memBuckets.get(key);
+      if (!mem || now >= mem.resetAt) {
+        if (!mem && memBuckets.size >= MAX_MEM_BUCKETS) {
+          const oldestKey = memBuckets.keys().next().value;
+          memBuckets.delete(oldestKey);
+        }
+        mem = { count: 1, resetAt: now + windowMs };
+        memBuckets.set(key, mem);
+      } else {
+        mem.count += 1;
+      }
+
+      res.setHeader('RateLimit-Limit', String(max));
+      res.setHeader('RateLimit-Remaining', String(Math.max(0, max - mem.count)));
+      if (mem.count > max) {
+        res.setHeader('Retry-After', String(Math.max(1, Math.ceil((mem.resetAt - now) / 1000))));
+        return res.status(429).json({ success: false, error: 'Too many requests. Please try again later.' });
+      }
+      return next();
+    }
+
     let bucket;
     try {
       bucket = await db.consumeRateLimit(key, now, windowMs);
@@ -168,7 +195,7 @@ function createApp({
   const serveBrowserSdk = (_req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
     res.sendFile(path.join(__dirname, '../../sdk/browser/asterlyth.js'));
   };
   app.get('/sdk/asterlyth.js', serveBrowserSdk);

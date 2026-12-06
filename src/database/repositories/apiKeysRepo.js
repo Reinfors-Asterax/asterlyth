@@ -2,6 +2,43 @@ const crypto = require('node:crypto');
 const { generateApiKey, generateSiteKey, generateWebhookSecret, formatApiKeyRow } = require('../utils');
 
 function createApiKeysRepo(db) {
+  const KEY_CACHE_TTL_MS = 15000;
+  const ANALYTICS_CACHE_TTL_MS = 30000;
+  const apiKeyCache = new Map();
+  const siteKeyCache = new Map();
+  const idCache = new Map();
+  const analyticsCache = new Map();
+  const statsCache = new Map();
+
+  function getCached(cache, key) {
+    const entry = cache.get(key);
+    if (!entry) return undefined;
+    if (Date.now() > entry.expiresAt) {
+      cache.delete(key);
+      return undefined;
+    }
+    return entry.value;
+  }
+
+  function setCached(cache, key, value, ttlMs = KEY_CACHE_TTL_MS) {
+    cache.set(key, { value, expiresAt: Date.now() + ttlMs });
+  }
+
+  function invalidateApiKeyCache(id) {
+    if (!id) {
+      apiKeyCache.clear();
+      siteKeyCache.clear();
+      idCache.clear();
+      return;
+    }
+    idCache.delete(id);
+    for (const [k, entry] of apiKeyCache.entries()) {
+      if (entry.value?.id === id) apiKeyCache.delete(k);
+    }
+    for (const [k, entry] of siteKeyCache.entries()) {
+      if (entry.value?.id === id) siteKeyCache.delete(k);
+    }
+  }
   async function createApiKey({ siteName, webhookUrl = null, settings = {}, developerId = null }) {
     const id = crypto.randomUUID();
     const apiKey = generateApiKey();
@@ -31,6 +68,8 @@ function createApiKeysRepo(db) {
   async function findApiKey(rawKey) {
     if (!rawKey || typeof rawKey !== 'string') return null;
     const cleanKey = rawKey.trim();
+    const cached = getCached(apiKeyCache, cleanKey);
+    if (cached !== undefined) return cached;
     const row = await db.queryOne(
       `SELECT k.*
        FROM api_keys k
@@ -44,11 +83,16 @@ function createApiKeysRepo(db) {
     const left = Buffer.from(String(row.api_key));
     const right = Buffer.from(cleanKey);
     if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
-    return formatApiKeyRow(row);
+    const formatted = formatApiKeyRow(row);
+    setCached(apiKeyCache, cleanKey, formatted);
+    return formatted;
   }
 
   async function findApiKeyBySiteKey(rawSiteKey) {
     if (!rawSiteKey || typeof rawSiteKey !== 'string') return null;
+    const cleanSiteKey = rawSiteKey.trim();
+    const cached = getCached(siteKeyCache, cleanSiteKey);
+    if (cached !== undefined) return cached;
     const row = await db.queryOne(
       `SELECT k.*
        FROM api_keys k
@@ -56,14 +100,24 @@ function createApiKeysRepo(db) {
        WHERE k.site_key = ?
          AND k.status = 'active'
          AND (d.id IS NULL OR COALESCE(d.status, 'active') = 'active')`,
-      [rawSiteKey.trim()]
+      [cleanSiteKey]
     );
-    return formatApiKeyRow(row);
+    const formatted = formatApiKeyRow(row);
+    if (formatted) setCached(siteKeyCache, cleanSiteKey, formatted);
+    return formatted;
   }
 
   async function findApiKeyById(id, options) {
+    if (!options?.includeSecrets) {
+      const cached = getCached(idCache, id);
+      if (cached !== undefined) return cached;
+    }
     const row = await db.queryOne('SELECT * FROM api_keys WHERE id = ?', [id]);
-    return formatApiKeyRow(row, options);
+    const formatted = formatApiKeyRow(row, options);
+    if (!options?.includeSecrets && formatted) {
+      setCached(idCache, id, formatted);
+    }
+    return formatted;
   }
 
   async function listApiKeysByDeveloper(developerId) {
@@ -89,6 +143,7 @@ function createApiKeysRepo(db) {
       'UPDATE api_keys SET site_name = ?, webhook_url = ?, settings_json = ?, status = ? WHERE id = ? AND developer_id = ?',
       [nextSiteName, nextWebhookUrl, nextSettings, nextStatus, id, developerId]
     );
+    invalidateApiKeyCache(id);
 
     return findApiKeyById(id);
   }
@@ -98,6 +153,7 @@ function createApiKeysRepo(db) {
     if (!existing) return null;
     const nextKey = generateApiKey();
     await db.execute('UPDATE api_keys SET api_key = ? WHERE id = ? AND developer_id = ?', [nextKey, id, developerId]);
+    invalidateApiKeyCache(id);
     const updated = await findApiKeyById(id);
     return updated ? { ...updated, apiKey: nextKey } : null;
   }
@@ -107,6 +163,7 @@ function createApiKeysRepo(db) {
     if (!existing) return null;
     const nextSecret = generateWebhookSecret();
     await db.execute('UPDATE api_keys SET webhook_secret = ? WHERE id = ? AND developer_id = ?', [nextSecret, id, developerId]);
+    invalidateApiKeyCache(id);
     const updated = await findApiKeyById(id);
     return updated ? { ...updated, webhookSecret: nextSecret } : null;
   }
@@ -117,11 +174,16 @@ function createApiKeysRepo(db) {
     await db.execute('DELETE FROM verifications WHERE site_id = ?', [id]);
     await db.execute('DELETE FROM whitelists WHERE site_id = ?', [id]);
     const res = await db.execute('DELETE FROM api_keys WHERE id = ? AND developer_id = ?', [id, developerId]);
+    invalidateApiKeyCache(id);
     return res.affectedRows > 0;
   }
 
   async function getDailyAnalytics(siteId, days = 7) {
     const safeDays = Math.max(1, Math.min(Number(days) || 7, 90));
+    const cacheKey = `${siteId}:${safeDays}`;
+    const cached = getCached(analyticsCache, cacheKey);
+    if (cached !== undefined) return cached;
+
     const start = new Date();
     start.setUTCHours(0, 0, 0, 0);
     start.setUTCDate(start.getUTCDate() - (safeDays - 1));
@@ -160,10 +222,14 @@ function createApiKeysRepo(db) {
         avgRiskScore: Number(hit?.avgRiskScore || 0)
       });
     }
+    setCached(analyticsCache, cacheKey, series, ANALYTICS_CACHE_TTL_MS);
     return series;
   }
 
   async function getSiteStats(siteId) {
+    const cached = getCached(statsCache, siteId);
+    if (cached !== undefined) return cached;
+
     const row = await db.queryOne(`
       SELECT
         COUNT(*) AS total,
@@ -177,7 +243,7 @@ function createApiKeysRepo(db) {
       WHERE site_id = ?
     `, [siteId]);
 
-    return {
+    const result = {
       total: Number(row?.total || 0),
       passed: Number(row?.passed || 0),
       review: Number(row?.review || 0),
@@ -186,6 +252,8 @@ function createApiKeysRepo(db) {
       altCount: Number(row?.altCount || 0),
       avgRiskScore: Number(row?.avgRiskScore || 0)
     };
+    setCached(statsCache, siteId, result, ANALYTICS_CACHE_TTL_MS);
+    return result;
   }
 
   return {
@@ -199,7 +267,8 @@ function createApiKeysRepo(db) {
     rotateWebhookSecret,
     deleteApiKeyProject,
     getDailyAnalytics,
-    getSiteStats
+    getSiteStats,
+    invalidateApiKeyCache
   };
 }
 

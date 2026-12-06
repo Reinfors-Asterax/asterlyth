@@ -3,8 +3,9 @@ const fingerprintSubhashes = require('./002_fingerprint_subhashes');
 const subnetVelocity = require('./003_subnet_velocity');
 const keyRevocationGuard = require('./004_key_revocation_guard');
 const webhookDeliveries = require('./005_webhook_deliveries');
+const hotPathIndexes = require('./006_hot_path_indexes');
 
-const MIGRATIONS = [initialSchema, fingerprintSubhashes, subnetVelocity, keyRevocationGuard, webhookDeliveries];
+const MIGRATIONS = [initialSchema, fingerprintSubhashes, subnetVelocity, keyRevocationGuard, webhookDeliveries, hotPathIndexes];
 
 async function runMigrations(adapter) {
   await adapter.exec(`

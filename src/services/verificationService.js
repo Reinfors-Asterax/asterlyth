@@ -512,20 +512,38 @@ function createVerificationService({
       webglCaps: gl
     };
 
-    const candidates = await db.findCandidateRecords(siteId, userId, {
-      deviceFingerprint,
-      hardwareHash,
-      renderHash,
-      networkHash,
-      serverDeviceId,
-      ipAddress,
-      gpuHash,
-      cpuHash,
-      environmentHash,
-      mediaCapabilitiesHash,
-      webglCaps,
-      legacyIdentifiers
-    });
+    const [candidates, velocityData, prevVerification, whitelistMatch] = await Promise.all([
+      db.findCandidateRecords(siteId, userId, {
+        deviceFingerprint,
+        hardwareHash,
+        renderHash,
+        networkHash,
+        serverDeviceId,
+        ipAddress,
+        gpuHash,
+        cpuHash,
+        environmentHash,
+        mediaCapabilitiesHash,
+        webglCaps,
+        legacyIdentifiers
+      }),
+      typeof db.getSubnetAsnVelocity === 'function' && (subnetPrefix || vpnResult?.asn)
+        ? db.getSubnetAsnVelocity(siteId, {
+            ipSubnet: subnetPrefix || null,
+            asn: vpnResult?.asn || null,
+            windowMinutes: 15
+          })
+        : Promise.resolve(null),
+      userId && !String(userId).startsWith('anon_') && vpnResult?.countryCode && typeof db.getLatestPassedVerificationByUser === 'function'
+        ? db.getLatestPassedVerificationByUser(siteId, userId)
+        : Promise.resolve(null),
+      db.findMatchingWhitelist(siteId, {
+        ipAddress,
+        deviceFingerprint,
+        legacyDeviceFingerprint: rawDeviceFingerprint,
+        userId
+      })
+    ]);
 
     const highestMatch = findHighestRisk({
       serverDeviceId: effectiveDeviceId,
@@ -566,12 +584,8 @@ function createVerificationService({
     const tzRiskScore = tzSignals.reduce((sum, s) => sum + s.points, 0);
 
     const velocitySignals = [];
-    if (typeof db.getSubnetAsnVelocity === 'function' && (subnetPrefix || vpnResult?.asn)) {
-      const { subnetUsers, asnUsers } = await db.getSubnetAsnVelocity(siteId, {
-        ipSubnet: subnetPrefix || null,
-        asn: vpnResult?.asn || null,
-        windowMinutes: 15
-      });
+    if (velocityData) {
+      const { subnetUsers, asnUsers } = velocityData;
       if (subnetUsers >= 5 || asnUsers >= 5) {
         const carrierPattern = /\b(telkomsel|telekomunikasi|hutchison|axiata|indosat|xl|xlsmart|smartfren|three|tri|axis|by\.u|biznet|eka mas republik|myrepublic|verizon|t-mobile|at&t|vodafone|orange|telefonica|docomo|softbank|kddi|airtel|jio|comcast|charter|cox|mobile|cellular|wireless|telecom)\b/i;
         const isCarrierAsn = Boolean(vpnResult?.isCgnat) || carrierPattern.test(`${vpnResult?.provider || ''} ${vpnResult?.organisation || ''}`);
@@ -618,8 +632,7 @@ function createVerificationService({
     const softProxyRiskScore = softProxySignals.reduce((sum, s) => sum + s.points, 0);
 
     let geoVelocitySignals = [];
-    if (userId && !String(userId).startsWith('anon_') && vpnResult?.countryCode && typeof db.getLatestPassedVerificationByUser === 'function') {
-      const prevVerification = await db.getLatestPassedVerificationByUser(siteId, userId);
+    if (prevVerification && vpnResult?.countryCode) {
       const geoCheck = evaluateGeoVelocity({
         userId,
         countryCode: vpnResult.countryCode,
@@ -648,13 +661,6 @@ function createVerificationService({
     ];
 
     // 9. Determine final verification status (check developer whitelist first)
-    const whitelistMatch = await db.findMatchingWhitelist(siteId, {
-      ipAddress,
-      deviceFingerprint,
-      legacyDeviceFingerprint: rawDeviceFingerprint,
-      userId
-    });
-
     let status = 'passed';
     let outcomeReason = 'Verification passed all integrity and network checks.';
     let isAlt = false;
@@ -693,6 +699,20 @@ function createVerificationService({
       status = 'review';
       isAlt = Boolean(highestMatch && collisionScore >= 30);
       outcomeReason = `Elevated risk score (${totalRiskScore}) flagged for review.`;
+    }
+
+    const hasDeclaredAiAgent = combinedSignals.some(s => s.code === 'declared_ai_agent');
+    const aiAgentPolicy = ['allow', 'review', 'block'].includes(siteSettings.aiAgentPolicy)
+      ? siteSettings.aiAgentPolicy
+      : 'review';
+    if (hasDeclaredAiAgent && !whitelistMatch) {
+      if (aiAgentPolicy === 'block') {
+        status = 'blocked';
+        outcomeReason = 'Declared AI browser agent blocked by project policy.';
+      } else if (aiAgentPolicy === 'review' && status === 'passed') {
+        status = 'review';
+        outcomeReason = 'Declared AI browser agent flagged for review.';
+      }
     }
 
     const storedIp = siteSettings.maskIpInLogs ? maskIpAddress(ipAddress) : ipAddress;
@@ -790,6 +810,10 @@ function createVerificationService({
       }, { apiKeyId: apiKeyRecord.id }).catch(() => {});
     }
 
+    if (!siteSettings.zeroRetention && siteSettings.alertWebhookUrl && typeof db.queryOne === 'function') {
+      maybeTriggerSpikeAlert(siteId, apiKeyRecord, siteSettings).catch(() => {});
+    }
+
     return {
       httpStatus: 200,
       success: true,
@@ -797,6 +821,46 @@ function createVerificationService({
       redirectUrl: session?.redirectUrl || null,
       result: resultPayload
     };
+  }
+
+  const spikeAlertCooldowns = new Map();
+  async function maybeTriggerSpikeAlert(siteId, apiKeyRecord, siteSettings) {
+    const now = Date.now();
+    const cooldownUntil = spikeAlertCooldowns.get(siteId) || 0;
+    if (now < cooldownUntil) return;
+
+    const cutoff = new Date(now - 10 * 60_000).toISOString();
+    const row = await db.queryOne(
+      `SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked
+       FROM verifications
+       WHERE site_id = ? AND verified_at >= ?`,
+      [siteId, cutoff]
+    );
+    const total = Number(row?.total || 0);
+    const blocked = Number(row?.blocked || 0);
+    if (total < 20) return;
+
+    const blockPct = Math.round((blocked / total) * 100);
+    const thresholdPct = Number(siteSettings.spikeAlertThresholdPercent || 30);
+    if (blockPct < thresholdPct) return;
+
+    spikeAlertCooldowns.set(siteId, now + 10 * 60_000);
+    const siteName = apiKeyRecord?.siteName || siteId;
+    const message = `[ASTERLYTH] Attack Spike Alert on ${siteName}: ${blocked}/${total} (${blockPct}%) verifications blocked in the last 10 minutes (threshold: ${thresholdPct}%).`;
+    await fetch(siteSettings.alertWebhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        content: message,
+        text: message,
+        embeds: [{
+          title: 'Asterlyth Attack Spike Alert',
+          description: message,
+          color: 15158332
+        }]
+      }),
+      signal: AbortSignal.timeout(5000)
+    });
   }
 
   return {

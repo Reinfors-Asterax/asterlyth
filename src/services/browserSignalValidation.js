@@ -177,9 +177,17 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
   if (!Number.isInteger(extensions) || extensions < 0 || extensions > 512) reasons.push('webgl_extensions_invalid');
   if (/swiftshader|llvmpipe|softpipe|virtualbox|vmware|virgl|parallels|microsoft basic render|software rasterizer/.test(renderer)) {
     addRisk(w.softwareGpu, 'software_gpu', 'Virtual or software-based GPU renderer');
+    if (/swiftshader/.test(renderer)) {
+      riskSignals.push({ points: 0, code: 'engine_spoof_mismatch', label: 'Headless SwiftShader rendering detected' });
+    }
   }
 
   const ua = String(userAgent).toLowerCase();
+  const isDeclaredAiAgent = Boolean(params.declared_ai_agent === true || params.declared_ai_agent === '1') ||
+    /\b(chatgpt-user|gptbot|claude-web|anthropic-ai|perplexitybot|browseruse|openai-operator|computer-use)\b/i.test(ua);
+  if (isDeclaredAiAgent) {
+    riskSignals.push({ points: 0, code: 'declared_ai_agent', label: 'Declared AI browser agent detected' });
+  }
   const platform = String(params.plat || '').toLowerCase();
   const platformMismatch = (/android/.test(ua) && !/android|linux/.test(platform)) ||
     (/iphone|ipad|ipod/.test(ua) && !/iphone|ipad|ipod|mac/.test(platform)) ||
@@ -199,11 +207,14 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
   const isNonChromiumUa = /firefox|fxios/i.test(ua) || (/safari/i.test(ua) && !/chrome|crios|edg|opr/i.test(ua));
   if (isNonChromiumUa && (chUa || hintPlatform || chMobile)) {
     addRisk(w.clientHintMismatch, 'client_hint_non_chromium', 'Sec-CH-UA headers sent on non-Chromium User-Agent');
+    riskSignals.push({ points: 0, code: 'engine_spoof_mismatch', label: 'Client Hints inconsistent with non-Chromium User-Agent' });
   } else if (chUa) {
     if (/edg\//i.test(ua) && !chUa.includes('edge')) {
       addRisk(w.clientHintMismatch, 'client_hint_brand_mismatch', 'Sec-CH-UA brand inconsistent with Edge User-Agent');
+      riskSignals.push({ points: 0, code: 'engine_spoof_mismatch', label: 'Sec-CH-UA brand inconsistent with Edge User-Agent' });
     } else if (/chrome\//i.test(ua) && !/edg|opr/i.test(ua) && chUa.includes('edge')) {
       addRisk(w.clientHintMismatch, 'client_hint_brand_mismatch', 'Sec-CH-UA brand inconsistent with Chrome User-Agent');
+      riskSignals.push({ points: 0, code: 'engine_spoof_mismatch', label: 'Sec-CH-UA brand inconsistent with Chrome User-Agent' });
     }
   }
   if ((chMobile === '?1' && params.is_mobile === '0') || (chMobile === '?0' && params.is_mobile === '1')) {
@@ -220,9 +231,11 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
 
   if (/windows nt/.test(ua) && /metal|apple gpu/.test(renderer)) {
     addRisk(w.osRendererMismatch, 'renderer_os_mismatch', 'GPU backend inconsistent with operating system');
+    riskSignals.push({ points: 0, code: 'engine_spoof_mismatch', label: 'GPU backend inconsistent with operating system' });
   }
   if (/macintosh|mac os x/.test(ua) && /direct3d|d3d\d+/.test(renderer)) {
     addRisk(w.osRendererMismatch, 'renderer_os_mismatch', 'GPU backend inconsistent with operating system');
+    riskSignals.push({ points: 0, code: 'engine_spoof_mismatch', label: 'GPU backend inconsistent with operating system' });
   }
   const fontList = String(params.font_profile || '').split(',').filter(Boolean);
   if (/windows nt/.test(ua) && fontList.includes('san_francisco')) {

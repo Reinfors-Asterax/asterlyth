@@ -309,12 +309,32 @@ export function AuditLogModal({
   const dialogRef = useModalDialog(open, onClose, true);
   const [revealIp, setRevealIp] = useState(false);
   const [copiedField, setCopiedField] = useState(null);
+  const [clusterAccounts, setClusterAccounts] = useState([]);
+  const [clusterLoading, setClusterLoading] = useState(false);
   const isId = lang === 'id';
 
   useEffect(() => {
     setRevealIp(false);
     setCopiedField(null);
-  }, [selectedLog?.id]);
+    setClusterAccounts([]);
+    if (!selectedLog?.user_id || !selectedLog?.site_id) return;
+    let cancelled = false;
+    setClusterLoading(true);
+    fetch(`/api/dashboard/projects/${selectedLog.site_id}/cluster?userId=${encodeURIComponent(selectedLog.user_id)}`, {
+      credentials: 'include'
+    })
+      .then(r => r.json())
+      .then(data => {
+        if (!cancelled && data?.success) {
+          setClusterAccounts(data.linkedAccounts || []);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setClusterLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [selectedLog?.id, selectedLog?.user_id, selectedLog?.site_id]);
 
   function copyValue(field, value) {
     if (!value) return;
@@ -417,6 +437,33 @@ export function AuditLogModal({
               </div>
             )}
           </div>
+
+          {/* Alt-Ring Cluster */}
+          {(clusterLoading || clusterAccounts.length > 0) && (
+            <div className="p-3 rounded-[8px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#faf7f2] dark:bg-[#191613] space-y-2">
+              <div className="text-xs font-mono text-[#635b50] dark:text-[#948b7e]">
+                {isId ? 'Klaster Alt-Ring Terkait' : 'Alt-Ring Cluster'} ({clusterAccounts.length})
+              </div>
+              {clusterLoading ? (
+                <div className="text-xs text-[#635b50] dark:text-[#948b7e]">Loading cluster...</div>
+              ) : (
+                <div className="space-y-1.5">
+                  {clusterAccounts.slice(0, 6).map(acc => (
+                    <div key={acc.userId} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-mono text-[#1c1814] dark:text-[#f3ede2]">{acc.userId}</span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {acc.matchedBy.map(edge => (
+                          <span key={edge} className="px-1.5 py-0.5 rounded bg-[#f3ede3] dark:bg-[#2a2621] font-mono text-[10px] text-[#574f45] dark:text-[#b8afa2]">
+                            {edge}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Risk Signals */}
           <div>
