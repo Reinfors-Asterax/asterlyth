@@ -1,4 +1,7 @@
 export default {
+    common: {
+      loading: 'Loading Asterlyth...'
+    },
     nav: {
       features: 'Features',
       howItWorks: 'How it works',
@@ -475,7 +478,35 @@ export default {
         dismiss: 'Dismiss',
         throttle: 'Throttle',
         suspend: 'Suspend',
-        resolvedSuccess: 'Abuse flag updated.'
+        resolvedSuccess: 'Abuse flag updated.',
+        markFalsePositive: 'Mark False Positive & Whitelist',
+        whitelistSuccess: 'Marked false positive and added to allowlist.'
+      },
+      allowlist: {
+        tab: 'Allowlist / False Positives',
+        title: 'Allowlist / False Positives',
+        subtitle: 'Bypass disposable-email blocks and signup velocity throttles for verified emails, domains, or IPs.',
+        typeLabel: 'Entry type',
+        typeDomain: 'domain',
+        typeEmail: 'email',
+        typeIp: 'ip',
+        placeholderEmail: 'founder@company.com',
+        placeholderIp: '203.0.113.10',
+        placeholderDomain: 'company.com',
+        ttlPlaceholder: 'TTL (hours, optional)',
+        reasonPlaceholder: 'Reason note (optional)',
+        addBtn: 'Add Override',
+        loading: 'Loading allowlist…',
+        empty: 'No active allowlist overrides.',
+        colType: 'Type',
+        colValue: 'Value',
+        colReason: 'Reason',
+        colExpires: 'Expires',
+        colActions: 'Actions',
+        never: 'Never',
+        removeBtn: 'Remove',
+        addedSuccess: 'Allowlist override added.',
+        removedSuccess: 'Allowlist override removed.'
       }
     },
     emailVerification: {
@@ -493,5 +524,35 @@ export default {
       widgetVerified: 'Verified',
       widgetBlocked: 'Verification blocked or failed. Please try again.',
       widgetRequired: 'Please complete the ASTGAT security verification first.'
+    },
+    sdkBlindIds: {
+      toggleLabel: 'Zero-PII Pre-Blinded IDs (Client-side SHA-256)',
+      toggleDesc: 'Hash userId in the browser with SHA-256(siteKey + ":" + userId) before it leaves the client. Raw user IDs never touch Asterlyth servers.',
+      badge: 'blinded: true'
+    },
+    teamAndScopes: {
+      scopesTitle: 'API Key Scopes',
+      scopesDesc: 'Restrict what this API key can do. Full Access (*) allows all endpoints.',
+      scopeFull: 'Full Access (*)',
+      scopeLiveVerify: 'live_verify',
+      scopeAnalytics: 'read_only_analytics',
+      scopeErasure: 'erasure_only',
+      saveScopes: 'Save Scopes',
+      saving: 'Saving...',
+      scopesSaved: 'API key scopes updated',
+      scopesError: 'Failed to update scopes',
+      teamTitle: 'Project Team Members',
+      teamDesc: 'Grant other registered developers viewer, developer, or owner access to this project.',
+      emailPlaceholder: 'teammate@company.com',
+      roleLabel: 'Member role',
+      roleViewer: 'viewer',
+      roleDeveloper: 'developer',
+      roleOwner: 'owner',
+      addMember: 'Add',
+      loading: 'Loading team...',
+      memberAdded: 'Team member added',
+      roleUpdated: 'Member role updated',
+      memberRemoved: 'Team member removed',
+      memberError: 'Failed to update team'
     }
 };

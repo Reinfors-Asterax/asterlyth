@@ -543,7 +543,19 @@
     };
   }
 
-  async function verify({ baseUrl = '', sessionId = null, siteKey = null, action = null, targetForm = null, onProgress = null } = {}) {
+  async function blindUserId(siteKey, userId) {
+    const clean = String(userId || '').trim();
+    if (!clean) return null;
+    if (/^bld_[a-f0-9]{64}$/i.test(clean)) return clean;
+    if (!globalThis.crypto?.subtle) {
+      throw new Error('Web Crypto API is required for client-side blinded IDs.');
+    }
+    const payload = `${String(siteKey || '').trim()}:${clean}`;
+    const hash = await digest(payload);
+    return `bld_${hash}`;
+  }
+
+  async function verify({ baseUrl = '', sessionId = null, siteKey = null, userId = null, blindIds = false, action = null, targetForm = null, onProgress = null } = {}) {
     const cleanBase = String(baseUrl || '').replace(/\/+$/, '');
     const progress = step => { if (typeof onProgress === 'function') onProgress(step); };
 
@@ -571,6 +583,11 @@
       : undefined;
     const { intent: detectedAction } = detectFormIntent(targetForm);
 
+    const isBlinded = Boolean(blindIds || (userId && /^bld_[a-f0-9]{64}$/i.test(String(userId).trim())));
+    const effectiveUserId = userId
+      ? (blindIds ? await blindUserId(siteKey || ctx.siteKey || '', userId) : String(userId).trim().slice(0, 128))
+      : undefined;
+
     progress('submitting');
     const verifyRes = await fetch(`${cleanBase}/api/gateway/verify`, {
       method: 'POST',
@@ -579,6 +596,8 @@
       body: JSON.stringify({
         ...signals,
         siteKey: siteKey || undefined,
+        userId: effectiveUserId,
+        blinded: isBlinded || undefined,
         action: explicitAction,
         detected_action: detectedAction,
         csrf_nonce: ctx.nonce,
@@ -603,6 +622,8 @@
         body: JSON.stringify({
           ...signals,
           siteKey: siteKey || undefined,
+          userId: effectiveUserId,
+          blinded: isBlinded || undefined,
           action: explicitAction,
           detected_action: detectedAction,
           csrf_nonce: data.stepUpChallenge.nonce,
@@ -757,6 +778,8 @@
     const inputName = options.inputName || el.getAttribute('data-input-name') || 'asterlyth-token';
     const mode = (options.mode || el.getAttribute('data-mode') || 'managed').toLowerCase(); // managed | interactive
     const theme = (options.theme || el.getAttribute('data-theme') || 'auto').toLowerCase(); // auto | light | dark
+    const blindIds = options.blindIds === true || String(el.getAttribute('data-blind-ids') || '').toLowerCase() === 'true';
+    const widgetUserId = options.userId || el.getAttribute('data-user-id') || null;
     const langCode = resolveWidgetLang(options.lang || el.getAttribute('data-lang'));
     const txt = WIDGET_I18N[langCode] || WIDGET_I18N.en;
 
@@ -980,7 +1003,7 @@
       setState('verifying', txt.verifying);
 
       yieldToBrowser()
-        .then(() => verify({ baseUrl, siteKey }))
+        .then(() => verify({ baseUrl, siteKey, userId: widgetUserId, blindIds }))
         .then(data => {
           const status = data.result?.status || 'blocked';
           if (data.verificationToken) {
@@ -1039,7 +1062,9 @@
           const siteKey = form.getAttribute('data-site-key') || form.getAttribute('data-sitekey') || null;
           const action = form.getAttribute('data-asterlyth-action') || form.getAttribute('data-action') || null;
           const baseUrl = form.getAttribute('data-base-url') || '';
-          const res = await verify({ baseUrl, siteKey, action, targetForm: form });
+          const blindIds = String(form.getAttribute('data-blind-ids') || '').toLowerCase() === 'true';
+          const rawUserId = form.getAttribute('data-user-id') || null;
+          const res = await verify({ baseUrl, siteKey, userId: rawUserId, blindIds, action, targetForm: form });
           let hidden = form.querySelector('input[type="hidden"][name="asterlyth_token"]');
           if (!hidden) {
             hidden = document.createElement('input');
@@ -1110,6 +1135,7 @@
     solvePoW,
     collectSignals,
     verify,
+    blindUserId,
     render,
     openModal
   };

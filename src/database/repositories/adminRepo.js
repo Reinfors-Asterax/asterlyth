@@ -425,6 +425,142 @@ function createAdminRepo(db, { findDeveloperById, findApiKeyById, invalidateApiK
     };
   }
 
+  function normalizeAllowlistValue(entryType, rawValue) {
+    const clean = String(rawValue || '').trim();
+    if (entryType === 'ip') {
+      return clean.replace(/^::ffff:/i, '');
+    }
+    return clean.toLowerCase().replace(/^@/, '');
+  }
+
+  async function listPlatformAllowlist({ entryType = null, limit = 100 } = {}) {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 100, 500));
+    const where = [];
+    const params = [];
+    if (entryType && ['email', 'domain', 'ip'].includes(entryType)) {
+      where.push('entry_type = ?');
+      params.push(entryType);
+    }
+    const whereClause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const rows = await db.queryAll(
+      `SELECT id, entry_type, value, reason, expires_at, created_by, created_at
+       FROM platform_allowlist
+       ${whereClause}
+       ORDER BY created_at DESC
+       LIMIT ?`,
+      [...params, safeLimit]
+    );
+    return rows.map(r => ({
+      id: r.id,
+      entryType: r.entry_type,
+      value: r.value,
+      reason: r.reason || null,
+      expiresAt: r.expires_at || null,
+      createdBy: r.created_by || null,
+      createdAt: r.created_at
+    }));
+  }
+
+  async function addPlatformAllowlistEntry({ entryType, value, reason = null, expiresAt = null, ttlHours = null, createdBy = 'admin' } = {}) {
+    const cleanType = String(entryType || '').trim().toLowerCase();
+    if (!['email', 'domain', 'ip'].includes(cleanType)) {
+      const err = new Error('entryType must be email, domain, or ip.');
+      err.code = 'VALIDATION_ERROR';
+      throw err;
+    }
+    const cleanVal = normalizeAllowlistValue(cleanType, value);
+    if (!cleanVal || cleanVal.length > 255) {
+      const err = new Error('Valid allowlist value is required.');
+      err.code = 'VALIDATION_ERROR';
+      throw err;
+    }
+    let resolvedExpiresAt = expiresAt ? String(expiresAt) : null;
+    if (!resolvedExpiresAt && ttlHours !== null && ttlHours !== undefined && ttlHours !== '') {
+      const hours = Number(ttlHours);
+      if (Number.isFinite(hours) && hours > 0) {
+        resolvedExpiresAt = new Date(Date.now() + hours * 3600_000).toISOString();
+      }
+    }
+    const cleanReason = reason ? String(reason).trim().slice(0, 500) : null;
+    const now = new Date().toISOString();
+    const existing = await db.queryOne(
+      'SELECT id FROM platform_allowlist WHERE entry_type = ? AND value = ?',
+      [cleanType, cleanVal]
+    );
+    if (existing) {
+      await db.execute(
+        'UPDATE platform_allowlist SET reason = ?, expires_at = ?, created_by = ? WHERE id = ?',
+        [cleanReason, resolvedExpiresAt, String(createdBy || 'admin').slice(0, 64), existing.id]
+      );
+      return {
+        id: existing.id,
+        entryType: cleanType,
+        value: cleanVal,
+        reason: cleanReason,
+        expiresAt: resolvedExpiresAt,
+        createdBy: String(createdBy || 'admin').slice(0, 64),
+        createdAt: now
+      };
+    }
+    const id = crypto.randomUUID();
+    await db.execute(
+      'INSERT INTO platform_allowlist (id, entry_type, value, reason, expires_at, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [id, cleanType, cleanVal, cleanReason, resolvedExpiresAt, String(createdBy || 'admin').slice(0, 64), now]
+    );
+    return {
+      id,
+      entryType: cleanType,
+      value: cleanVal,
+      reason: cleanReason,
+      expiresAt: resolvedExpiresAt,
+      createdBy: String(createdBy || 'admin').slice(0, 64),
+      createdAt: now
+    };
+  }
+
+  async function removePlatformAllowlistEntry(id) {
+    const res = await db.execute('DELETE FROM platform_allowlist WHERE id = ?', [id]);
+    return res.affectedRows > 0;
+  }
+
+  async function isPlatformAllowlisted({ email = null, ip = null } = {}) {
+    const now = new Date().toISOString();
+    const checks = [];
+    const params = [now];
+    const cleanEmail = email ? String(email).trim().toLowerCase() : '';
+    if (cleanEmail) {
+      checks.push("(entry_type = 'email' AND value = ?)");
+      params.push(cleanEmail);
+      const atIdx = cleanEmail.lastIndexOf('@');
+      if (atIdx !== -1) {
+        const domain = cleanEmail.slice(atIdx + 1);
+        const parts = domain.split('.');
+        const domains = [];
+        for (let i = 0; i < parts.length - 1; i++) {
+          domains.push(parts.slice(i).join('.'));
+        }
+        if (domains.length > 0) {
+          checks.push(`(entry_type = 'domain' AND value IN (${domains.map(() => '?').join(', ')}))`);
+          params.push(...domains);
+        }
+      }
+    }
+    const cleanIp = ip ? String(ip).trim().replace(/^::ffff:/i, '') : '';
+    if (cleanIp) {
+      checks.push("(entry_type = 'ip' AND value = ?)");
+      params.push(cleanIp);
+    }
+    if (checks.length === 0) return null;
+    const row = await db.queryOne(
+      `SELECT id, entry_type AS entryType, value, reason, expires_at AS expiresAt
+       FROM platform_allowlist
+       WHERE (expires_at IS NULL OR expires_at > ?) AND (${checks.join(' OR ')})
+       LIMIT 1`,
+      params
+    );
+    return row || null;
+  }
+
   return {
     getAdminOverviewStats,
     listDevelopersForAdmin,
@@ -441,7 +577,11 @@ function createAdminRepo(db, { findDeveloperById, findApiKeyById, invalidateApiK
     listAbuseFlags,
     resolveAbuseFlag,
     countRecentProjectsByDeveloper,
-    getRecentVerificationStats
+    getRecentVerificationStats,
+    listPlatformAllowlist,
+    addPlatformAllowlistEntry,
+    removePlatformAllowlistEntry,
+    isPlatformAllowlisted
   };
 }
 

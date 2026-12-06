@@ -122,10 +122,17 @@ function createVerificationService({
     return `p_${digest}`;
   }
 
+  function blindUserIdServer(siteKey, userId) {
+    const cleanUserId = String(userId || '').trim();
+    if (!cleanUserId) return '';
+    if (/^bld_[a-f0-9]{64}$/i.test(cleanUserId)) return cleanUserId;
+    return `bld_${crypto.createHash('sha256').update(`${String(siteKey || '').trim()}:${cleanUserId}`).digest('hex')}`;
+  }
+
   function pseudonymizeUserId(siteId, userId) {
     const cleanUserId = String(userId || '').trim();
     if (!cleanUserId) return '';
-    if (/^usr_[a-f0-9]{64}$/i.test(cleanUserId)) return cleanUserId;
+    if (/^(usr|bld)_[a-f0-9]{64}$/i.test(cleanUserId)) return cleanUserId;
     return `usr_${crypto.createHmac('sha256', privacyIdentifierKey)
       .update(`${siteId}\u0000external-user-id\u0000${cleanUserId}`)
       .digest('hex')}`;
@@ -290,7 +297,7 @@ function createVerificationService({
     return `vtk_${token}`;
   }
 
-  async function consumeVerificationToken(tokenId, apiKeyId, { userId = null } = {}) {
+  async function consumeVerificationToken(tokenId, apiKeyId, { userId = null, siteKey = null } = {}) {
     const raw = String(tokenId || '').trim();
     if (!raw.startsWith('vtk_')) {
       return { valid: false, error: 'Verification token format is invalid.' };
@@ -303,7 +310,12 @@ function createVerificationService({
       return { valid: false, error: 'Verification token has expired.' };
     }
 
-    const cleanUserId = userId ? pseudonymizeUserId(apiKeyId, cleanSignal(userId, 128)) : '';
+    const rawCleanUser = userId ? cleanSignal(userId, 128) : '';
+    const cleanUserId = rawCleanUser
+      ? (String(entry.userId || '').startsWith('bld_') && !/^bld_[a-f0-9]{64}$/i.test(rawCleanUser) && siteKey
+          ? blindUserIdServer(siteKey, rawCleanUser)
+          : pseudonymizeUserId(apiKeyId, rawCleanUser))
+      : '';
     const isAnonUnbound = entry.sessionId === null && String(entry.userId || '').startsWith('anon_');
     if (cleanUserId && cleanUserId !== entry.userId && !isAnonUnbound) {
       return { valid: false, error: 'Verification token does not belong to this user.' };
@@ -486,9 +498,17 @@ function createVerificationService({
 
     // 7. Alt / Multi-account Risk Scoring (scoped to the website/apiKeyId)
     const siteId = apiKeyRecord?.id || 'demo';
+    const rawParamUserId = !session?.userId && params.userId ? cleanSignal(params.userId, 128) : '';
     const userId = session?.userId
       ? pseudonymizeUserId(siteId, session.userId)
-      : `anon_${scopeIdentifier(siteId, 'server-device', effectiveDeviceId)}`;
+      : rawParamUserId
+        ? pseudonymizeUserId(siteId, rawParamUserId)
+        : `anon_${scopeIdentifier(siteId, 'server-device', effectiveDeviceId)}`;
+    const isBlinded = Boolean(
+      params.blinded === true ||
+      params.blinded === 'true' ||
+      /^bld_[a-f0-9]{64}$/i.test(userId)
+    );
     const deviceFingerprint = scopeIdentifier(siteId, 'device-fingerprint', rawDeviceFingerprint);
     const serverDeviceId = scopeIdentifier(siteId, 'server-device', effectiveDeviceId);
     const gpuHash = scopeIdentifier(siteId, 'gpu-hash', rawGpuHash);
@@ -806,6 +826,7 @@ function createVerificationService({
     const resultPayload = {
       sessionId: session?.sessionId || null,
       userId,
+      blinded: isBlinded,
       status,
       passed: status === 'passed',
       whitelisted: Boolean(whitelistMatch),
@@ -914,6 +935,7 @@ function createVerificationService({
     signDeviceId,
     unsignDeviceId,
     pseudonymizeUserId,
+    blindUserIdServer,
     createChallengeContext,
     processVerification,
     consumeVerificationToken,

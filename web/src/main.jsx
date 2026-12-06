@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import { ensurePopoverPolyfill } from './lib/topLayer';
+import { PageLoader } from './components/PageLoader.jsx';
 
 ensurePopoverPolyfill();
 
@@ -24,12 +25,6 @@ function renderRoute() {
   if (pathname.startsWith('/terms')) return <LegalPage doc="terms" />;
   return <LandingPage />;
 }
-
-const Fallback = (
-  <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 text-xs font-medium">
-    Loading ASTERLYTH...
-  </div>
-);
 
 class RouteErrorBoundary extends React.Component {
   constructor(props) {
@@ -63,7 +58,7 @@ class RouteErrorBoundary extends React.Component {
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <RouteErrorBoundary>
-      <Suspense fallback={Fallback}>
+      <Suspense fallback={<PageLoader />}>
         {renderRoute()}
       </Suspense>
     </RouteErrorBoundary>

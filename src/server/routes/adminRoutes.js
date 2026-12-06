@@ -422,6 +422,100 @@ function createAdminRouter({
     }
   });
 
+  router.post('/abuse-flags/:id/whitelist', requireAdminSession, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const note = String(req.body?.note || '').trim().slice(0, 500);
+      const resolved = await db.resolveAbuseFlag(id, { action: 'dismiss', resolvedBy: 'admin' });
+      if (!resolved) {
+        return res.status(404).json({ success: false, error: 'Abuse flag not found.' });
+      }
+      const dev = resolved.developerId ? await db.findDeveloperById(resolved.developerId) : null;
+      let allowlistEntry = null;
+      if (dev?.email && typeof db.addPlatformAllowlistEntry === 'function') {
+        allowlistEntry = await db.addPlatformAllowlistEntry({
+          entryType: 'email',
+          value: dev.email,
+          reason: note || `False positive override from abuse flag ${resolved.flagType}`,
+          createdBy: 'admin'
+        });
+      }
+      await db.recordAdminAuditLog({
+        action: 'abuse_flag_whitelist',
+        targetType: 'abuse_flag',
+        targetId: resolved.id,
+        targetLabel: `${resolved.flagType} (${dev?.email || resolved.developerId})`,
+        reason: note || 'Marked false positive and whitelisted',
+        ipAddress: getClientIp(req)
+      });
+      return res.json({ success: true, flag: resolved, allowlistEntry });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin abuse flag whitelist error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to whitelist abuse flag.' });
+    }
+  });
+
+  router.get('/allowlist', requireAdminSession, async (req, res) => {
+    try {
+      const entryType = req.query.entryType ? String(req.query.entryType).trim().toLowerCase() : null;
+      const limit = req.query.limit ? Number(req.query.limit) : 100;
+      const entries = await db.listPlatformAllowlist({ entryType, limit });
+      return res.json({ success: true, entries });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin allowlist list error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to load platform allowlist.' });
+    }
+  });
+
+  router.post('/allowlist', requireAdminSession, async (req, res) => {
+    try {
+      const { entryType, value, reason, ttlHours } = req.body || {};
+      const entry = await db.addPlatformAllowlistEntry({
+        entryType,
+        value,
+        reason,
+        ttlHours,
+        createdBy: 'admin'
+      });
+      await db.recordAdminAuditLog({
+        action: 'allowlist_add',
+        targetType: 'platform_allowlist',
+        targetId: entry.id,
+        targetLabel: `${entry.entryType}:${entry.value}`,
+        reason: entry.reason || null,
+        ipAddress: getClientIp(req)
+      });
+      return res.status(201).json({ success: true, entry });
+    } catch (err) {
+      if (err.code === 'VALIDATION_ERROR') {
+        return res.status(400).json({ success: false, error: err.message });
+      }
+      console.error('[ASTERLYTH] Admin allowlist add error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to add allowlist entry.' });
+    }
+  });
+
+  router.delete('/allowlist/:id', requireAdminSession, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const removed = await db.removePlatformAllowlistEntry(id);
+      if (!removed) {
+        return res.status(404).json({ success: false, error: 'Allowlist entry not found.' });
+      }
+      await db.recordAdminAuditLog({
+        action: 'allowlist_remove',
+        targetType: 'platform_allowlist',
+        targetId: id,
+        targetLabel: id,
+        ipAddress: getClientIp(req)
+      });
+      return res.json({ success: true });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin allowlist remove error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to remove allowlist entry.' });
+    }
+  });
+
   return router;
 }
 

@@ -1,4 +1,7 @@
 export default {
+    common: {
+      loading: 'Memuat Asterlyth...'
+    },
     nav: {
       features: 'Fitur',
       howItWorks: 'Cara Kerja',
@@ -475,7 +478,35 @@ export default {
         dismiss: 'Abaikan',
         throttle: 'Batasi',
         suspend: 'Suspend',
-        resolvedSuccess: 'Flag penyalahgunaan diperbarui.'
+        resolvedSuccess: 'Flag penyalahgunaan diperbarui.',
+        markFalsePositive: 'Tandai False Positive & Whitelist',
+        whitelistSuccess: 'Ditandai false positive dan ditambahkan ke allowlist.'
+      },
+      allowlist: {
+        tab: 'Allowlist / False Positives',
+        title: 'Allowlist / False Positives',
+        subtitle: 'Lewati blokir email sekali pakai dan batas kecepatan pendaftaran untuk email, domain, atau IP terverifikasi.',
+        typeLabel: 'Tipe entri',
+        typeDomain: 'domain',
+        typeEmail: 'email',
+        typeIp: 'ip',
+        placeholderEmail: 'founder@perusahaan.com',
+        placeholderIp: '203.0.113.10',
+        placeholderDomain: 'perusahaan.com',
+        ttlPlaceholder: 'TTL (jam, opsional)',
+        reasonPlaceholder: 'Catatan alasan (opsional)',
+        addBtn: 'Tambah Override',
+        loading: 'Memuat allowlist…',
+        empty: 'Belum ada override allowlist aktif.',
+        colType: 'Tipe',
+        colValue: 'Nilai',
+        colReason: 'Alasan',
+        colExpires: 'Kedaluwarsa',
+        colActions: 'Aksi',
+        never: 'Tidak pernah',
+        removeBtn: 'Hapus',
+        addedSuccess: 'Override allowlist ditambahkan.',
+        removedSuccess: 'Override allowlist dihapus.'
       }
     },
     emailVerification: {
@@ -493,5 +524,35 @@ export default {
       widgetVerified: 'Terverifikasi',
       widgetBlocked: 'Verifikasi diblokir atau gagal. Silakan coba lagi.',
       widgetRequired: 'Selesaikan verifikasi keamanan ASTGAT terlebih dahulu.'
+    },
+    sdkBlindIds: {
+      toggleLabel: 'ID Ter-blind Zero-PII (SHA-256 Sisi Klien)',
+      toggleDesc: 'Hash userId di browser dengan SHA-256(siteKey + ":" + userId) sebelum dikirim. ID asli pengguna tidak pernah menyentuh server Asterlyth.',
+      badge: 'blinded: true'
+    },
+    teamAndScopes: {
+      scopesTitle: 'Cakupan API Key',
+      scopesDesc: 'Batasi izin API key ini. Akses Penuh (*) mengizinkan semua endpoint.',
+      scopeFull: 'Akses Penuh (*)',
+      scopeLiveVerify: 'live_verify',
+      scopeAnalytics: 'read_only_analytics',
+      scopeErasure: 'erasure_only',
+      saveScopes: 'Simpan Cakupan',
+      saving: 'Menyimpan...',
+      scopesSaved: 'Cakupan API key diperbarui',
+      scopesError: 'Gagal memperbarui cakupan',
+      teamTitle: 'Anggota Tim Proyek',
+      teamDesc: 'Beri developer lain akses viewer, developer, atau owner untuk proyek ini.',
+      emailPlaceholder: 'rekan@perusahaan.com',
+      roleLabel: 'Peran anggota',
+      roleViewer: 'viewer',
+      roleDeveloper: 'developer',
+      roleOwner: 'owner',
+      addMember: 'Tambah',
+      loading: 'Memuat tim...',
+      memberAdded: 'Anggota tim ditambahkan',
+      roleUpdated: 'Peran anggota diperbarui',
+      memberRemoved: 'Anggota tim dihapus',
+      memberError: 'Gagal memperbarui tim'
     }
 };

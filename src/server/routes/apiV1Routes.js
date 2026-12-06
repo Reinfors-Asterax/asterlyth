@@ -44,6 +44,24 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
     next();
   }
 
+  function hasScope(record, requiredScope) {
+    const scopes = Array.isArray(record?.scopes) && record.scopes.length > 0 ? record.scopes : ['*'];
+    return scopes.includes('*') || scopes.includes(requiredScope);
+  }
+
+  function requireScope(requiredScope) {
+    return (req, res, next) => {
+      if (!hasScope(req.apiKeyRecord, requiredScope)) {
+        return res.status(403).json({
+          success: false,
+          code: 'INSUFFICIENT_SCOPE',
+          error: `Forbidden: API key lacks required scope "${requiredScope}".`
+        });
+      }
+      next();
+    };
+  }
+
   function requireAdmin(req, res, next) {
     if (!adminSecret) {
       return res.status(403).json({ success: false, error: 'Admin key provisioning is disabled (ADMIN_SECRET not set).' });
@@ -88,6 +106,7 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
       id: k.id,
       siteName: k.siteName,
       status: k.status,
+      scopes: k.scopes || ['*'],
       settings: k.settings,
       webhookConfigured: Boolean(k.webhookUrl),
       createdAt: k.createdAt
@@ -95,7 +114,7 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
   });
 
   // Create a verification session for a website user
-  router.post('/sessions', requireApiKey, async (req, res) => {
+  router.post('/sessions', requireApiKey, requireScope('live_verify'), async (req, res) => {
     const { userId, redirectUrl, metadata, policy, ttlSeconds } = req.body || {};
     const cleanUserId = String(userId || '').trim();
     if (!cleanUserId || cleanUserId.length > 128) {
@@ -137,7 +156,7 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
   });
 
   // Query session status and verification result
-  router.get('/sessions/:sessionId', requireApiKey, async (req, res) => {
+  router.get('/sessions/:sessionId', requireApiKey, requireScope('live_verify'), async (req, res) => {
     const sessionId = String(req.params.sessionId || '').trim();
     const session = await db.getSession(sessionId);
 
@@ -161,14 +180,15 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
   });
 
   // Verify and consume a one-time verification token from the client SDK
-  router.post('/verify/token', requireApiKey, async (req, res) => {
+  router.post('/verify/token', requireApiKey, requireScope('live_verify'), async (req, res) => {
     const token = String(req.body?.token || req.body?.verificationToken || '').trim();
     if (!token) {
       return res.status(400).json({ success: false, error: 'Parameter "token" is required.' });
     }
 
     const outcome = await verificationService.consumeVerificationToken(token, req.apiKeyRecord.id, {
-      userId: req.body?.userId || null
+      userId: req.body?.userId || null,
+      siteKey: req.apiKeyRecord.siteKey || null
     });
     if (!outcome.valid) {
       return res.status(400).json({ success: false, valid: false, error: outcome.error });
@@ -182,6 +202,7 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
       valid: true,
       status,
       passed,
+      blinded: Boolean(outcome.result?.blinded || String(outcome.userId || '').startsWith('bld_')),
       sessionId: outcome.sessionId,
       userId: outcome.userId,
       result: outcome.result
@@ -201,6 +222,13 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
     if (!apiKeyRecord) {
       return res.status(401).json({ success: false, error: 'Invalid or revoked API secret key.' });
     }
+    if (!hasScope(apiKeyRecord, 'live_verify')) {
+      return res.status(403).json({
+        success: false,
+        code: 'INSUFFICIENT_SCOPE',
+        error: 'Forbidden: API key lacks required scope "live_verify".'
+      });
+    }
 
     const token = String(req.body?.response || req.body?.token || req.body?.verificationToken || '').trim();
     if (!token) {
@@ -208,7 +236,8 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
     }
 
     const outcome = await verificationService.consumeVerificationToken(token, apiKeyRecord.id, {
-      userId: req.body?.userId || null
+      userId: req.body?.userId || null,
+      siteKey: apiKeyRecord.siteKey || null
     });
     if (!outcome.valid) {
       return res.status(400).json({ success: false, valid: false, passed: false, error: outcome.error });
@@ -223,6 +252,7 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
       valid: true,
       status,
       passed,
+      blinded: Boolean(outcome.result?.blinded || String(outcome.userId || '').startsWith('bld_')),
       riskScore: outcome.result?.riskScore ?? 0,
       flags: outcome.result?.flags || {},
       reason: outcome.result?.reason || '',
@@ -233,7 +263,7 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
   });
 
   // Standalone IP / VPN / Proxy / Tor / ASN check
-  router.post('/ip/check', requireApiKey, async (req, res) => {
+  router.post('/ip/check', requireApiKey, requireScope('live_verify'), async (req, res) => {
     const ip = String(req.body?.ip || '').trim().replace(/^::ffff:/i, '');
     if (!ip || !net.isIP(ip)) {
       return res.status(400).json({ success: false, error: 'Parameter "ip" must be a valid IPv4 or IPv6 address.' });
@@ -256,7 +286,7 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
   });
 
   // List verification audit logs for this website
-  router.get('/verifications', requireApiKey, async (req, res) => {
+  router.get('/verifications', requireApiKey, requireScope('read_only_analytics'), async (req, res) => {
     const userId = req.query.userId ? String(req.query.userId).trim() : null;
     const limit = req.query.limit ? Number(req.query.limit) : 50;
     const rows = await db.listVerifications(req.apiKeyRecord.id, { userId, limit });
@@ -268,16 +298,20 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
   });
 
   // Erase all verification & allowlist records for a User ID (UU PDP Art. 8 / GDPR Art. 17 / CCPA)
-  router.delete('/users/:userId', requireApiKey, async (req, res) => {
+  router.delete('/users/:userId', requireApiKey, requireScope('erasure_only'), async (req, res) => {
     const userId = String(req.params.userId || '').trim();
     if (!userId || userId.length > 128) {
       return res.status(400).json({ success: false, error: 'Parameter "userId" is required and must be 128 characters or fewer.' });
     }
     const pseudonym = verificationService.pseudonymizeUserId(req.apiKeyRecord.id, userId);
-    const deleted = await db.deleteVerificationsByUser(req.apiKeyRecord.id, pseudonym, userId);
+    const blinded = req.apiKeyRecord.siteKey && typeof verificationService.blindUserIdServer === 'function'
+      ? verificationService.blindUserIdServer(req.apiKeyRecord.siteKey, userId)
+      : null;
+    const deleted = await db.deleteVerificationsByUser(req.apiKeyRecord.id, pseudonym, userId, blinded);
     return res.json({
       success: true,
       userId,
+      blinded: /^bld_[a-f0-9]{64}$/i.test(userId),
       deleted
     });
   });
