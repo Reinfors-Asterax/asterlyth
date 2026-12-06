@@ -15,3 +15,6 @@ skills-lock.json
 dist/
 build/
 out/
+
+.vercel
+.env*

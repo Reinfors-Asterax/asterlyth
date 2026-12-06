@@ -88,32 +88,38 @@ export const TRANSLATIONS = {
       eyebrow: 'Form widget + REST API',
       title: 'Stop alt accounts and VPN abuse at signup.',
       subtitle:
-        'ASTERLYTH checks browser integrity, device fingerprints, and VPN traffic through one small SDK and REST API.',
+        'Catch headless browsers, repeat devices, and VPN signups with one small widget and REST API.',
       primaryCta: 'Open Dashboard',
       secondaryCta: 'Quick Start',
       statusPill: 'Gateway Online · Stateless & HMAC-Blinded',
+      telemetryVerified: 'Verified',
+      telemetryBlocked: 'Blocked',
+      telemetryPrivacy: 'Zero-PII',
+      telemetryPrivacyValue: 'HMAC-SHA256',
+      inspectorWidgetLabel: 'Embedded Widget',
+      inspectorResponseLabel: 'POST /api/v1/siteverify',
+      inspectorCopyPayload: 'Copy JSON',
       copy: 'Copy',
       copied: 'Copied',
       outcomes: 'Outcomes',
-      demoLabel: 'Live Risk Simulator',
-      demoIdle: 'Run verification check',
-      demoChecking: 'Evaluating signals & PoW...',
-      demoPassed: 'Allowed',
-      demoReview: 'Step-Up (2FA)',
+      demoLabel: 'Live widget preview',
+      demoIdle: 'Verify you are human',
+      demoChecking: 'Checking browser...',
+      demoPassed: 'Verified',
+      demoReview: 'Needs review (2FA)',
       demoBlocked: 'Blocked',
       demoReset: 'Reset',
-      demoHint: 'Select a traffic scenario or click the widget to run a live SHA-256 PoW & risk evaluation.',
-      demoScenariosLabel: 'Traffic scenario',
+      demoHint: 'Pick a scenario above, then click the box to see the verdict.',
+      demoScenariosLabel: 'Demo scenario',
       demoScenarios: [
-        { id: 'clean_mobile', label: 'Clean Mobile User', status: 'passed', verdictLabel: 'Allowed', riskScore: 8, reasonCodes: ['clean_session', 'residential_carrier'] },
-        { id: 'headless_bot', label: 'Headless Automation', status: 'blocked', verdictLabel: 'Blocked', riskScore: 92, reasonCodes: ['webdriver_detected', 'webgl_software_renderer', 'datacenter_asn'] },
-        { id: 'alt_ring', label: 'Alt-Ring Multi-Account', status: 'review', verdictLabel: 'Step-Up', riskScore: 64, reasonCodes: ['shared_hardware_hash', 'multi_account_velocity'] },
-        { id: 'impossible_travel', label: 'Impossible Travel', status: 'blocked', verdictLabel: 'Blocked', riskScore: 85, reasonCodes: ['geo_velocity_anomaly', 'vpn_exit_node'] }
+        { id: 'normal', label: 'Normal user', status: 'passed', riskScore: 0, signals: 'clean_session' },
+        { id: 'repeat', label: '3rd account', status: 'review', riskScore: 55, signals: 'device_hash_seen (3x)' },
+        { id: 'bot', label: 'Bot + VPN', status: 'blocked', riskScore: 90, signals: 'headless_browser, datacenter_ip' }
       ]
     },
     sdkTabs: {
-      heading: '2-Line Drop-In Integration',
-      subheading: 'Add the script and data-asterlyth-protect to any form, then verify the one-time token via /api/v1/siteverify.',
+      heading: 'Drop it into any form',
+      subheading: 'Add the script and data-asterlyth-protect to your form, then verify the one-time token on /api/v1/siteverify.',
       tablistLabel: 'SDK integration examples',
       tabs: [
         { id: 'html', label: '2-Line Form Guard' },
@@ -122,24 +128,36 @@ export const TRANSLATIONS = {
       ]
     },
     privacyBento: {
-      eyebrow: 'Zero-PII & Privacy Architecture',
-      heading: 'Architected for UU PDP & GDPR compliance',
-      subheading: 'Enforce strict anti-abuse policies without storing raw personal identifiers or loading third-party trackers.',
+      eyebrow: 'Privacy & Data Handling',
+      heading: 'Built for UU PDP and GDPR',
+      subheading: 'Block abusive signups without keeping raw personal data or loading third-party trackers.',
+      pipeline: {
+        label: 'Storage pipeline',
+        modeHmac: 'Masked + HMAC',
+        modeZero: 'Zero-Retention',
+        incomingLabel: 'Incoming signals',
+        persistedLabel: 'Database write',
+        hmacBadge: 'HMAC-SHA256',
+        zeroBadge: 'In-memory only',
+        hmacStatus: '1 row written · raw PII discarded',
+        zeroStatus: '0 rows persisted · stateless verdict',
+        omitted: 'omitted'
+      },
       cards: [
         {
           tag: 'Zero-Retention',
-          title: 'Stateless / Zero-Retention Mode',
-          description: 'Run verification without persisting IP addresses or device logs. Configure per-project retention windows or wipe all records for any User ID in one click.'
+          title: 'Stateless mode',
+          description: 'Run checks without saving IP addresses or device logs. Set retention windows per project, or wipe every record for a User ID in one click.'
         },
         {
           tag: 'HMAC-Blinded',
-          title: 'HMAC-Blinded Identifiers & IP Masking',
-          description: 'User IDs and device/signal digests are transformed with one-way keyed HMAC-SHA256 hashes before database storage, while IP addresses support automatic octet masking (maskIp) or complete omission in Zero-Retention mode.'
+          title: 'Keyed hashes and IP masking',
+          description: 'User IDs and device digests are hashed with one-way HMAC-SHA256 before hitting the database. IP addresses are masked automatically or omitted in Zero-Retention mode.'
         },
         {
           tag: 'UU PDP & GDPR',
-          title: 'Consent-First & Self-Hosted',
-          description: 'Interactive mode waits for explicit user consent before collecting browser signals. Zero third-party CAPTCHA scripts, external trackers, or cross-site cookies.'
+          title: 'Consent-first and self-hosted',
+          description: 'Interactive mode waits for user consent before reading browser signals, and your forms load no third-party CAPTCHA scripts or cross-site cookies.'
         }
       ]
     },
@@ -148,19 +166,23 @@ export const TRANSLATIONS = {
       items: [
         {
           q: 'How does ASTERLYTH work without image puzzles?',
-          a: 'Instead of asking visitors to click traffic lights, the widget runs a short SHA-256 Proof-of-Work in a background WebWorker and checks browser APIs, hardware signals, and IP reputation.'
+          a: 'Real visitors pass in one click without solving picture grids or distorted text. Behind the scenes, asterlyth.js runs silent browser integrity checks and an async WebCrypto SHA-256 Proof-of-Work challenge in a WebWorker, resolving each request to an allow, challenge, or block verdict.'
         },
         {
-          q: 'Does ASTERLYTH depend on Cloudflare Turnstile or Google reCAPTCHA?',
-          a: 'No. ASTERLYTH runs its own verification widget, Proof-of-Work solver, and offline IP database. Your forms do not load third-party CAPTCHA scripts.'
+          q: "Can't a bot just click the checkbox automatically?",
+          a: 'Clicking the box only starts the check; automated scripts still fail the hidden verification behind it. The server validates the browser signals, Proof-of-Work solution, and device correlation before redeeming the single-use token through POST /api/v1/siteverify.'
         },
         {
-          q: 'Can I set different rules for each website?',
-          a: 'Yes. Each website project in the dashboard has its own Site Key, API Key, risk weights, review and block thresholds, allowlist, and log retention period.'
+          q: 'Does it depend on any external CAPTCHA service?',
+          a: 'No. Everything runs on your own infrastructure with zero third-party ad networks or external CAPTCHA services. Your browser script (asterlyth.js) and verification API (POST /api/v1/siteverify) are served directly from your ASTERLYTH deployment, using only first-party security tokens—and optional offline MMDB databases so even IP checks need zero outside API calls.'
+        },
+        {
+          q: 'Should I pair it with an edge CDN or WAF in production?',
+          a: 'Yes, placing an edge reverse proxy, CDN, or WAF in front of your server absorbs large volumetric DDoS floods before they reach your app. ASTERLYTH then inspects login and signup requests at the application layer to catch automated accounts and spoofed browsers.'
         },
         {
           q: 'How is user data stored and deleted?',
-          a: 'ASTERLYTH stores one-way hardware hashes and connection logs per project. You can enable IP octet masking, set automatic retention windows, or erase all records for a User ID in one click.'
+          a: 'You can turn on Zero-Retention mode to skip saving verification logs completely. When logging is enabled, IP addresses are masked to 203.0.xxx.0/24, User IDs and device identifiers are hashed with HMAC-SHA256, old records expire automatically, and any User ID can be erased in one click.'
         }
       ]
     },
@@ -173,25 +195,25 @@ export const TRANSLATIONS = {
           tag: 'browser',
           title: 'Browser Integrity',
           description:
-            'Catches headless browsers, modified browser APIs, and mismatched GPU or OS signals before the form submits.'
+            'Catches headless browsers and tampered environments before a signup form can submit. The asterlyth.js widget inspects WebGL, GPU, OS, and runtime API consistency on the client.'
         },
         {
           tag: 'rate-limit',
           title: 'Proof-of-Work',
           description:
-            'Runs a SHA-256 CPU challenge in a background WebWorker to slow down automated signup bots without blocking the page.'
+            'Slows down automated bulk signups on a single machine while keeping normal browsers responsive. Each challenge runs an async WebCrypto SHA-256 computation inside a background WebWorker.'
         },
         {
           tag: 'device',
           title: 'Alt Account Detection',
           description:
-            'Matches repeat signups on the same device using hardware hashes, signed device cookies, and per-site IP history.'
+            'Flags repeat registrations from the same device even when emails change or cookies are cleared. Identifiers are matched using HMAC-SHA256 hardware digests, signed device cookies, and masked subnet history.'
         },
         {
           tag: 'network',
           title: 'VPN and Proxy Blocking',
           description:
-            'Checks IPs locally against an offline database for VPNs, Tor exits, and datacenter ranges with no external lookup delay.'
+            'Identifies VPNs, proxies, Tor exit nodes, and datacenter IP ranges during verification. Lookups run against a local MMDB database when configured or cached IP intelligence responses.'
         }
       ]
     },
@@ -201,25 +223,28 @@ export const TRANSLATIONS = {
       items: [
         {
           step: '01',
+          badge: 'ast_live_...',
           title: 'Create a project',
           description:
-            'Add your website in the dashboard to get a Site Key, an API Key, and default risk rules.'
+            'Register your site in the dashboard to isolate its keys and risk thresholds. Each project gets its own Site Key, API Key, and retention policy.'
         },
         {
           step: '02',
+          badge: 'asterlyth.js',
           title: 'Add the widget',
           description:
-            'Put one script tag inside your login or signup form. It collects signals and fills a hidden token field.'
+            'Drop one script tag into your login or signup form with zero layout changes. Loading asterlyth.js collects browser signals and writes a single-use token into a hidden form field.'
         },
         {
           step: '03',
+          badge: 'POST /api/v1/siteverify',
           title: 'Verify on submit',
           description:
-            'Call siteVerify from your backend and allow the request, ask for 2FA, or reject it based on the returned status.'
+            'Check every form submission on your backend before creating an account or session. Send the token to POST /api/v1/siteverify and allow, require 2FA, or reject based on the verdict.'
         }
       ],
-      ctaTitle: 'Ready to protect your forms?',
-      ctaSubtitle: 'Open the dashboard to create a project and get your API keys.'
+      ctaTitle: 'Create a project and get your keys',
+      ctaSubtitle: 'Open the dashboard to register a site, copy your Site Key, and set your risk rules.'
     },
     footer: {
       dashboard: 'Dashboard',
@@ -241,7 +266,8 @@ export const TRANSLATIONS = {
         privacyPolicy: 'Privacy Policy',
         termsOfService: 'Terms of Service',
         dataProtection: 'Data Retention',
-        quickStart: 'Quick Start'
+        quickStart: 'Quick Start',
+        discord: 'Discord Community'
       },
       languageLabel: 'Language',
       copyright: 'Asterax Studio.'
@@ -407,6 +433,22 @@ export const TRANSLATIONS = {
         suspend: 'Suspend',
         resolvedSuccess: 'Abuse flag updated.'
       }
+    },
+    emailVerification: {
+      bannerTitle: 'Verify your email address',
+      bannerBody: 'Confirm your email address to unlock project and API key creation.',
+      resendButton: 'Resend verification email',
+      resendingButton: 'Sending...',
+      resendSuccess: 'Verification email sent. Please check your inbox.',
+      verifySuccess: 'Email verified! You can now create projects and API keys.',
+      verifyInvalid: 'Verification link is invalid or has expired.',
+      gateNotice: 'Verify your email address first to create a project or API key.',
+      widgetTitle: 'ASTGAT Security Verification',
+      widgetPrompt: 'Click to verify you are human',
+      widgetChecking: 'Verifying device...',
+      widgetVerified: 'Verified',
+      widgetBlocked: 'Verification blocked or failed. Please try again.',
+      widgetRequired: 'Please complete the ASTGAT security verification first.'
     }
   },
   id: {
@@ -422,34 +464,40 @@ export const TRANSLATIONS = {
     },
     hero: {
       eyebrow: 'Widget form + REST API',
-      title: 'Tahan satu perangkat yang membuat banyak akun palsu',
+      title: 'Tahan akun palsu dan VPN saat pendaftaran.',
       subtitle:
-        'Saat orang yang sama mendaftar berulang kali dari HP atau laptop yang sama, ASTERLYTH mengecek browser, hash perangkat, dan koneksi VPN lewat satu SDK dan REST API.',
+        'Tangkap headless browser, perangkat berulang, dan pendaftaran VPN lewat satu widget ringan dan REST API.',
       primaryCta: 'Buka Dasbor',
       secondaryCta: 'Mulai Cepat',
       statusPill: 'Gateway Aktif · Stateless & Terenkripsi HMAC',
+      telemetryVerified: 'Terverifikasi',
+      telemetryBlocked: 'Diblokir',
+      telemetryPrivacy: 'Zero-PII',
+      telemetryPrivacyValue: 'HMAC-SHA256',
+      inspectorWidgetLabel: 'Widget Tertanam',
+      inspectorResponseLabel: 'POST /api/v1/siteverify',
+      inspectorCopyPayload: 'Salin JSON',
       copy: 'Salin',
       copied: 'Disalin',
       outcomes: 'Status',
-      demoLabel: 'Simulator Risiko Langsung',
-      demoIdle: 'Jalankan cek verifikasi',
-      demoChecking: 'Mengevaluasi sinyal & PoW...',
-      demoPassed: 'Diizinkan',
-      demoReview: 'Step-Up (2FA)',
+      demoLabel: 'Pratinjau widget langsung',
+      demoIdle: 'Verifikasi Anda bukan bot',
+      demoChecking: 'Memeriksa browser...',
+      demoPassed: 'Terverifikasi',
+      demoReview: 'Perlu tinjauan (2FA)',
       demoBlocked: 'Diblokir',
       demoReset: 'Ulangi',
-      demoHint: 'Pilih skenario trafik atau klik widget untuk menjalankan evaluasi PoW SHA-256 & skor risiko.',
-      demoScenariosLabel: 'Skenario trafik',
+      demoHint: 'Pilih skenario di atas, lalu klik kotak untuk melihat hasil skornya.',
+      demoScenariosLabel: 'Skenario simulasi',
       demoScenarios: [
-        { id: 'clean_mobile', label: 'Pengguna Seluler Bersih', status: 'passed', verdictLabel: 'Diizinkan', riskScore: 8, reasonCodes: ['clean_session', 'residential_carrier'] },
-        { id: 'headless_bot', label: 'Otomasi Headless', status: 'blocked', verdictLabel: 'Diblokir', riskScore: 92, reasonCodes: ['webdriver_detected', 'webgl_software_renderer', 'datacenter_asn'] },
-        { id: 'alt_ring', label: 'Cincin Multi-Akun', status: 'review', verdictLabel: 'Step-Up', riskScore: 64, reasonCodes: ['shared_hardware_hash', 'multi_account_velocity'] },
-        { id: 'impossible_travel', label: 'Perjalanan Mustahil', status: 'blocked', verdictLabel: 'Diblokir', riskScore: 85, reasonCodes: ['geo_velocity_anomaly', 'vpn_exit_node'] }
+        { id: 'normal', label: 'Normal', status: 'passed', riskScore: 0, signals: 'clean_session' },
+        { id: 'repeat', label: 'Akun ke-3', status: 'review', riskScore: 55, signals: 'device_hash_seen (3x)' },
+        { id: 'bot', label: 'Bot + VPN', status: 'blocked', riskScore: 90, signals: 'headless_browser, datacenter_ip' }
       ]
     },
     sdkTabs: {
-      heading: 'Integrasi Drop-In 2 Baris',
-      subheading: 'Tambahkan skrip dan data-asterlyth-protect ke form mana saja, lalu verifikasi token sekali pakai via /api/v1/siteverify.',
+      heading: 'Pasang di form mana saja',
+      subheading: 'Tambahkan tag script dan data-asterlyth-protect di form Anda, lalu verifikasi token sekali pakai lewat /api/v1/siteverify.',
       tablistLabel: 'Contoh integrasi SDK',
       tabs: [
         { id: 'html', label: '2-Line Form Guard' },
@@ -458,24 +506,36 @@ export const TRANSLATIONS = {
       ]
     },
     privacyBento: {
-      eyebrow: 'Arsitektur Zero-PII & Privasi',
-      heading: 'Dirancang untuk kepatuhan UU PDP & GDPR',
-      subheading: 'Tegakkan kebijakan anti-penyalahgunaan yang ketat tanpa menyimpan pengenal pribadi mentah atau memuat pelacak pihak ketiga.',
+      eyebrow: 'Privasi & Pengelolaan Data',
+      heading: 'Siap untuk UU PDP dan GDPR',
+      subheading: 'Blokir pendaftaran bermasalah tanpa menyimpan data pribadi mentah atau memuat pelacak pihak ketiga.',
+      pipeline: {
+        label: 'Alur penyimpanan',
+        modeHmac: 'Masked + HMAC',
+        modeZero: 'Zero-Retention',
+        incomingLabel: 'Sinyal masuk',
+        persistedLabel: 'Tulis ke database',
+        hmacBadge: 'HMAC-SHA256',
+        zeroBadge: 'Di memori saja',
+        hmacStatus: '1 baris ditulis · data mentah dibuang',
+        zeroStatus: '0 baris disimpan · keputusan stateless',
+        omitted: 'tidak disimpan'
+      },
       cards: [
         {
           tag: 'Zero-Retention',
-          title: 'Mode Stateless / Zero-Retention',
-          description: 'Jalankan verifikasi tanpa menyimpan alamat IP atau log perangkat. Atur masa simpan per proyek atau hapus semua catatan User ID dalam satu klik.'
+          title: 'Mode stateless',
+          description: 'Jalankan verifikasi tanpa menyimpan alamat IP atau log perangkat. Atur masa simpan per proyek, atau hapus semua data untuk satu User ID dalam sekali klik.'
         },
         {
           tag: 'HMAC-Blinded',
-          title: 'Pengenal Terenkripsi HMAC & Penyamaran IP',
-          description: 'User ID dan digest perangkat/sinyal diubah menggunakan hash HMAC-SHA256 satu arah sebelum disimpan ke basis data, sementara alamat IP mendukung penyamaran oktet otomatis (maskIp) atau penghilangan penuh pada mode Zero-Retention.'
+          title: 'Hash berkunci dan penyamaran IP',
+          description: 'User ID dan sidik perangkat di-hash satu arah dengan HMAC-SHA256 sebelum masuk database. Alamat IP disamarkan otomatis atau tidak disimpan sama sekali di mode Zero-Retention.'
         },
         {
           tag: 'UU PDP & GDPR',
-          title: 'Berbasis Persetujuan & Self-Hosted',
-          description: 'Mode interaktif menunggu persetujuan eksplisit pengguna sebelum mengumpulkan sinyal browser. Tanpa skrip CAPTCHA pihak ketiga atau cookie lintas situs.'
+          title: 'Minta izin dulu, self-hosted',
+          description: 'Mode interaktif menunggu persetujuan pengguna sebelum membaca sinyal browser, tanpa skrip CAPTCHA pihak ketiga atau cookie lintas situs.'
         }
       ]
     },
@@ -484,19 +544,23 @@ export const TRANSLATIONS = {
       items: [
         {
           q: 'Bagaimana ASTERLYTH bekerja tanpa teka-teki gambar?',
-          a: 'Alih-alih menyuruh pengunjung memilih gambar lampu lalu lintas, widget menjalankan tantangan Proof-of-Work SHA-256 singkat di WebWorker sambil mengecek API browser, sinyal perangkat, dan reputasi IP.'
+          a: 'Pengunjung asli cukup satu klik tanpa perlu memilih kotak gambar atau membaca teks miring. Di balik layar, asterlyth.js memeriksa keaslian browser dan menjalankan Proof-of-Work SHA-256 WebCrypto secara asinkron di WebWorker untuk menentukan keputusan allow, challenge, atau block.'
         },
         {
-          q: 'Apakah ASTERLYTH bergantung pada Cloudflare Turnstile atau Google reCAPTCHA?',
-          a: 'Tidak. ASTERLYTH menjalankan widget verifikasi, solver Proof-of-Work, dan database IP offline sendiri. Formulir Anda tidak perlu memuat skrip CAPTCHA pihak ketiga.'
+          q: 'Bukankah bot bisa mengklik kotak centang secara otomatis?',
+          a: 'Mengklik kotak hanya memulai pemeriksaan, sehingga skrip otomatis tetap gagal pada validasi tersembunyi di belakangnya. Server memverifikasi sinyal browser, hasil Proof-of-Work, dan korelasi perangkat sebelum menukar token sekali pakai melalui POST /api/v1/siteverify.'
         },
         {
-          q: 'Apakah aturan risiko bisa dibedakan per situs?',
-          a: 'Bisa. Setiap proyek situs di dasbor memiliki Site Key, API Key, bobot risiko, batas review dan blokir, allowlist, serta masa simpan log sendiri.'
+          q: 'Apakah layanan ini bergantung pada pihak ketiga?',
+          a: 'Tidak. Semuanya berjalan di server Anda sendiri, tanpa layanan CAPTCHA eksternal atau jaringan iklan. Skrip asterlyth.js dan API POST /api/v1/siteverify dimuat langsung dari server ASTERLYTH Anda, hanya memakai token keamanan pihak pertama—dan bisa pakai database MMDB lokal agar cek IP tidak perlu memanggil API luar.'
+        },
+        {
+          q: 'Apakah perlu dipasangkan dengan CDN atau WAF di produksi?',
+          a: 'Ya, memasang reverse proxy, CDN, atau WAF di depan server membantu meredam banjir trafik DDoS sebelum menyentuh aplikasi Anda. ASTERLYTH kemudian menjaga endpoint login dan pendaftaran di lapisan aplikasi untuk menyaring akun otomatis dan browser palsu.'
         },
         {
           q: 'Bagaimana data pengguna disimpan dan dihapus?',
-          a: 'ASTERLYTH menyimpan hash perangkat satu arah dan log koneksi per proyek. Anda bisa menyamarkan oktet terakhir IP, mengatur lama simpan otomatis, atau menghapus semua data untuk satu User ID dalam sekali klik.'
+          a: 'Anda dapat mengaktifkan mode Zero-Retention agar log verifikasi tidak disimpan sama sekali. Saat pencatatan aktif, alamat IP disamarkan menjadi 203.0.xxx.0/24, User ID dan pengenal perangkat di-hash memakai HMAC-SHA256, log kedaluwarsa otomatis, dan data per User ID bisa dihapus dalam satu klik.'
         }
       ]
     },
@@ -509,25 +573,25 @@ export const TRANSLATIONS = {
           tag: 'browser',
           title: 'Cek browser asli',
           description:
-            'Saat pembuat akun palsu memakai headless browser atau mengubah API browser untuk menyamar, ketidakcocokan sinyal GPU dan OS tertangkap sebelum form terkirim.'
+            'Menangkap headless browser dan lingkungan yang dimodifikasi sebelum form pendaftaran terkirim. Widget asterlyth.js memeriksa keselarasan sinyal WebGL, GPU, OS, dan API runtime langsung di sisi klien.'
         },
         {
           tag: 'rate-limit',
           title: 'Proof-of-Work',
           description:
-            'Browser diminta menyelesaikan hitungan SHA-256 singkat di WebWorker. Satu perangkat yang mencoba mendaftar puluhan kali akan melambat, sementara pengguna biasa tetap lancar.'
+            'Memperlambat pendaftaran massal dari satu perangkat tanpa membuat browser pengguna biasa terasa berat. Setiap tantangan menjalankan hitungan SHA-256 WebCrypto asinkron di dalam WebWorker latar belakang.'
         },
         {
           tag: 'perangkat',
           title: 'Jejak perangkat yang sama',
           description:
-            'Meski email baru dipakai dan cookie dihapus, hash perangkat keras, cookie bertanda tangan, dan riwayat IP per situs tetap mengenali perangkat yang mendaftar berkali-kali.'
+            'Mengenali pendaftaran berulang dari perangkat yang sama meski memakai email baru atau menghapus cookie. Pencocokan memakai digest perangkat keras HMAC-SHA256, cookie bertanda tangan, dan riwayat subnet tersamar.'
         },
         {
           tag: 'jaringan',
-          title: 'Cek VPN dan proxy lokal',
+          title: 'Cek VPN dan proxy',
           description:
-            'Saat perangkat yang sama ganti IP lewat VPN, Tor, atau server datacenter, alamatnya dicek ke database offline tanpa menunggu respons layanan luar.'
+            'Mendeteksi VPN, proxy, node keluar Tor, dan rentang IP datacenter saat verifikasi berlangsung. Pemeriksaan memakai database MMDB lokal bila dikonfigurasi atau hasil intelijen IP yang sudah di-cache.'
         }
       ]
     },
@@ -537,25 +601,28 @@ export const TRANSLATIONS = {
       items: [
         {
           step: '01',
+          badge: 'ast_live_...',
           title: 'Buat proyek situs',
           description:
-            'Daftarkan situs Anda di dasbor untuk mendapatkan Site Key, API Key, dan aturan risiko bawaan.'
+            'Daftarkan situs Anda di dasbor untuk memisahkan kunci akses dan aturan risikonya. Setiap proyek memperoleh Site Key, API Key, dan kebijakan simpan data tersendiri.'
         },
         {
           step: '02',
+          badge: 'asterlyth.js',
           title: 'Sisipkan widget',
           description:
-            'Tambahkan satu tag script di dalam form login atau daftar. Sinyal akan dikumpulkan otomatis ke input token.'
+            'Pasang satu tag script di dalam form login atau daftar tanpa mengubah tata letak halaman. Skrip asterlyth.js mengumpulkan sinyal browser dan mengisi token sekali pakai ke input tersembunyi.'
         },
         {
           step: '03',
+          badge: 'POST /api/v1/siteverify',
           title: 'Cek di backend',
           description:
-            'Panggil siteVerify dari server Anda lalu izinkan, minta 2FA, atau tolak permintaan sesuai status yang dikembalikan.'
+            'Validasi setiap pengiriman form di server Anda sebelum akun atau sesi dibuat. Kirim token ke POST /api/v1/siteverify lalu izinkan, minta 2FA, atau tolak sesuai status keputusan.'
         }
       ],
-      ctaTitle: 'Siap melindungi form Anda?',
-      ctaSubtitle: 'Buka dasbor untuk membuat proyek baru dan mengambil API key.'
+      ctaTitle: 'Buat proyek dan ambil API key',
+      ctaSubtitle: 'Buka dasbor untuk mendaftarkan situs, menyalin Site Key, dan mengatur aturan risiko.'
     },
     footer: {
       dashboard: 'Dasbor',
@@ -577,7 +644,8 @@ export const TRANSLATIONS = {
         privacyPolicy: 'Kebijakan Privasi',
         termsOfService: 'Ketentuan Layanan',
         dataProtection: 'Penyimpanan Data',
-        quickStart: 'Mulai Cepat'
+        quickStart: 'Mulai Cepat',
+        discord: 'Komunitas Discord'
       },
       languageLabel: 'Bahasa',
       copyright: 'Asterax Studio.'
@@ -743,6 +811,22 @@ export const TRANSLATIONS = {
         suspend: 'Suspend',
         resolvedSuccess: 'Flag penyalahgunaan diperbarui.'
       }
+    },
+    emailVerification: {
+      bannerTitle: 'Verifikasi alamat email Anda',
+      bannerBody: 'Konfirmasi alamat email Anda untuk mengaktifkan pembuatan proyek dan API key.',
+      resendButton: 'Kirim ulang email verifikasi',
+      resendingButton: 'Mengirim...',
+      resendSuccess: 'Email verifikasi telah dikirim. Silakan periksa kotak masuk Anda.',
+      verifySuccess: 'Email terverifikasi! Anda sekarang dapat membuat proyek dan API key.',
+      verifyInvalid: 'Tautan verifikasi tidak valid atau telah kedaluwarsa.',
+      gateNotice: 'Verifikasi alamat email Anda terlebih dahulu untuk membuat proyek atau API key.',
+      widgetTitle: 'Verifikasi Keamanan ASTGAT',
+      widgetPrompt: 'Klik untuk memverifikasi bahwa Anda manusia',
+      widgetChecking: 'Memverifikasi perangkat...',
+      widgetVerified: 'Terverifikasi',
+      widgetBlocked: 'Verifikasi diblokir atau gagal. Silakan coba lagi.',
+      widgetRequired: 'Selesaikan verifikasi keamanan ASTGAT terlebih dahulu.'
     }
   }
 };

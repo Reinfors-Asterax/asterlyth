@@ -79,7 +79,8 @@ function createApp({
   emailFrom = '',
   mailer = null,
   allowRegistration = true,
-  requireAuthPow = process.env.NODE_ENV !== 'test'
+  requireAuthPow = process.env.NODE_ENV !== 'test',
+  requireAuthVerification = requireAuthPow
 }) {
   const app = express();
   app.set('trust proxy', trustProxy);
@@ -243,7 +244,23 @@ function createApp({
 
   app.use('/api/gateway', createGatewayRouter({ db, verificationService }));
   app.use('/api/v1', createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret }));
-  app.use('/api/dashboard', createDashboardRouter({ db, verificationService, checkVpn, getBaseUrl, sessionSecret, adminSecret, superadminEmail, adminPortalPath, mailer: resolvedMailer, allowRegistration, requireAuthPow }));
+  const dashboardRouter = createDashboardRouter({
+    db,
+    verificationService,
+    checkVpn,
+    getBaseUrl,
+    sessionSecret,
+    adminSecret,
+    superadminEmail,
+    adminPortalPath,
+    mailer: resolvedMailer,
+    allowRegistration,
+    requireAuthPow,
+    requireAuthVerification
+  });
+  app.use('/api/dashboard', dashboardRouter);
+  app.post('/api/auth/verify-email', (req, res, next) => { req.url = '/auth/verify-email'; dashboardRouter(req, res, next); });
+  app.post('/api/auth/resend-verification', (req, res, next) => { req.url = '/auth/resend-verification'; dashboardRouter(req, res, next); });
 
   // Hidden Administrator Portal (only mounted when ADMIN_SECRET is configured)
   const cleanAdminSecret = String(adminSecret || '').trim();

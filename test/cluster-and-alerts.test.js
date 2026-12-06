@@ -50,11 +50,12 @@ async function startTestServer() {
 test('GET /api/dashboard/projects/:id/cluster returns linked accounts with matching edges', async () => {
   const srv = await startTestServer();
   try {
-    await srv.db.createDeveloper({
+    const dev = await srv.db.createDeveloper({
       email: 'cluster@example.com',
       password: 'StrongPassword123!',
       name: 'Cluster Dev'
     });
+    await srv.db.markDeveloperEmailVerified(dev.id);
     const loginRes = await fetch(`${srv.baseUrl}/api/dashboard/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

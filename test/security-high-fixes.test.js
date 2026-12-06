@@ -84,6 +84,7 @@ async function setupEnv() {
     verificationService,
     jwtSecret: 'test-jwt-secret-0123456789abcdef',
     nodeEnv: 'test',
+    requireAuthVerification: false,
     rateLimitMax: 1000
   });
   const server = app.listen(0);
@@ -295,7 +296,10 @@ test('High #5 + Medium #6: Admin revocation lock blocks developer reactivation a
         powSolution: pow
       })
     });
-    assert.equal(regRes.status, 201, await regRes.text());
+    const regText = await regRes.text();
+    assert.equal(regRes.status, 201, regText);
+    const regData = JSON.parse(regText);
+    await db.markDeveloperEmailVerified(regData.developer.id);
     const cookie = regRes.headers.get('set-cookie').split(';')[0];
 
     // Create project: raw apiKey and webhookSecret returned on creation

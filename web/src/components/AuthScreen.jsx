@@ -1,7 +1,28 @@
-import React, { useId, useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Moon, Sun } from 'lucide-react';
+import React, { useEffect, useId, useState } from 'react';
+import { ArrowLeft, Check, Eye, EyeOff, Loader2, Moon, ShieldCheck, Sun, X } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { TRANSLATIONS } from '../lib/i18n';
+
+function loadAstgatSdk() {
+  if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
+  if (window.AsterlythVerify) return Promise.resolve(window.AsterlythVerify);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-astgat-sdk="true"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.AsterlythVerify), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Failed to load verification SDK')), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = '/sdk/asterlyth.js';
+    script.async = true;
+    script.dataset.astgatSdk = 'true';
+    script.onload = () => resolve(window.AsterlythVerify);
+    script.onerror = () => reject(new Error('Failed to load verification SDK'));
+    document.head.appendChild(script);
+  });
+}
 
 export function AuthScreen({
   lang = 'en',
@@ -17,13 +38,24 @@ export function AuthScreen({
   authNotice,
   setAuthNotice,
   authLoading,
+  authSiteKey = '',
+  verificationRequired = true,
   onSubmit
 }) {
   const [showPassword, setShowPassword] = useState(false);
+  const [widgetState, setWidgetState] = useState('idle'); // idle | checking | verified | error
+  const [verificationToken, setVerificationToken] = useState('');
   const nameId = useId();
   const emailId = useId();
   const passwordId = useId();
   const isId = lang === 'id';
+  const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
+  const needsWidget = (authMode === 'register' || authMode === 'forgot') && verificationRequired;
+
+  useEffect(() => {
+    setWidgetState('idle');
+    setVerificationToken('');
+  }, [authMode]);
 
   const isRecovery = authMode === 'forgot' || authMode === 'reset';
 
@@ -31,6 +63,42 @@ export function AuthScreen({
     setAuthMode(next);
     setAuthError('');
     setAuthNotice('');
+  }
+
+  async function runWidgetVerification() {
+    if (widgetState === 'checking' || widgetState === 'verified') return;
+    setWidgetState('checking');
+    setAuthError('');
+    try {
+      const sdk = await loadAstgatSdk();
+      if (!sdk?.verify) throw new Error('Verification widget unavailable');
+      const res = await sdk.verify({
+        baseUrl: '',
+        siteKey: authSiteKey || undefined,
+        action: authMode === 'register' ? 'register' : 'login'
+      });
+      if (!res?.verificationToken || res.status === 'blocked') {
+        setWidgetState('error');
+        setVerificationToken('');
+        setAuthError(t.emailVerification.widgetBlocked);
+        return;
+      }
+      setVerificationToken(res.verificationToken);
+      setWidgetState('verified');
+    } catch (err) {
+      setWidgetState('error');
+      setVerificationToken('');
+      setAuthError(err?.message || t.emailVerification.widgetBlocked);
+    }
+  }
+
+  function handleFormSubmit(e) {
+    if (needsWidget && !verificationToken) {
+      e.preventDefault();
+      setAuthError(t.emailVerification.widgetRequired);
+      return;
+    }
+    onSubmit(e, { verificationToken });
   }
 
   return (
@@ -136,7 +204,7 @@ export function AuthScreen({
           </div>
         )}
 
-        <form onSubmit={onSubmit} className="space-y-4">
+        <form onSubmit={handleFormSubmit} className="space-y-4">
           {authMode === 'register' && (
             <div>
               <label htmlFor={nameId} className="block text-xs font-medium text-[#574f45] dark:text-[#b8afa2] mb-1.5">
@@ -220,6 +288,42 @@ export function AuthScreen({
                   {showPassword ? <EyeOff className="w-4 h-4" strokeWidth={1.5} /> : <Eye className="w-4 h-4" strokeWidth={1.5} />}
                 </button>
               </div>
+            </div>
+          )}
+
+          {needsWidget && (
+            <div className="rounded-[10px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf8f5] dark:bg-[#0e0d0c] p-3">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="text-[11px] font-medium text-[#635b50] dark:text-[#948b7e]">
+                  {t.emailVerification.widgetTitle}
+                </span>
+                <ShieldCheck className="w-3.5 h-3.5 text-[#156946] dark:text-[#4cc38a]" strokeWidth={1.75} aria-hidden="true" />
+              </div>
+              <button
+                type="button"
+                onClick={runWidgetVerification}
+                disabled={widgetState === 'checking' || widgetState === 'verified'}
+                className={`w-full min-h-[38px] px-3 rounded-[8px] border text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
+                  widgetState === 'verified'
+                    ? 'border-[#156946]/35 bg-[#156946]/10 text-[#156946] dark:text-[#4cc38a] cursor-default'
+                    : widgetState === 'error'
+                      ? 'border-[#b91c1c]/35 bg-[#b91c1c]/8 text-[#991b1b] dark:text-[#fca5a5]'
+                      : 'border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#ffffff] dark:bg-[#171513] text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#211e1a]'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  {widgetState === 'checking' && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  {widgetState === 'verified' && <Check className="w-4 h-4" strokeWidth={2} aria-hidden="true" />}
+                  {widgetState === 'error' && <X className="w-4 h-4" strokeWidth={2} aria-hidden="true" />}
+                  <span>
+                    {widgetState === 'idle' && t.emailVerification.widgetPrompt}
+                    {widgetState === 'checking' && t.emailVerification.widgetChecking}
+                    {widgetState === 'verified' && t.emailVerification.widgetVerified}
+                    {widgetState === 'error' && t.emailVerification.widgetPrompt}
+                  </span>
+                </span>
+                <span className="text-[10px] font-mono opacity-65">ASTGAT</span>
+              </button>
             </div>
           )}
 

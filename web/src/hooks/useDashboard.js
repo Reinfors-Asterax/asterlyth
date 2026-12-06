@@ -49,6 +49,9 @@ export function useDashboard() {
   const [authError, setAuthError] = useState('');
   const [authNotice, setAuthNotice] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [authSiteKey, setAuthSiteKey] = useState('');
+  const [verificationRequired, setVerificationRequired] = useState(true);
+  const [resendingVerification, setResendingVerification] = useState(false);
 
   // Modals
   const [showNewModal, setShowNewModal] = useState(false);
@@ -150,8 +153,38 @@ export function useDashboard() {
   }
 
   useEffect(() => {
-    loadDashboard();
+    const verifyToken = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('verify') || '' : '';
+    if (!verifyToken) {
+      loadDashboard();
+      return;
+    }
+    (async () => {
+      try {
+        await api('/api/dashboard/auth/verify-email', {
+          method: 'POST',
+          body: JSON.stringify({ token: verifyToken })
+        });
+        notify('Email verified! You can now create projects and API keys.');
+      } catch (err) {
+        notify(err.message || 'Verification link is invalid or has expired.');
+      } finally {
+        if (typeof window !== 'undefined') {
+          window.history.replaceState({}, '', '/dashboard');
+        }
+        await loadDashboard();
+      }
+    })();
   }, []);
+
+  useEffect(() => {
+    if (developer) return;
+    api('/api/dashboard/auth/challenge')
+      .then(ctx => {
+        if (ctx?.siteKey) setAuthSiteKey(ctx.siteKey);
+        setVerificationRequired(ctx?.verificationRequired !== false);
+      })
+      .catch(() => {});
+  }, [developer]);
 
   useEffect(() => {
     if (!activeProject) return;
@@ -240,7 +273,7 @@ export function useDashboard() {
     }
   }
 
-  async function handleAuthSubmit(e) {
+  async function handleAuthSubmit(e, { verificationToken = '' } = {}) {
     e.preventDefault();
     if (authLoading) return;
     setAuthLoading(true);
@@ -251,7 +284,7 @@ export function useDashboard() {
         const pow = await solveDashboardAuthPow();
         const res = await api('/api/dashboard/auth/forgot-password', {
           method: 'POST',
-          body: JSON.stringify({ email: authForm.email, ...pow })
+          body: JSON.stringify({ email: authForm.email, verificationToken, ...pow })
         });
         setAuthNotice(res.message || 'If an account exists for that email, a reset link has been sent.');
         return;
@@ -279,7 +312,7 @@ export function useDashboard() {
         body: JSON.stringify(
           authMode === 'login'
             ? { email: authForm.email, password: authForm.password, ...pow }
-            : { ...authForm, ...pow }
+            : { ...authForm, verificationToken, ...pow }
         )
       });
       await loadDashboard();
@@ -287,6 +320,22 @@ export function useDashboard() {
       setAuthError(err.message);
     } finally {
       setAuthLoading(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    if (resendingVerification) return;
+    setResendingVerification(true);
+    try {
+      const res = await api('/api/dashboard/auth/resend-verification', { method: 'POST' });
+      if (res.alreadyVerified && res.developer) {
+        setDeveloper(prev => ({ ...prev, ...res.developer }));
+      }
+      notify(res.message || 'Verification email sent. Please check your inbox.');
+    } catch (err) {
+      notify(err.message || 'Unable to resend verification email.');
+    } finally {
+      setResendingVerification(false);
     }
   }
 
@@ -638,6 +687,10 @@ export function useDashboard() {
     authNotice,
     setAuthNotice,
     authLoading,
+    authSiteKey,
+    verificationRequired,
+    resendingVerification,
+    handleResendVerification,
     showNewModal,
     setShowNewModal,
     newProj,

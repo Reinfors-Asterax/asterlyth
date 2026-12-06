@@ -13,13 +13,14 @@ function createDevelopersRepo(db) {
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
     await db.execute(
-      'INSERT INTO developers (id, name, email, password_hash, status, token_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, String(name).trim(), cleanEmail, await hashPassword(password), 'active', 1, createdAt]
+      'INSERT INTO developers (id, name, email, password_hash, email_verified, status, token_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, String(name).trim(), cleanEmail, await hashPassword(password), 0, 'active', 1, createdAt]
     );
     return {
       id,
       name: String(name).trim(),
       email: cleanEmail,
+      emailVerified: false,
       status: 'active',
       suspendedAt: null,
       suspendedReason: null,
@@ -43,7 +44,7 @@ function createDevelopersRepo(db) {
   async function findDeveloperById(id) {
     if (!id) return null;
     const row = await db.queryOne(
-      'SELECT id, name, email, status, suspended_at, suspended_reason, delete_requested_at, delete_scheduled_at, delete_initiated_by, delete_reason, token_version, created_at FROM developers WHERE id = ?',
+      'SELECT id, name, email, email_verified, status, suspended_at, suspended_reason, delete_requested_at, delete_scheduled_at, delete_initiated_by, delete_reason, token_version, created_at FROM developers WHERE id = ?',
       [id]
     );
     return formatDeveloperRow(row);
@@ -53,10 +54,51 @@ function createDevelopersRepo(db) {
     const cleanEmail = String(email || '').trim().toLowerCase();
     if (!cleanEmail) return null;
     const row = await db.queryOne(
-      'SELECT id, name, email, status, suspended_at, suspended_reason, delete_requested_at, delete_scheduled_at, delete_initiated_by, delete_reason, token_version, created_at FROM developers WHERE email = ?',
+      'SELECT id, name, email, email_verified, status, suspended_at, suspended_reason, delete_requested_at, delete_scheduled_at, delete_initiated_by, delete_reason, token_version, created_at FROM developers WHERE email = ?',
       [cleanEmail]
     );
     return formatDeveloperRow(row);
+  }
+
+  async function createEmailVerificationToken(developerId, ttlMs = 24 * 60 * 60 * 1000) {
+    const rawToken = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const expiresAt = new Date(Date.now() + ttlMs).toISOString();
+    await db.execute(
+      'UPDATE developers SET verification_token_hash = ?, verification_expires_at = ? WHERE id = ?',
+      [tokenHash, expiresAt, developerId]
+    );
+    return { token: rawToken, expiresAt };
+  }
+
+  async function verifyDeveloperEmailToken(rawToken) {
+    const cleanToken = String(rawToken || '').trim();
+    if (!cleanToken) return null;
+    const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
+    const row = await db.queryOne(
+      'SELECT id, verification_expires_at FROM developers WHERE verification_token_hash = ?',
+      [tokenHash]
+    );
+    if (!row) return null;
+    const expiresMs = Date.parse(row.verification_expires_at || '');
+    if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+      return null;
+    }
+    const updated = await db.execute(
+      'UPDATE developers SET email_verified = 1, verification_token_hash = NULL, verification_expires_at = NULL WHERE id = ? AND verification_token_hash = ?',
+      [row.id, tokenHash]
+    );
+    if (!updated.affectedRows) return null;
+    return findDeveloperById(row.id);
+  }
+
+  async function markDeveloperEmailVerified(developerId) {
+    if (!developerId) return null;
+    await db.execute(
+      'UPDATE developers SET email_verified = 1, verification_token_hash = NULL, verification_expires_at = NULL WHERE id = ?',
+      [developerId]
+    );
+    return findDeveloperById(developerId);
   }
 
   async function createPasswordResetToken(developerId, ttlMs = 20 * 60 * 1000) {
@@ -135,6 +177,9 @@ function createDevelopersRepo(db) {
     authenticateDeveloper,
     findDeveloperById,
     findDeveloperByEmail,
+    createEmailVerificationToken,
+    verifyDeveloperEmailToken,
+    markDeveloperEmailVerified,
     createPasswordResetToken,
     consumePasswordResetToken,
     prunePasswordResetTokens,

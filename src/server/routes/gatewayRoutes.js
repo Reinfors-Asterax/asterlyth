@@ -73,10 +73,13 @@ function createGatewayRouter({ db, verificationService }) {
 
   function setDeviceCookie(req, res, signedToken) {
     const isProd = String(process.env.NODE_ENV || '').toLowerCase() === 'production';
+    const host = String(req.get('host') || '').split(',')[0].trim().toLowerCase();
+    const hostname = host.startsWith('[') ? host.slice(1, host.indexOf(']') > -1 ? host.indexOf(']') : undefined) : host.split(':')[0];
+    const isLoopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
     res.cookie(DEVICE_COOKIE_NAME, signedToken, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: isProd || Boolean(req.secure),
+      secure: Boolean(req.secure) || (isProd && !isLoopback),
       path: '/',
       maxAge: 30 * 24 * 60 * 60 * 1000
     });

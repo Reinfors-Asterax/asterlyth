@@ -50,11 +50,12 @@ async function startTestServer() {
 test('POST /api/dashboard/projects/:id/simulate-rules computes threshold diffs scoped to developer', async () => {
   const srv = await startTestServer();
   try {
-    await srv.db.createDeveloper({
+    const dev = await srv.db.createDeveloper({
       email: 'sim@example.com',
       password: 'StrongPassword123!',
       name: 'Sim Dev'
     });
+    await srv.db.markDeveloperEmailVerified(dev.id);
     const loginRes = await fetch(`${srv.baseUrl}/api/dashboard/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
