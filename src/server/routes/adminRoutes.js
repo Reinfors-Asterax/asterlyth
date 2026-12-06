@@ -34,7 +34,7 @@ function createAdminRouter({
     if (originHeader) {
       try {
         const originHost = new URL(originHeader).host.toLowerCase();
-        const requestHost = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim().toLowerCase();
+        const requestHost = String(req.get('host') || '').split(',')[0].trim().toLowerCase();
         const configuredHost = getBaseUrl ? new URL(getBaseUrl(req)).host.toLowerCase() : '';
         if (originHost !== requestHost && (!configuredHost || originHost !== configuredHost)) {
           return res.status(403).json({ success: false, error: 'Invalid request origin.' });

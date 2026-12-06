@@ -56,9 +56,9 @@ function createApiKeysRepo(db) {
     return formatApiKeyRow(row);
   }
 
-  async function findApiKeyById(id) {
+  async function findApiKeyById(id, options) {
     const row = await db.queryOne('SELECT * FROM api_keys WHERE id = ?', [id]);
-    return formatApiKeyRow(row);
+    return formatApiKeyRow(row, options);
   }
 
   async function listApiKeysByDeveloper(developerId) {
@@ -74,6 +74,11 @@ function createApiKeysRepo(db) {
     const nextWebhookUrl = webhookUrl !== undefined ? (webhookUrl ? String(webhookUrl).trim().slice(0, 500) : null) : existing.webhook_url;
     const nextSettings = settings !== undefined ? JSON.stringify(settings || {}) : existing.settings_json;
     const nextStatus = status !== undefined && ['active', 'revoked'].includes(status) ? status : existing.status;
+    if (nextStatus === 'active' && existing.revoked_by === 'admin') {
+      const err = new Error('This API key was revoked by an administrator and cannot be re-activated.');
+      err.code = 'ADMIN_REVOKED';
+      throw err;
+    }
 
     await db.execute(
       'UPDATE api_keys SET site_name = ?, webhook_url = ?, settings_json = ?, status = ? WHERE id = ? AND developer_id = ?',
@@ -88,7 +93,17 @@ function createApiKeysRepo(db) {
     if (!existing) return null;
     const nextKey = generateApiKey();
     await db.execute('UPDATE api_keys SET api_key = ? WHERE id = ? AND developer_id = ?', [nextKey, id, developerId]);
-    return findApiKeyById(id);
+    const updated = await findApiKeyById(id);
+    return updated ? { ...updated, apiKey: nextKey } : null;
+  }
+
+  async function rotateWebhookSecret(id, developerId) {
+    const existing = await db.queryOne('SELECT * FROM api_keys WHERE id = ? AND developer_id = ?', [id, developerId]);
+    if (!existing) return null;
+    const nextSecret = generateWebhookSecret();
+    await db.execute('UPDATE api_keys SET webhook_secret = ? WHERE id = ? AND developer_id = ?', [nextSecret, id, developerId]);
+    const updated = await findApiKeyById(id);
+    return updated ? { ...updated, webhookSecret: nextSecret } : null;
   }
 
   async function deleteApiKeyProject(id, developerId) {
@@ -176,6 +191,7 @@ function createApiKeysRepo(db) {
     listApiKeysByDeveloper,
     updateApiKeyProject,
     rotateApiKey,
+    rotateWebhookSecret,
     deleteApiKeyProject,
     getDailyAnalytics,
     getSiteStats

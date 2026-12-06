@@ -3,6 +3,9 @@ const crypto = require('node:crypto');
 const DEFAULT_SCORING_WEIGHTS = {
   serverDeviceId: 60,
   deviceFingerprint: 45,
+  hardwareHash: 20,
+  renderHash: 20,
+  networkHash: 15,
   gpuHash: 15,
   cpuHash: 15,
   webglAndCpu: 15,
@@ -16,7 +19,13 @@ const DEFAULT_SCORING_WEIGHTS = {
   platformUaMismatch: 20,
   softwareGpu: 5,
   wasmUnavailable: 5,
-  canvasRandomized: 10
+  canvasRandomized: 5,
+  audioRandomized: 5,
+  timezoneMismatch: 15,
+  osFontMismatch: 15,
+  clientHintMismatch: 15,
+  languageMismatch: 5,
+  powTimingAnomaly: 15
 };
 
 function resolveWeights(custom = {}) {
@@ -30,11 +39,59 @@ function resolveWeights(custom = {}) {
   return out;
 }
 
+function getTimezoneOffsetMinutes(timeZone) {
+  if (!timeZone || typeof timeZone !== 'string' || timeZone === 'unknown_tz') return null;
+  try {
+    const now = new Date();
+    const utcDate = new Date(now.toLocaleString('en-US', { timeZone: 'UTC' }));
+    const tzDate = new Date(now.toLocaleString('en-US', { timeZone }));
+    return Math.round((utcDate.getTime() - tzDate.getTime()) / 60000);
+  } catch {
+    return null;
+  }
+}
+
+function checkTimezoneConsistency(params = {}, ipGeo = null, weights = null) {
+  const w = resolveWeights(weights);
+  const signals = [];
+  const tz = String(params.tz || '').trim();
+  const hasOffset = params.tz_offset !== undefined && params.tz_offset !== null && params.tz_offset !== '' && Number.isFinite(Number(params.tz_offset));
+  const clientOffset = hasOffset ? Number(params.tz_offset) : getTimezoneOffsetMinutes(tz);
+  const tzExpectedOffset = getTimezoneOffsetMinutes(tz);
+
+  if (tz && tzExpectedOffset !== null && hasOffset && Math.abs(tzExpectedOffset - Number(params.tz_offset)) > 65) {
+    signals.push({ points: w.timezoneMismatch, code: 'timezone_offset_mismatch', label: 'Reported timezone inconsistent with UTC offset' });
+  } else if (ipGeo?.timezone && clientOffset !== null) {
+    const ipOffset = getTimezoneOffsetMinutes(ipGeo.timezone);
+    if (ipOffset !== null && Math.abs(ipOffset - clientOffset) > 65) {
+      signals.push({ points: Math.min(10, w.timezoneMismatch), code: 'timezone_ip_mismatch', label: 'Browser timezone inconsistent with IP geolocation' });
+    }
+  }
+  return signals;
+}
+
 function expectedIntegrityHash(nonce, state) {
   return crypto.createHash('sha256').update(`${nonce}|${state}`).digest('hex');
 }
 
-function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clientHintPlatform = '', weights = null } = {}) {
+function checkPowSolveTiming({ powDifficulty = 4, powSolution = '', solveMs = 0, cpuCores = 0, weights = null } = {}) {
+  const w = resolveWeights(weights);
+  const signals = [];
+  const diff = Number(powDifficulty || 0);
+  const elapsed = Number(solveMs);
+  const sol = Number(powSolution);
+  const cores = Number(cpuCores || 0);
+
+  if (!Number.isFinite(elapsed) || elapsed < 0) return signals;
+  if (diff >= 4 && elapsed < 8 && Number.isFinite(sol) && sol > 1000) {
+    signals.push({ points: w.powTimingAnomaly, code: 'pow_solve_too_fast', label: 'PoW solved faster than expected browser execution' });
+  } else if (diff <= 3 && cores >= 8 && elapsed > 12000) {
+    signals.push({ points: Math.min(5, w.powTimingAnomaly), code: 'pow_core_throttling', label: 'PoW solve duration inconsistent with claimed CPU cores' });
+  }
+  return signals;
+}
+
+function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clientHintPlatform = '', clientHintUa = '', clientHintMobile = '', acceptLanguage = '', weights = null } = {}) {
   const w = resolveWeights(weights);
   const reasons = [];
   const riskSignals = [];
@@ -89,7 +146,7 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
       const hookPts = Math.min(45, Math.round(w.browserTamper * 0.8) + (matchedHooks.length - 1) * 10);
       addRisk(hookPts, 'browser_api_tampering', `Browser API integrity altered (${matchedHooks.join(', ')})`);
     }
-    if (matchedAutomation.length === 0 && matchedHooks.length === 0 && !rawTokens.includes('canvas_unstable') && !rawTokens.includes('wasm_behavior')) {
+    if (matchedAutomation.length === 0 && matchedHooks.length === 0 && !rawTokens.includes('canvas_unstable') && !rawTokens.includes('audio_unstable') && !rawTokens.includes('wasm_behavior')) {
       addRisk(w.browserTamper, 'browser_api_tampering', 'Browser API integrity altered');
     }
   }
@@ -98,6 +155,8 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
   if (!/^gpu_[a-f0-9]{16}$/i.test(String(params.gpu_hash || ''))) reasons.push('gpu_hash_invalid');
   if (!/^cpu_[a-f0-9]{16}$/i.test(String(params.cpu_hash || ''))) reasons.push('cpu_hash_invalid');
   if (!/^[a-f0-9]{64}$/i.test(String(params.env_hash || ''))) reasons.push('environment_hash_invalid');
+  if (params.hardware_hash && !/^[a-f0-9]{64}$/i.test(String(params.hardware_hash))) reasons.push('hardware_hash_invalid');
+  if (params.render_hash && !/^[a-f0-9]{64}$/i.test(String(params.render_hash))) reasons.push('render_hash_invalid');
   if (params.media_hash && !/^[a-f0-9]{64}$/i.test(String(params.media_hash))) reasons.push('media_hash_invalid');
   if (!/^\d{2,5}x\d{2,5}$/.test(String(params.screen || ''))) reasons.push('screen_invalid');
   if (params.signal_version !== '2') reasons.push('signal_version_invalid');
@@ -135,14 +194,51 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
     addRisk(w.platformUaMismatch, 'client_hint_platform_mismatch', 'Browser platform inconsistent with Client Hints');
   }
 
+  const chUa = String(clientHintUa || '').toLowerCase();
+  const chMobile = String(clientHintMobile || '').trim();
+  const isNonChromiumUa = /firefox|fxios/i.test(ua) || (/safari/i.test(ua) && !/chrome|crios|edg|opr/i.test(ua));
+  if (isNonChromiumUa && (chUa || hintPlatform || chMobile)) {
+    addRisk(w.clientHintMismatch, 'client_hint_non_chromium', 'Sec-CH-UA headers sent on non-Chromium User-Agent');
+  } else if (chUa) {
+    if (/edg\//i.test(ua) && !chUa.includes('edge')) {
+      addRisk(w.clientHintMismatch, 'client_hint_brand_mismatch', 'Sec-CH-UA brand inconsistent with Edge User-Agent');
+    } else if (/chrome\//i.test(ua) && !/edg|opr/i.test(ua) && chUa.includes('edge')) {
+      addRisk(w.clientHintMismatch, 'client_hint_brand_mismatch', 'Sec-CH-UA brand inconsistent with Chrome User-Agent');
+    }
+  }
+  if ((chMobile === '?1' && params.is_mobile === '0') || (chMobile === '?0' && params.is_mobile === '1')) {
+    addRisk(w.clientHintMismatch, 'client_hint_mobile_mismatch', 'Sec-CH-UA-Mobile inconsistent with device hardware');
+  }
+
+  const primaryAcceptLang = String(acceptLanguage || '').split(',')[0].trim().toLowerCase().split('-')[0];
+  const tz = String(params.tz || '').trim();
+  if (primaryAcceptLang && tz) {
+    if (['ja', 'ko', 'zh', 'ru', 'ar'].includes(primaryAcceptLang) && /^(America|Atlantic)\//i.test(tz)) {
+      addRisk(w.languageMismatch, 'accept_language_tz_mismatch', 'Accept-Language inconsistent with reported timezone');
+    }
+  }
+
   if (/windows nt/.test(ua) && /metal|apple gpu/.test(renderer)) {
     addRisk(w.osRendererMismatch, 'renderer_os_mismatch', 'GPU backend inconsistent with operating system');
   }
   if (/macintosh|mac os x/.test(ua) && /direct3d|d3d\d+/.test(renderer)) {
     addRisk(w.osRendererMismatch, 'renderer_os_mismatch', 'GPU backend inconsistent with operating system');
   }
+  const fontList = String(params.font_profile || '').split(',').filter(Boolean);
+  if (/windows nt/.test(ua) && fontList.includes('san_francisco')) {
+    addRisk(w.osFontMismatch, 'os_font_mismatch', 'macOS system font detected on Windows User-Agent');
+  }
+  if (/macintosh|mac os x/.test(ua) && fontList.includes('segoe_ui')) {
+    addRisk(w.osFontMismatch, 'os_font_mismatch', 'Windows system font detected on macOS User-Agent');
+  }
+  for (const tzSig of checkTimezoneConsistency(params, null, w)) {
+    addRisk(tzSig.points, tzSig.code, tzSig.label);
+  }
   if (state.includes('canvas_unstable')) {
     addRisk(w.canvasRandomized, 'canvas_randomized', 'Canvas output changed within the same session');
+  }
+  if (state.includes('audio_unstable')) {
+    addRisk(w.audioRandomized, 'audio_randomized', 'Audio output changed within the same session');
   }
 
   return {
@@ -157,8 +253,29 @@ function same(left, right) {
   return Boolean(left && right && left === right);
 }
 
+function normalizeIp(ip) {
+  return String(ip || '').trim().toLowerCase().replace(/^::ffff:/, '');
+}
+
+function expandIpv6Hextets(ip) {
+  const clean = normalizeIp(ip);
+  if (!clean || !clean.includes(':') || clean.includes('.')) return null;
+  const halves = clean.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - (left.length + right.length);
+  if (halves.length === 1 && left.length !== 8) return null;
+  if (halves.length === 2 && missing < 0) return null;
+  const full = halves.length === 2
+    ? [...left, ...Array(missing).fill('0'), ...right]
+    : left;
+  if (full.length !== 8 || full.some(h => !/^[0-9a-f]{1,4}$/.test(h))) return null;
+  return full.map(h => h.padStart(4, '0'));
+}
+
 function getSubnetPrefix(ip) {
-  const clean = String(ip || '').trim().toLowerCase().replace(/^::ffff:/, '');
+  const clean = normalizeIp(ip);
   if (!clean) return '';
   if (clean.includes('.')) {
     const parts = clean.split('.');
@@ -167,9 +284,9 @@ function getSubnetPrefix(ip) {
     }
     return '';
   }
-  if (clean.includes(':')) {
-    const parts = clean.split(':').filter(Boolean);
-    if (parts.length >= 3) return parts.slice(0, 3).join(':');
+  const hextets = expandIpv6Hextets(clean);
+  if (hextets) {
+    return hextets.slice(0, 4).join(':');
   }
   return '';
 }
@@ -195,6 +312,8 @@ function scoreCandidate(current, record, weights = null, options = {}) {
   const deviceCookieMatch = matchesIdentifier('serverDeviceId', record.server_device_id);
   if (deviceCookieMatch) add(w.serverDeviceId, 'Signed server device identity match');
   if (matchesIdentifier('deviceFingerprint', record.device_fingerprint)) add(w.deviceFingerprint, 'Browser hardware fingerprint match');
+  if (matchesIdentifier('hardwareHash', record.hardware_hash)) add(w.hardwareHash, 'Hardware sub-hash match');
+  if (matchesIdentifier('renderHash', record.render_hash)) add(w.renderHash, 'Render sub-hash match');
 
   const gpuMatch = matchesIdentifier('gpuHash', record.gpu_hash);
   const cpuMatch = matchesIdentifier('cpuHash', record.cpu_hash);
@@ -203,6 +322,8 @@ function scoreCandidate(current, record, weights = null, options = {}) {
   const mediaCapabilitiesMatch = matchesIdentifier('mediaCapabilitiesHash', record.media_capabilities_hash);
   const ipMatch = same(current.ipAddress, record.ip_address);
   const subnetMatch = !ipMatch && sameSubnet(current.ipAddress, record.ip_address);
+  const networkHashMatch = !ipMatch && !subnetMatch && matchesIdentifier('networkHash', record.network_hash);
+  if (networkHashMatch) add(w.networkHash, 'Network subnet/ASN sub-hash match');
 
   if (gpuMatch) add(w.gpuHash, 'GPU signature match');
   if (cpuMatch) add(w.cpuHash, 'CPU/audio signature match');
@@ -211,9 +332,11 @@ function scoreCandidate(current, record, weights = null, options = {}) {
   }
   if (environmentMatch) add(w.environmentHash, 'Browser environment signature match');
   if (mediaCapabilitiesMatch) add(w.mediaCapabilitiesHash, 'Media device capabilities match');
+  let recentIpMatch = false;
   if (ipMatch) {
     const verifiedAt = new Date(record.verified_at || 0).getTime();
     const recent = Number.isFinite(verifiedAt) && verifiedAt > 0 && Date.now() - verifiedAt <= 30 * 60 * 1000;
+    recentIpMatch = recent;
     add(recent ? w.recentIp : w.historicalIp, recent ? 'Same network/IP within 30 minutes' : 'Historical network/IP match');
   } else if (subnetMatch && w.recentIp > 0) {
     add(Math.max(5, Math.min(15, Math.round(w.recentIp * 0.5))), 'Same /24 network subnet match');
@@ -221,20 +344,32 @@ function scoreCandidate(current, record, weights = null, options = {}) {
   if (gpuMatch && cpuMatch) add(w.gpuAndCpu, 'Combined GPU and CPU signature match');
 
   // Guard against false positives when two unrelated users own the same laptop/phone model.
-  // Without a cookie, IP, or /24 subnet link, cap hardware-only collisions below blockThreshold.
-  const hasStrongLink = deviceCookieMatch || ipMatch || subnetMatch;
+  // Without a cookie or recent IP link, cap soft network-link matches at 50 and hardware-only collisions below reviewThreshold.
+  const hasStrongLink = deviceCookieMatch || recentIpMatch;
+  const hasSoftNetworkLink = subnetMatch || networkHashMatch || ipMatch;
   const capHardwareOnly = options.capHardwareOnly !== false;
+  const reviewThreshold = Number.isFinite(Number(options.reviewThreshold)) ? Number(options.reviewThreshold) : 40;
+  const defaultHardwareCap = Math.max(0, Math.min(30, reviewThreshold - 5));
   const hardwareOnlyCap = Number.isFinite(Number(options.hardwareOnlyCap))
     ? Math.max(0, Math.min(100, Number(options.hardwareOnlyCap)))
-    : 45;
+    : defaultHardwareCap;
+  const softNetworkCap = 50;
 
   let finalScore = Math.min(score, 100);
-  if (capHardwareOnly && !hasStrongLink && finalScore > hardwareOnlyCap) {
-    finalScore = hardwareOnlyCap;
-    signals.push({
-      points: 0,
-      label: `Hardware-only match capped at ${hardwareOnlyCap} (no shared cookie, IP, or /24 subnet)`
-    });
+  if (capHardwareOnly && !hasStrongLink) {
+    if (hasSoftNetworkLink && finalScore > softNetworkCap) {
+      finalScore = softNetworkCap;
+      signals.push({
+        points: 0,
+        label: `Soft network-link match capped at ${softNetworkCap} (shared subnet/network/historical IP without cookie or recent IP)`
+      });
+    } else if (!hasSoftNetworkLink && finalScore > hardwareOnlyCap) {
+      finalScore = hardwareOnlyCap;
+      signals.push({
+        points: 0,
+        label: `Hardware-only match capped at ${hardwareOnlyCap} (no shared cookie, IP, or /24 subnet)`
+      });
+    }
   }
 
   return { record, score: finalScore, signals };
@@ -248,6 +383,9 @@ function findHighestRisk(current, records, weights = null, options = {}) {
 
 module.exports = {
   DEFAULT_SCORING_WEIGHTS,
+  getSubnetPrefix,
+  checkTimezoneConsistency,
+  checkPowSolveTiming,
   resolveWeights,
   expectedIntegrityHash,
   validateBrowserSignals,

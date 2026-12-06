@@ -18,6 +18,7 @@ function getAsteraxConfig(options = {}) {
 }
 
 let missingAsteraxConfigLogged = false;
+let asteraxCooldownUntil = 0;
 let mmdbReaderPromise = null;
 let mmdbErrorLogged = false;
 
@@ -63,12 +64,16 @@ async function lookupIp(ip, { fetchImpl = globalThis.fetch, logger = console, ..
     }
     return null;
   }
+  if (Date.now() < asteraxCooldownUntil) return null;
   try {
-    const response = await fetchImpl(`${apiUrl}/${encodeURIComponent(ip)}?fields=proxy,asn,threat,provider,risk_score`, {
+    const response = await fetchImpl(`${apiUrl}/${encodeURIComponent(ip)}?fields=proxy,asn,threat,provider,risk_score,location,country,is_cgnat`, {
       headers: { 'x-api-key': apiKey },
-      signal: AbortSignal.timeout(4000)
+      signal: AbortSignal.timeout(1200)
     });
     if (response.status === 404) return null;
+    if (response.status === 429 || response.status >= 500) {
+      asteraxCooldownUntil = Date.now() + 30_000;
+    }
     if (!response.ok) {
       logger.warn(`[ASTERAX IP API ERROR] HTTP ${response.status}`);
       return null;
@@ -85,15 +90,25 @@ function offlineSummary(record) {
   const proxy = record?.proxy || {};
   const asn = record?.asn || {};
   const threat = record?.threat || {};
+  const location = record?.location || {};
+  const country = record?.country || {};
+  const asnNum = asn.autonomous_system_number ? String(asn.autonomous_system_number).replace(/^AS/i, '') : '';
+  const riskScore = Number.isFinite(Number(record?.risk_score)) ? Number(record.risk_score) : null;
+  const isBadAsn = flag(asn.is_bad_asn) || flag(threat.is_bad_asn);
   return {
     ok: Boolean(record),
     vpn: flag(proxy.is_vpn), proxy: flag(proxy.is_proxy), tor: flag(proxy.is_tor),
     anonymous: flag(proxy.is_anonymous), hosting: flag(proxy.is_hosting),
     cdn: flag(proxy.is_cdn), school: flag(proxy.is_school),
     abuser: flag(threat.is_abuser), blocklisted: flag(threat.is_blocklisted),
-    asn: asn.autonomous_system_number ? `AS${asn.autonomous_system_number}` : null,
+    asn: asnNum ? `AS${asnNum}` : null,
     provider: record?.provider || asn.autonomous_system_organization || null,
-    organisation: asn.as_domain || null
+    organisation: asn.as_domain || null,
+    timezone: location.time_zone || null,
+    countryCode: country.iso_code || null,
+    isCgnat: Boolean(record?.is_cgnat),
+    riskScore,
+    isBadAsn
   };
 }
 
@@ -205,10 +220,29 @@ function createVpnChecker({
     }
   }
 
+  function buildInspectResult(cleanIp, { blocked, reason, offline, proxycheck = null, isSoftProxy = false }) {
+    return {
+      ip: cleanIp,
+      blocked,
+      reason,
+      isSoftProxy,
+      asn: proxycheck?.asn || offline?.asn || null,
+      provider: proxycheck?.provider || offline?.provider || null,
+      organisation: proxycheck?.organisation || offline?.organisation || null,
+      timezone: offline?.timezone || null,
+      countryCode: offline?.countryCode || null,
+      isCgnat: Boolean(offline?.isCgnat),
+      riskScore: offline?.riskScore ?? proxycheck?.risk ?? null,
+      isBadAsn: Boolean(offline?.isBadAsn),
+      offline,
+      proxycheck
+    };
+  }
+
   async function inspect(ip, { bypassCache = false, proxycheckMode = 'network', offlineOnly = false } = {}) {
     const cleanIp = normaliseIp(ip);
     if (!cleanIp || cleanIp === '127.0.0.1' || cleanIp === '::1') {
-      return { ip: cleanIp, blocked: false, reason: 'local_address', offline: { ok: false }, proxycheck: null };
+      return buildInspectResult(cleanIp, { blocked: false, reason: 'local_address', offline: { ok: false }, proxycheck: null });
     }
 
     const cached = cache.get(cleanIp);
@@ -224,14 +258,14 @@ function createVpnChecker({
     const offline = offlineSummary(record);
     const explicitOffline = offline.vpn || offline.tor;
     if (explicitOffline) {
-      const value = { ip: cleanIp, blocked: true, reason: 'offline_anonymous_network', offline, proxycheck: null };
+      const value = buildInspectResult(cleanIp, { blocked: true, reason: 'offline_anonymous_network', offline, proxycheck: null });
       logger.warn(`[ASTERAX VPN DETECTED] VPN: ${offline.vpn} | Proxy: ${offline.proxy} | Tor: ${offline.tor} | Anonymous: ${offline.anonymous} | Provider: ${offline.provider || 'N/A'}`);
       setCache(cleanIp, value);
       return value;
     }
 
-    if (offline.ok && !offline.proxy && !offline.anonymous && !offline.hosting && !offline.cdn) {
-      const value = { ip: cleanIp, blocked: false, reason: 'offline_clean', offline, proxycheck: null };
+    if (offline.ok && !offline.proxy && !offline.anonymous && !offline.hosting && !offline.cdn && !offline.isBadAsn && (offline.riskScore === null || offline.riskScore < 60)) {
+      const value = buildInspectResult(cleanIp, { blocked: false, reason: 'offline_clean', offline, proxycheck: null });
       setCache(cleanIp, value);
       return value;
     }
@@ -239,8 +273,22 @@ function createVpnChecker({
     const cacheOnly = offlineOnly || proxycheckMode === 'cache-only';
     const proxycheck = await queryProxycheck(cleanIp, { cacheOnly });
     if (!proxycheck.ok) {
+      const asteraxCfg = getAsteraxConfig({ asteraxApiKey, asteraxApiUrl });
+      const asteraxConfigured = Boolean(asteraxCfg.apiKey && asteraxCfg.apiUrl);
+      if (!apiKey && asteraxConfigured && offline.ok) {
+        if (offline.hosting || offline.isBadAsn || (offline.riskScore !== null && offline.riskScore >= 60)) {
+          const value = buildInspectResult(cleanIp, { blocked: true, reason: 'asterax_datacenter_or_high_risk', offline, proxycheck });
+          setCache(cleanIp, value);
+          return value;
+        }
+        if (offline.proxy && !offline.hosting && (offline.riskScore === null || offline.riskScore < 60)) {
+          const value = buildInspectResult(cleanIp, { blocked: false, isSoftProxy: true, reason: 'asterax_soft_proxy', offline, proxycheck });
+          setCache(cleanIp, value);
+          return value;
+        }
+      }
       if (!cacheOnly) logger.warn(`[PROXYCHECK UNAVAILABLE] ${proxycheck.error}`);
-      const value = { ip: cleanIp, blocked: false, reason: cacheOnly ? 'confirmation_not_cached' : 'confirmation_unavailable', offline, proxycheck };
+      const value = buildInspectResult(cleanIp, { blocked: false, reason: cacheOnly ? 'confirmation_not_cached' : 'confirmation_unavailable', offline, proxycheck });
       if (!cacheOnly) setCache(cleanIp, value, FAIL_OPEN_CACHE_TTL);
       return value;
     }
@@ -254,7 +302,7 @@ function createVpnChecker({
     const reason = proxyOnlyOnIsp
       ? 'proxy_on_isp_network'
       : explicitOnline ? 'proxycheck_anonymous_network' : cloudflareEgress ? 'cloudflare_egress' : 'hosting_not_confirmed';
-    const value = { ip: cleanIp, blocked, reason, offline, proxycheck };
+    const value = buildInspectResult(cleanIp, { blocked, reason, offline, proxycheck });
     setCache(cleanIp, value);
     return value;
   }

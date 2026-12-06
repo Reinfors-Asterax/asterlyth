@@ -2,7 +2,7 @@ const express = require('express');
 const crypto = require('node:crypto');
 const { ADMIN_COOKIE_NAME, ADMIN_SESSION_TTL_MS, signAdminSession } = require('../adminSession');
 const { DEFAULT_SCORING_WEIGHTS, resolveWeights } = require('../../services/browserSignalValidation');
-const { assertPublicWebhookDestination, validateWebhookUrlSyntax } = require('../../services/urlSafety');
+const { assertPublicWebhookDestination, validateWebhookUrlSyntax, pinnedFetch } = require('../../services/urlSafety');
 
 const SESSION_COOKIE_NAME = 'asterlyth_dev_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -45,7 +45,9 @@ function sanitizeSettings(input = {}) {
     blockThreshold,
     maskIpInLogs: input.maskIpInLogs !== undefined ? Boolean(input.maskIpInLogs) : true,
     storeDetailedSignals: Boolean(input.storeDetailedSignals),
-    allowExternalIpLookup: Boolean(input.allowExternalIpLookup),
+    allowExternalIpLookup: input.allowExternalIpLookup !== undefined
+      ? Boolean(input.allowExternalIpLookup)
+      : Boolean(process.env.ASTERAX_IP_API_URL),
     retentionDays,
     allowedOrigins: sanitizeAllowedOrigins(input.allowedOrigins),
     weights: resolveWeights(input.weights)
@@ -92,7 +94,7 @@ function createDashboardRouter({
     if (originHeader) {
       try {
         const originHost = new URL(originHeader).host.toLowerCase();
-        const requestHost = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim().toLowerCase();
+        const requestHost = String(req.get('host') || '').split(',')[0].trim().toLowerCase();
         const configuredHost = getBaseUrl ? new URL(getBaseUrl(req)).host.toLowerCase() : '';
         if (originHost !== requestHost && (!configuredHost || originHost !== configuredHost)) {
           return res.status(403).json({ success: false, error: 'Invalid request origin.' });
@@ -195,7 +197,7 @@ function createDashboardRouter({
     res.cookie(SESSION_COOKIE_NAME, signSession(developer), {
       httpOnly: true,
       sameSite: 'lax',
-      secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
+      secure: Boolean(req.secure),
       path: '/',
       maxAge: SESSION_TTL_MS
     });
@@ -395,7 +397,7 @@ function createDashboardRouter({
     res.cookie(ADMIN_COOKIE_NAME, signAdminSession(masterSecret, String(adminSecret).trim()), {
       httpOnly: true,
       sameSite: 'strict',
-      secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
+      secure: Boolean(req.secure),
       path: adminPortalPath || '/',
       maxAge: ADMIN_SESSION_TTL_MS
     });
@@ -525,12 +527,20 @@ function createDashboardRouter({
       if (!check.ok) return res.status(400).json({ success: false, error: check.error });
     }
 
-    const updated = await db.updateApiKeyProject(req.params.id, req.developer.id, {
-      siteName,
-      webhookUrl,
-      settings: settings !== undefined ? sanitizeSettings(settings) : undefined,
-      status
-    });
+    let updated;
+    try {
+      updated = await db.updateApiKeyProject(req.params.id, req.developer.id, {
+        siteName,
+        webhookUrl,
+        settings: settings !== undefined ? sanitizeSettings(settings) : undefined,
+        status
+      });
+    } catch (err) {
+      if (err.code === 'ADMIN_REVOKED') {
+        return res.status(403).json({ success: false, code: 'ADMIN_REVOKED', error: err.message });
+      }
+      throw err;
+    }
 
     if (!updated) {
       return res.status(404).json({ success: false, error: 'Project not found.' });
@@ -548,6 +558,21 @@ function createDashboardRouter({
 
   router.post('/projects/:id/rotate-key', requireDeveloper, async (req, res) => {
     const updated = await db.rotateApiKey(req.params.id, req.developer.id);
+    if (!updated) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+    return res.json({
+      success: true,
+      project: {
+        ...updated,
+        settings: sanitizeSettings(updated.settings),
+        stats: await db.getSiteStats(updated.id)
+      }
+    });
+  });
+
+  router.post('/projects/:id/rotate-webhook-secret', requireDeveloper, async (req, res) => {
+    const updated = await db.rotateWebhookSecret(req.params.id, req.developer.id);
     if (!updated) {
       return res.status(404).json({ success: false, error: 'Project not found.' });
     }
@@ -600,13 +625,15 @@ function createDashboardRouter({
       timestamp: new Date().toISOString(),
       result: { status: 'passed', riskScore: 0, flags: { isVpn: false, isAlt: false, isMobile: false } }
     };
+    const secretRecord = await db.findApiKeyById(owned.id, { includeSecrets: true });
+    const rawWebhookSecret = secretRecord?.webhookSecret || null;
     const body = JSON.stringify(payload);
-    const sig = owned.webhookSecret
-      ? `sha256=${crypto.createHmac('sha256', owned.webhookSecret).update(body).digest('hex')}`
+    const sig = rawWebhookSecret
+      ? `sha256=${crypto.createHmac('sha256', rawWebhookSecret).update(body).digest('hex')}`
       : '';
     const started = Date.now();
     try {
-      const response = await fetch(check.url, {
+      const response = await pinnedFetch(check.url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -616,9 +643,8 @@ function createDashboardRouter({
           ...(sig ? { 'X-ASTERLYTH-Signature': sig } : {})
         },
         body,
-        redirect: 'manual',
         signal: AbortSignal.timeout(8000)
-      });
+      }, { resolvedIp: check.resolvedIp, family: check.family });
       return res.json({
         success: true,
         delivered: response.ok,

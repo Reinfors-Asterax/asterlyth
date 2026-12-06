@@ -217,7 +217,8 @@ function createAdminRepo(db, { findDeveloperById, findApiKeyById }) {
     if (!['active', 'revoked'].includes(status)) return null;
     const existing = await findApiKeyById(keyId);
     if (!existing) return null;
-    await db.execute('UPDATE api_keys SET status = ? WHERE id = ?', [status, keyId]);
+    const revokedBy = status === 'revoked' ? 'admin' : null;
+    await db.execute('UPDATE api_keys SET status = ?, revoked_by = ? WHERE id = ?', [status, revokedBy, keyId]);
     return findApiKeyById(keyId);
   }
 

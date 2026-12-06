@@ -10,7 +10,7 @@ const { createAdminRouter } = require('./routes/adminRoutes');
 const { createMailer } = require('../services/mailer');
 
 function createRateLimiter({ db, keySecret, windowMs, max, prefix }) {
-  if (prefix === 'gateway') {
+  if (prefix === 'gateway' && process.env.NODE_ENV !== 'test' && process.env.VERCEL !== '1') {
     setInterval(() => {
       db.pruneRateLimitBuckets().catch(() => {});
     }, 5 * 60_000).unref();
@@ -81,7 +81,7 @@ function createApp({
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
-    if (req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https') {
+    if (req.secure) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
     // Only deny framing and apply HTML CSP on page routes; /api and /sdk are embedded cross-origin by customer sites
@@ -119,9 +119,12 @@ function createApp({
 
   const getBaseUrl = req => {
     if (webUrl) return webUrl;
-    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-    const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000';
-    return `${String(proto).split(',')[0].trim()}://${String(host).split(',')[0].trim()}`;
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('WEB_URL must be configured in production.');
+    }
+    const proto = req.protocol || 'http';
+    const host = req.get('host') || 'localhost:3000';
+    return `${proto}://${host}`;
   };
 
   app.get('/api/cron/retention', async (req, res) => {
@@ -135,7 +138,17 @@ function createApp({
     try {
       const retention = await db.purgeAllExpiredVerifications();
       const deletedAccounts = await db.purgeDueAccountDeletions();
-      return res.json({ success: true, retention, deletedAccounts });
+      const rateLimitBuckets = typeof db.pruneRateLimitBuckets === 'function' ? await db.pruneRateLimitBuckets() : 0;
+      const consumedTokens = typeof db.pruneConsumedTokens === 'function' ? await db.pruneConsumedTokens() : 0;
+      const passwordResetTokens = typeof db.prunePasswordResetTokens === 'function' ? await db.prunePasswordResetTokens() : 0;
+      return res.json({
+        success: true,
+        retention,
+        deletedAccounts,
+        rateLimitBuckets,
+        consumedTokens,
+        passwordResetTokens
+      });
     } catch (err) {
       console.error('[ASTERLYTH] Scheduled privacy cleanup failed:', err.message);
       return res.status(500).json({ success: false, error: 'Scheduled cleanup failed.' });

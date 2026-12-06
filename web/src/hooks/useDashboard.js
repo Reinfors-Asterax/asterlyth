@@ -56,6 +56,7 @@ export function useDashboard() {
   const [showProjectModal, setShowProjectModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [confirmState, setConfirmState] = useState(null);
+  const [secretReveal, setSecretReveal] = useState(null);
 
   // Scoring & Webhook
   const [policyForm, setPolicyForm] = useState(null);
@@ -377,6 +378,12 @@ export function useDashboard() {
       setActiveId(res.project.id);
       setShowNewModal(false);
       setNewProj({ siteName: '', webhookUrl: '' });
+      setSecretReveal({
+        title: 'Save Your Secrets Now',
+        subtitle: 'These secrets are only shown once. Store them securely before closing this dialog.',
+        apiKey: res.project.apiKey,
+        webhookSecret: res.project.webhookSecret
+      });
       notify('Website project created');
     } catch (err) {
       notify(err.message);
@@ -485,7 +492,35 @@ export function useDashboard() {
         try {
           const res = await api(`/api/dashboard/projects/${activeProject.id}/rotate-key`, { method: 'POST' });
           setProjects(prev => prev.map(p => (p.id === res.project.id ? res.project : p)));
+          setSecretReveal({
+            title: 'Save Your New API Key',
+            subtitle: 'Your previous API key has been invalidated. This new key is only shown once.',
+            apiKey: res.project.apiKey
+          });
           notify('API Key rotated');
+        } catch (err) {
+          notify(err.message);
+        }
+      }
+    });
+  }
+
+  function handleRotateWebhookSecret() {
+    if (!activeProject) return;
+    setConfirmState({
+      title: 'Rotate Webhook Secret',
+      message: 'Existing webhook signature verification will immediately need the new secret. Continue?',
+      confirmLabel: 'Rotate Secret',
+      onConfirm: async () => {
+        try {
+          const res = await api(`/api/dashboard/projects/${activeProject.id}/rotate-webhook-secret`, { method: 'POST' });
+          setProjects(prev => prev.map(p => (p.id === res.project.id ? res.project : p)));
+          setSecretReveal({
+            title: 'Save Your New Webhook Secret',
+            subtitle: 'Your previous webhook secret has been invalidated. This new secret is only shown once.',
+            webhookSecret: res.project.webhookSecret
+          });
+          notify('Webhook secret rotated');
         } catch (err) {
           notify(err.message);
         }
@@ -650,6 +685,9 @@ export function useDashboard() {
     handleSaveWebhook,
     handleTestWebhook,
     handleRotateKey,
+    handleRotateWebhookSecret,
+    secretReveal,
+    setSecretReveal,
     handleLaunchTest,
     inspectIpAddress,
     exportLogsCsv

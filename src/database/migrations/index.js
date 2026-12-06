@@ -1,6 +1,9 @@
 const initialSchema = require('./001_initial_schema');
+const fingerprintSubhashes = require('./002_fingerprint_subhashes');
+const subnetVelocity = require('./003_subnet_velocity');
+const keyRevocationGuard = require('./004_key_revocation_guard');
 
-const MIGRATIONS = [initialSchema];
+const MIGRATIONS = [initialSchema, fingerprintSubhashes, subnetVelocity, keyRevocationGuard];
 
 async function runMigrations(adapter) {
   await adapter.exec(`

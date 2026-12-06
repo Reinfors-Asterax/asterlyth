@@ -68,7 +68,7 @@ function createGatewayRouter({ db, verificationService }) {
     res.cookie(DEVICE_COOKIE_NAME, signedToken, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https',
+      secure: Boolean(req.secure),
       path: '/',
       maxAge: 30 * 24 * 60 * 60 * 1000
     });
@@ -141,8 +141,12 @@ function createGatewayRouter({ db, verificationService }) {
         params: req.body || {},
         userAgent: req.headers['user-agent'] || '',
         clientHintPlatform: req.headers['sec-ch-ua-platform'] || '',
+        clientHintUa: req.headers['sec-ch-ua'] || '',
+        clientHintMobile: req.headers['sec-ch-ua-mobile'] || '',
+        acceptLanguage: req.headers['accept-language'] || '',
         ipAddress: getRequestIp(req),
-        cookieDeviceId
+        cookieDeviceId,
+        origin: req.headers.origin || ''
       });
 
       return res.status(outcome.httpStatus || 200).json(outcome);
