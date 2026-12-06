@@ -704,9 +704,37 @@ function createVerificationService({
         ? `High-risk multi-account / device collision detected (score: ${totalRiskScore}).`
         : `High browser integrity risk score detected (${totalRiskScore}).`;
     } else if (totalRiskScore >= policy.reviewThreshold) {
-      status = 'review';
-      isAlt = Boolean(highestMatch && collisionScore >= 30);
-      outcomeReason = `Elevated risk score (${totalRiskScore}) flagged for review.`;
+      const reviewPolicy = ['review', 'step_up', 'block'].includes(siteSettings.reviewPolicy)
+        ? siteSettings.reviewPolicy
+        : 'review';
+      if (reviewPolicy === 'block') {
+        status = 'blocked';
+        outcomeReason = 'Elevated risk score blocked by project review policy.';
+      } else if (reviewPolicy === 'step_up') {
+        if (params.step_up_completed) {
+          status = 'passed';
+          outcomeReason = 'Passed step-up verification challenge.';
+        } else {
+          const stepUpChallenge = createChallengeContext({
+            apiKeyRecord: {
+              ...apiKeyRecord,
+              settings: { ...(apiKeyRecord?.settings || {}), powEnabled: true }
+            },
+            userAgent,
+            powDifficulty: Math.max(4, Number(powDifficulty || 4))
+          });
+          return {
+            httpStatus: 200,
+            success: true,
+            status: 'step_up',
+            stepUpChallenge
+          };
+        }
+      } else {
+        status = 'review';
+        isAlt = Boolean(highestMatch && collisionScore >= 30);
+        outcomeReason = `Elevated risk score (${totalRiskScore}) flagged for review.`;
+      }
     }
 
     const hasDeclaredAiAgent = combinedSignals.some(s => s.code === 'declared_ai_agent');
@@ -732,7 +760,9 @@ function createVerificationService({
     const matchedUserId = matchedUserRoot ? pseudonymizeUserId(siteId, matchedUserRoot) : null;
 
     // 10. Persist verification audit record
-    const recorded = await db.recordVerification({
+    const recorded = siteSettings.zeroRetention
+      ? { id: null, verifiedAt: new Date().toISOString() }
+      : await db.recordVerification({
       siteId,
       userId,
       ipAddress: storedIp,
@@ -764,10 +794,12 @@ function createVerificationService({
       outcomeReason
     });
 
-    void abuseDetector.checkBlockAnomaly({
-      developerId: apiKeyRecord?.developer_id || apiKeyRecord?.developerId || null,
-      siteId
-    });
+    if (!siteSettings.zeroRetention) {
+      void abuseDetector.checkBlockAnomaly({
+        developerId: apiKeyRecord?.developer_id || apiKeyRecord?.developerId || null,
+        siteId
+      });
+    }
 
     const resultPayload = {
       sessionId: session?.sessionId || null,
