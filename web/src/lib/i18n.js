@@ -125,7 +125,7 @@ export const TRANSLATIONS = {
     },
     privacyBento: {
       eyebrow: 'Zero-PII & Privacy Architecture',
-      heading: 'Built for UU PDP & GDPR from day one',
+      heading: 'Architected for UU PDP & GDPR compliance',
       subheading: 'Enforce strict anti-abuse policies without storing raw personal identifiers or loading third-party trackers.',
       cards: [
         {
@@ -135,8 +135,8 @@ export const TRANSLATIONS = {
         },
         {
           tag: 'HMAC-Blinded',
-          title: 'HMAC-Blinded Device & IP Matching',
-          description: 'Hardware fingerprints and IP octets are transformed with one-way keyed HMAC hashes before storage, preventing raw PII exposure even at the database layer.'
+          title: 'HMAC-Blinded Identifiers & IP Masking',
+          description: 'User IDs and device/signal digests are transformed with one-way keyed HMAC-SHA256 hashes before database storage, while IP addresses support automatic octet masking (maskIp) or complete omission in Zero-Retention mode.'
         },
         {
           tag: 'UU PDP & GDPR',
@@ -463,7 +463,7 @@ export const TRANSLATIONS = {
     },
     privacyBento: {
       eyebrow: 'Arsitektur Zero-PII & Privasi',
-      heading: 'Dirancang untuk UU PDP & GDPR sejak hari pertama',
+      heading: 'Dirancang untuk kepatuhan UU PDP & GDPR',
       subheading: 'Tegakkan kebijakan anti-penyalahgunaan yang ketat tanpa menyimpan pengenal pribadi mentah atau memuat pelacak pihak ketiga.',
       cards: [
         {
@@ -473,8 +473,8 @@ export const TRANSLATIONS = {
         },
         {
           tag: 'HMAC-Blinded',
-          title: 'Pencocokan Perangkat & IP Terenkripsi HMAC',
-          description: 'Jejak perangkat keras dan oktet IP diubah dengan hash HMAC satu arah sebelum disimpan, mencegah paparan PII mentah di lapisan basis data.'
+          title: 'Pengenal Terenkripsi HMAC & Penyamaran IP',
+          description: 'User ID dan digest perangkat/sinyal diubah menggunakan hash HMAC-SHA256 satu arah sebelum disimpan ke basis data, sementara alamat IP mendukung penyamaran oktet otomatis (maskIp) atau penghilangan penuh pada mode Zero-Retention.'
         },
         {
           tag: 'UU PDP & GDPR',
