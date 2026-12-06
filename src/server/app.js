@@ -142,8 +142,13 @@ function createApp({
     }
   });
 
-  app.get('/health', (_req, res) => {
-    res.json({ ok: true, service: 'asterlyth-verification' });
+  app.get('/health', async (_req, res) => {
+    try {
+      if (db?.ready) await db.ready;
+      return res.json({ ok: true, service: 'asterlyth-verification' });
+    } catch {
+      return res.status(503).json({ ok: false, service: 'asterlyth-verification', error: 'Database unavailable.' });
+    }
   });
 
   // Serve Browser Client SDK
@@ -231,6 +236,16 @@ function createApp({
       })
     );
   }
+
+  app.use((err, _req, res, _next) => {
+    console.error('[ASTERLYTH] Unhandled route error:', err);
+    if (res.headersSent) return;
+    const status = Number(err?.status || err?.statusCode) || 500;
+    res.status(status).json({
+      success: false,
+      error: status >= 500 ? 'Internal server error.' : (err?.message || 'Request failed.')
+    });
+  });
 
   return app;
 }

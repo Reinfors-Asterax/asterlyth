@@ -188,15 +188,16 @@ function createVerificationService({
       }
 
       const payloadString = JSON.stringify(eventPayload);
+      const timestamp = String(Date.now());
       const signature = webhookSecret
-        ? `sha256=${crypto.createHmac('sha256', webhookSecret).update(payloadString).digest('hex')}`
+        ? `sha256=${crypto.createHmac('sha256', webhookSecret).update(`${timestamp}.${payloadString}`).digest('hex')}`
         : '';
 
       const headers = {
         'Content-Type': 'application/json',
         'User-Agent': 'ASTERLYTH-Webhook-Dispatcher/1.0',
         'X-ASTERLYTH-Event': eventPayload.event || 'verification.completed',
-        'X-ASTERLYTH-Timestamp': String(Date.now())
+        'X-ASTERLYTH-Timestamp': timestamp
       };
       if (signature) headers['X-ASTERLYTH-Signature'] = signature;
 

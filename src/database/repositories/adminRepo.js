@@ -1,0 +1,282 @@
+const crypto = require('node:crypto');
+const { formatDeveloperRow } = require('../utils');
+
+function createAdminRepo(db, { findDeveloperById, findApiKeyById }) {
+  async function getAdminOverviewStats() {
+    const [devRow, keyRow, verRow] = await Promise.all([
+      db.queryOne(`
+        SELECT
+          COUNT(*) AS totalDevelopers,
+          SUM(CASE WHEN COALESCE(status, 'active') = 'active' THEN 1 ELSE 0 END) AS activeDevelopers,
+          SUM(CASE WHEN status = 'suspended' THEN 1 ELSE 0 END) AS suspendedDevelopers,
+          SUM(CASE WHEN delete_scheduled_at IS NOT NULL THEN 1 ELSE 0 END) AS pendingDeletionDevelopers
+        FROM developers
+      `),
+      db.queryOne(`
+        SELECT
+          COUNT(*) AS totalProjects,
+          SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS activeProjects,
+          SUM(CASE WHEN status = 'revoked' THEN 1 ELSE 0 END) AS revokedProjects
+        FROM api_keys
+      `),
+      db.queryOne(`
+        SELECT
+          COUNT(*) AS totalVerifications,
+          SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blockedVerifications
+        FROM verifications
+      `)
+    ]);
+
+    return {
+      totalDevelopers: Number(devRow?.totalDevelopers || 0),
+      activeDevelopers: Number(devRow?.activeDevelopers || 0),
+      suspendedDevelopers: Number(devRow?.suspendedDevelopers || 0),
+      pendingDeletionDevelopers: Number(devRow?.pendingDeletionDevelopers || 0),
+      totalProjects: Number(keyRow?.totalProjects || 0),
+      activeProjects: Number(keyRow?.activeProjects || 0),
+      revokedProjects: Number(keyRow?.revokedProjects || 0),
+      totalVerifications: Number(verRow?.totalVerifications || 0),
+      blockedVerifications: Number(verRow?.blockedVerifications || 0)
+    };
+  }
+
+  async function listDevelopersForAdmin({ search = '', status = 'all', limit = 50, offset = 0 } = {}) {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+    const safeOffset = Math.max(0, Number(offset) || 0);
+    const where = [];
+    const params = [];
+
+    if (status === 'active') {
+      where.push("COALESCE(d.status, 'active') = 'active'");
+    } else if (status === 'suspended') {
+      where.push("d.status = 'suspended'");
+    } else if (status === 'deleting') {
+      where.push('d.delete_scheduled_at IS NOT NULL');
+    }
+
+    const q = String(search || '').trim().toLowerCase();
+    if (q) {
+      where.push('(LOWER(d.name) LIKE ? OR LOWER(d.email) LIKE ? OR LOWER(d.id) LIKE ?)');
+      const like = `%${q}%`;
+      params.push(like, like, like);
+    }
+
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const countRow = await db.queryOne(`SELECT COUNT(*) AS total FROM developers d ${whereSql}`, params);
+
+    const rows = await db.queryAll(
+      `SELECT
+        d.id,
+        d.name,
+        d.email,
+        COALESCE(d.status, 'active') AS status,
+        d.suspended_at,
+        d.suspended_reason,
+        d.delete_requested_at,
+        d.delete_scheduled_at,
+        d.delete_initiated_by,
+        d.delete_reason,
+        d.token_version,
+        d.created_at,
+        (SELECT COUNT(*) FROM api_keys k WHERE k.developer_id = d.id) AS project_count,
+        (SELECT COUNT(*) FROM api_keys k WHERE k.developer_id = d.id AND k.status = 'active') AS active_project_count,
+        (SELECT COUNT(*) FROM verifications v INNER JOIN api_keys k ON k.id = v.site_id WHERE k.developer_id = d.id) AS verification_count
+      FROM developers d
+      ${whereSql}
+      ORDER BY d.created_at DESC
+      LIMIT ? OFFSET ?`,
+      [...params, safeLimit, safeOffset]
+    );
+
+    return {
+      total: Number(countRow?.total || 0),
+      developers: rows.map(row => ({
+        ...formatDeveloperRow(row),
+        projectCount: Number(row.project_count || 0),
+        activeProjectCount: Number(row.active_project_count || 0),
+        verificationCount: Number(row.verification_count || 0)
+      }))
+    };
+  }
+
+  async function getDeveloperDetailsForAdmin(developerId) {
+    const dev = await findDeveloperById(developerId);
+    if (!dev) return null;
+
+    const projectRows = await db.queryAll(
+      `SELECT
+        k.id,
+        k.site_name,
+        k.site_key,
+        k.webhook_url,
+        k.status,
+        k.created_at,
+        (SELECT COUNT(*) FROM verifications v WHERE v.site_id = k.id) AS verification_count,
+        (SELECT COUNT(*) FROM verifications v WHERE v.site_id = k.id AND v.status = 'blocked') AS blocked_count
+      FROM api_keys k
+      WHERE k.developer_id = ?
+      ORDER BY k.created_at DESC`,
+      [developerId]
+    );
+
+    return {
+      developer: dev,
+      projects: projectRows.map(row => ({
+        id: row.id,
+        siteName: row.site_name,
+        siteKey: row.site_key || null,
+        webhookConfigured: Boolean(row.webhook_url),
+        status: row.status,
+        effectiveStatus: dev.status === 'suspended' && row.status === 'active' ? 'suspended_by_account' : row.status,
+        verificationCount: Number(row.verification_count || 0),
+        blockedCount: Number(row.blocked_count || 0),
+        createdAt: row.created_at
+      }))
+    };
+  }
+
+  async function setDeveloperSuspension(developerId, { suspended, reason = '' }) {
+    const existing = await findDeveloperById(developerId);
+    if (!existing) return null;
+
+    const nextStatus = suspended ? 'suspended' : 'active';
+    const suspendedAt = suspended ? new Date().toISOString() : null;
+    const cleanReason = suspended ? String(reason || '').trim().slice(0, 500) || null : null;
+
+    await db.execute(
+      `UPDATE developers
+       SET status = ?, suspended_at = ?, suspended_reason = ?, token_version = COALESCE(token_version, 1) + 1
+       WHERE id = ?`,
+      [nextStatus, suspendedAt, cleanReason, developerId]
+    );
+
+    return findDeveloperById(developerId);
+  }
+
+  async function scheduleDeveloperDeletion(developerId, { initiatedBy = 'user', reason = '', graceDays = 7 } = {}) {
+    const existing = await findDeveloperById(developerId);
+    if (!existing) return null;
+    const actor = initiatedBy === 'admin' ? 'admin' : 'user';
+    const days = Math.max(1, Math.min(Number(graceDays) || 7, 90));
+    const now = new Date();
+    const requestedAt = now.toISOString();
+    const scheduledAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
+    const cleanReason = String(reason || '').trim().slice(0, 500) || null;
+
+    await db.execute(
+      `UPDATE developers
+       SET delete_requested_at = ?, delete_scheduled_at = ?, delete_initiated_by = ?, delete_reason = ?
+       WHERE id = ?`,
+      [requestedAt, scheduledAt, actor, cleanReason, developerId]
+    );
+
+    return findDeveloperById(developerId);
+  }
+
+  async function cancelDeveloperDeletion(developerId) {
+    const existing = await findDeveloperById(developerId);
+    if (!existing) return null;
+    await db.execute(
+      `UPDATE developers
+       SET delete_requested_at = NULL, delete_scheduled_at = NULL, delete_initiated_by = NULL, delete_reason = NULL
+       WHERE id = ?`,
+      [developerId]
+    );
+    return findDeveloperById(developerId);
+  }
+
+  async function permanentlyDeleteDeveloper(developerId) {
+    const existing = await db.queryOne('SELECT id FROM developers WHERE id = ?', [developerId]);
+    if (!existing) return false;
+    const projects = await db.queryAll('SELECT id FROM api_keys WHERE developer_id = ?', [developerId]);
+    for (const proj of projects) {
+      await db.execute('DELETE FROM verifications WHERE site_id = ?', [proj.id]);
+      await db.execute('DELETE FROM whitelists WHERE site_id = ?', [proj.id]);
+    }
+    await db.execute('DELETE FROM api_keys WHERE developer_id = ?', [developerId]);
+    await db.execute('DELETE FROM password_reset_tokens WHERE developer_id = ?', [developerId]);
+    const res = await db.execute('DELETE FROM developers WHERE id = ?', [developerId]);
+    return res.affectedRows > 0;
+  }
+
+  async function purgeDueAccountDeletions(nowIso = new Date().toISOString()) {
+    const dueRows = await db.queryAll(
+      'SELECT id FROM developers WHERE delete_scheduled_at IS NOT NULL AND delete_scheduled_at <= ?',
+      [nowIso]
+    );
+    let purged = 0;
+    for (const row of dueRows) {
+      if (await permanentlyDeleteDeveloper(row.id)) {
+        purged += 1;
+      }
+    }
+    return purged;
+  }
+
+  async function adminSetApiKeyStatus(keyId, status) {
+    if (!['active', 'revoked'].includes(status)) return null;
+    const existing = await findApiKeyById(keyId);
+    if (!existing) return null;
+    await db.execute('UPDATE api_keys SET status = ? WHERE id = ?', [status, keyId]);
+    return findApiKeyById(keyId);
+  }
+
+  async function recordAdminAuditLog({ action, targetType, targetId, targetLabel = null, reason = null, ipAddress = null }) {
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    await db.execute(
+      `INSERT INTO admin_audit_logs (id, action, target_type, target_id, target_label, reason, ip_address, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        String(action || '').slice(0, 64),
+        String(targetType || '').slice(0, 32),
+        String(targetId || '').slice(0, 64),
+        targetLabel ? String(targetLabel).slice(0, 255) : null,
+        reason ? String(reason).slice(0, 500) : null,
+        ipAddress ? String(ipAddress).slice(0, 64) : null,
+        createdAt
+      ]
+    );
+    return { id, action, targetType, targetId, targetLabel, reason, ipAddress, createdAt };
+  }
+
+  async function listAdminAuditLogs(limit = 50) {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+    const rows = await db.queryAll(
+      `SELECT id, action, target_type, target_id, target_label, reason, ip_address, created_at
+       FROM admin_audit_logs
+       ORDER BY created_at DESC
+       LIMIT ?`,
+      [safeLimit]
+    );
+    return rows.map(row => ({
+      id: row.id,
+      action: row.action,
+      targetType: row.target_type,
+      targetId: row.target_id,
+      targetLabel: row.target_label || null,
+      reason: row.reason || null,
+      ipAddress: row.ip_address || null,
+      createdAt: row.created_at
+    }));
+  }
+
+  return {
+    getAdminOverviewStats,
+    listDevelopersForAdmin,
+    getDeveloperDetailsForAdmin,
+    setDeveloperSuspension,
+    scheduleDeveloperDeletion,
+    cancelDeveloperDeletion,
+    permanentlyDeleteDeveloper,
+    purgeDueAccountDeletions,
+    adminSetApiKeyStatus,
+    recordAdminAuditLog,
+    listAdminAuditLogs
+  };
+}
+
+module.exports = {
+  createAdminRepo
+};

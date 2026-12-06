@@ -31,10 +31,41 @@ const Fallback = (
   </div>
 );
 
+class RouteErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-zinc-50 dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 px-4 text-center">
+          <p className="text-sm font-medium">Something went wrong loading this view.</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-3 py-1.5 rounded-md text-xs font-medium bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 cursor-pointer"
+          >
+            Reload page
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <Suspense fallback={Fallback}>
-      {renderRoute()}
-    </Suspense>
+    <RouteErrorBoundary>
+      <Suspense fallback={Fallback}>
+        {renderRoute()}
+      </Suspense>
+    </RouteErrorBoundary>
   </React.StrictMode>
 );

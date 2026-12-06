@@ -1,0 +1,94 @@
+const crypto = require('node:crypto');
+
+function safeJsonParse(raw, fallback) {
+  if (raw !== null && typeof raw === 'object') return raw;
+  try {
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = (await new Promise((resolve, reject) => {
+    crypto.scrypt(String(password), salt, 64, (error, key) => {
+      if (error) return reject(error);
+      resolve(key);
+    });
+  })).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+async function verifyPassword(password, storedHash) {
+  const [salt, key] = String(storedHash || '').split(':');
+  if (!salt || !key) return false;
+  const derived = await new Promise((resolve, reject) => {
+    crypto.scrypt(String(password), salt, 64, (error, result) => {
+      if (error) return reject(error);
+      resolve(result);
+    });
+  });
+  const keyBuf = Buffer.from(key, 'hex');
+  return derived.length === keyBuf.length && crypto.timingSafeEqual(derived, keyBuf);
+}
+
+function generateApiKey() {
+  return `asterlyth_live_${crypto.randomBytes(24).toString('base64url')}`;
+}
+
+function generateSiteKey() {
+  return `asterlyth_pk_${crypto.randomBytes(18).toString('base64url')}`;
+}
+
+function generateWebhookSecret() {
+  return `whsec_${crypto.randomBytes(20).toString('hex')}`;
+}
+
+function formatApiKeyRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    developerId: row.developer_id || null,
+    siteName: row.site_name,
+    apiKey: row.api_key,
+    siteKey: row.site_key || null,
+    webhookUrl: row.webhook_url,
+    webhookSecret: row.webhook_secret,
+    settings: safeJsonParse(row.settings_json, {}),
+    status: row.status,
+    createdAt: row.created_at
+  };
+}
+
+function formatDeveloperRow(row) {
+  if (!row) return null;
+  const deleteScheduledAt = row.delete_scheduled_at || null;
+  const deleteInitiatedBy = row.delete_initiated_by || null;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    status: row.status || 'active',
+    suspendedAt: row.suspended_at || null,
+    suspendedReason: row.suspended_reason || null,
+    deleteRequestedAt: row.delete_requested_at || null,
+    deleteScheduledAt,
+    deleteInitiatedBy,
+    deleteReason: row.delete_reason || null,
+    canCancelDeletion: Boolean(deleteScheduledAt && deleteInitiatedBy !== 'admin'),
+    tokenVersion: Number(row.token_version || 1),
+    createdAt: row.created_at
+  };
+}
+
+module.exports = {
+  safeJsonParse,
+  hashPassword,
+  verifyPassword,
+  generateApiKey,
+  generateSiteKey,
+  generateWebhookSecret,
+  formatApiKeyRow,
+  formatDeveloperRow
+};
