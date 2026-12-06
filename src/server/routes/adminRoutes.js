@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('node:crypto');
 
 const { ADMIN_COOKIE_NAME, deriveAdminKey, hashAdminSecret } = require('../adminSession');
+const { resolveEnforcementReason } = require('../../config/enforcementReasons');
 
 function createAdminRouter({
   db,
@@ -148,7 +149,7 @@ function createAdminRouter({
   router.post('/developers/:id/suspend', requireAdminSession, async (req, res) => {
     try {
       const id = String(req.params.id || '').trim();
-      const reason = String(req.body?.reason || '').trim().slice(0, 500);
+      const { reason, policyUrl, policySection } = resolveEnforcementReason(req.body);
       const updated = await db.setDeveloperSuspension(id, { suspended: true, reason });
       if (!updated) {
         return res.status(404).json({ success: false, error: 'Developer account not found.' });
@@ -161,6 +162,15 @@ function createAdminRouter({
         reason: reason || null,
         ipAddress: getClientIp(req)
       });
+      if (mailer?.sendAccountSuspendedNotice) {
+        mailer.sendAccountSuspendedNotice({
+          to: updated.email,
+          name: updated.name,
+          reason,
+          policyUrl,
+          policySection
+        }).catch(mailErr => console.error('[ASTERLYTH] Admin suspend email error:', mailErr.message));
+      }
       return res.json({ success: true, developer: updated });
     } catch (err) {
       console.error('[ASTERLYTH] Admin suspend developer error:', err.message);
@@ -194,7 +204,7 @@ function createAdminRouter({
   router.post('/developers/:id/schedule-deletion', requireAdminSession, async (req, res) => {
     try {
       const id = String(req.params.id || '').trim();
-      const reason = String(req.body?.reason || '').trim().slice(0, 500);
+      const { reason, policyUrl, policySection } = resolveEnforcementReason(req.body);
       const silent = Boolean(req.body?.silent);
       const updated = await db.scheduleDeveloperDeletion(id, {
         initiatedBy: 'admin',
@@ -221,7 +231,9 @@ function createAdminRouter({
             name: updated.name,
             scheduledAt: updated.deleteScheduledAt,
             initiatedBy: 'admin',
-            reason
+            reason,
+            policyUrl,
+            policySection
           });
         } catch (mailErr) {
           console.error('[ASTERLYTH] Admin deletion email error:', mailErr.message);
@@ -276,7 +288,7 @@ function createAdminRouter({
     try {
       const id = String(req.params.id || '').trim();
       const confirmEmail = String(req.body?.confirmEmail || '').trim().toLowerCase();
-      const reason = String(req.body?.reason || '').trim().slice(0, 500);
+      const { reason } = resolveEnforcementReason(req.body);
 
       const existing = await db.findDeveloperById(id);
       if (!existing) {
