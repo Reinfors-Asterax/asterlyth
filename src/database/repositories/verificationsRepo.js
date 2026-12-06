@@ -118,7 +118,7 @@ function createVerificationsRepo(db) {
   }
 
   async function recordVerification(entry) {
-    const verifiedAt = new Date().toISOString();
+    const verifiedAt = entry.verifiedAt || new Date().toISOString();
     const info = await db.execute(`
       INSERT INTO verifications (
         site_id, user_id, ip_address, ip_subnet, asn, device_fingerprint,
@@ -126,8 +126,8 @@ function createVerificationsRepo(db) {
         gpu_model, gpu_hash, cpu_hash, screen_res, cpu_cores, platform,
         audio_hash, webgl_caps, environment_hash, media_capabilities_hash,
         server_device_id, browser_signals_json, is_vpn, is_alt, is_mobile,
-        matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        matched_user_id, risk_score, risk_signals_json, status, shadow, would_decide, outcome_reason, verified_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       entry.siteId,
       entry.userId,
@@ -157,6 +157,8 @@ function createVerificationsRepo(db) {
       entry.riskScore || 0,
       entry.riskSignals ? JSON.stringify(entry.riskSignals) : null,
       entry.status,
+      entry.shadow ? 1 : 0,
+      entry.wouldDecide || null,
       entry.outcomeReason || null,
       verifiedAt
     ]);
@@ -167,7 +169,7 @@ function createVerificationsRepo(db) {
   async function listVerifications(siteId, { userId = null, search = null, status = null, minRiskScore = null, flag = null, from = null, to = null, limit = 50, offset = 0, beforeId = null } = {}) {
     const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
     const safeOffset = Math.max(0, Number(offset) || 0);
-    const cols = `id, site_id, user_id, ip_address, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at`;
+    const cols = `id, site_id, user_id, ip_address, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, risk_score, risk_signals_json, status, shadow, would_decide, outcome_reason, verified_at`;
     const conditions = ['site_id = ?'];
     const params = [siteId];
 
@@ -348,8 +350,16 @@ function createVerificationsRepo(db) {
 
   async function getRecentScoresForSimulation(siteId, limit = 100) {
     return db.queryAll(
-      'SELECT id, user_id, risk_score, status, verified_at FROM verifications WHERE site_id = ? ORDER BY id DESC LIMIT ?',
+      'SELECT id, user_id, risk_score, status, shadow, would_decide, verified_at FROM verifications WHERE site_id = ? ORDER BY id DESC LIMIT ?',
       [siteId, limit]
+    );
+  }
+
+  async function getVerificationsSince(siteId, sinceIso, limit = 10000) {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 10000, 10000));
+    return db.queryAll(
+      'SELECT id, user_id, risk_score, status, shadow, would_decide, is_vpn, is_mobile, risk_signals_json, verified_at FROM verifications WHERE site_id = ? AND verified_at >= ? ORDER BY id DESC LIMIT ?',
+      [siteId, sinceIso, safeLimit]
     );
   }
 
@@ -426,6 +436,7 @@ function createVerificationsRepo(db) {
     getPublicStats,
     findCandidateRecords,
     getRecentScoresForSimulation,
+    getVerificationsSince,
     getClusterForUser,
     getLatestPassedVerificationByUser,
     getSubnetAsnVelocity,

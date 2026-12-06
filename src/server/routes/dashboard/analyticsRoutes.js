@@ -102,6 +102,39 @@ function createAnalyticsRouter({ db, verificationService, requireDeveloper }) {
     });
   });
 
+  router.post('/projects/:id/replay-24h', requireDeveloper, requireProjectRole(db, 'viewer'), async (req, res) => {
+    const project = req.project;
+    const reviewThreshold = Math.max(0, Math.min(100, finiteNum(req.body?.reviewThreshold, project.settings?.reviewThreshold ?? 40)));
+    const blockThreshold = Math.max(reviewThreshold, Math.min(100, finiteNum(req.body?.blockThreshold, project.settings?.blockThreshold ?? 70)));
+    const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+    const rows = await db.getVerificationsSince(project.id, sinceIso, 10000);
+    let newlyBlocked = 0;
+    let newlyChallenged = 0;
+    let newlyAllowed = 0;
+
+    for (const row of rows) {
+      const score = Number(row.risk_score || 0);
+      const currentStatus = row.status || 'passed';
+      const candidateStatus = score >= blockThreshold ? 'blocked' : score >= reviewThreshold ? 'review' : 'passed';
+      if (candidateStatus === currentStatus) continue;
+
+      if (candidateStatus === 'blocked') newlyBlocked += 1;
+      else if (candidateStatus === 'review') newlyChallenged += 1;
+      else if (candidateStatus === 'passed') newlyAllowed += 1;
+    }
+
+    return res.json({
+      success: true,
+      totalEvaluated: rows.length,
+      newlyBlocked,
+      newlyChallenged,
+      newlyAllowed,
+      reviewThreshold,
+      blockThreshold
+    });
+  });
+
   router.get('/projects/:id/cluster', requireDeveloper, requireProjectRole(db, 'viewer'), async (req, res) => {
     const project = req.project;
 
