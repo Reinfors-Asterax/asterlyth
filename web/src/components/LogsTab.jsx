@@ -43,7 +43,8 @@ export function LogsTab({
   logsLoading,
   exportingLogs,
   onExportCsv,
-  onSelectLog
+  onSelectLog,
+  onNavigateTab
 }) {
   const [revealIps, setRevealIps] = useState(false);
   const [copiedKey, setCopiedKey] = useState('');
@@ -269,26 +270,40 @@ export function LogsTab({
         </div>
 
         <div tabIndex={0} role="region" aria-labelledby="logs-table-caption" className="table-wrapper max-h-[560px] overflow-auto">
-          <table className="w-full min-w-[840px] text-left text-xs">
+          <table className="w-full min-w-[740px] text-left text-xs">
             <caption id="logs-table-caption" className="sr-only">{isId ? 'Log audit verifikasi' : 'Verification audit logs'}</caption>
             <thead className="sticky top-0 z-20 bg-[#f3ede3] dark:bg-[#1c1916]">
               <tr className="text-xs font-medium text-[#635b50] dark:text-[#948b7e] border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
-                <th scope="col" className="py-2.5 px-4 font-medium">User ID</th>
-                <th scope="col" className="py-2.5 px-3 font-medium">{isId ? 'Status' : 'Status'}</th>
-                <th scope="col" aria-sort={sortState.key === 'risk_score' ? sortState.direction : undefined} className="p-0 font-medium">{sortHeader('risk_score', isId ? 'Skor' : 'Risk score')}</th>
-                <th scope="col" className="py-2.5 px-3 font-medium">{isId ? 'Tanda' : 'Flags'}</th>
-                <th scope="col" className="py-2.5 px-3 font-medium">{isId ? 'Alamat IP' : 'IP address'}</th>
-                <th scope="col" className="py-2.5 px-3 font-medium">{isId ? 'Cocok Dengan' : 'Matched account'}</th>
-                <th scope="col" aria-sort={sortState.key === 'verified_at' ? sortState.direction : undefined} className="p-0 font-medium">{sortHeader('verified_at', isId ? 'Waktu' : 'Timestamp')}</th>
-                <th scope="col" className="sticky right-0 z-10 bg-[#f3ede3] dark:bg-[#1c1916] py-2.5 px-4 font-medium text-right shadow-[-4px_0_8px_-4px_rgba(28,24,20,0.08)]">{isId ? 'Detail' : 'Details'}</th>
+                <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap">User ID</th>
+                <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap">{isId ? 'Status' : 'Status'}</th>
+                <th scope="col" aria-sort={sortState.key === 'risk_score' ? sortState.direction : undefined} className="p-0 font-medium whitespace-nowrap">{sortHeader('risk_score', isId ? 'Skor' : 'Risk score')}</th>
+                <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap">{isId ? 'Tanda' : 'Flags'}</th>
+                <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap">{isId ? 'Alamat IP' : 'IP address'}</th>
+                <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap">{isId ? 'Cocok Dengan' : 'Matched account'}</th>
+                <th scope="col" aria-sort={sortState.key === 'verified_at' ? sortState.direction : undefined} className="p-0 pr-3 font-medium whitespace-nowrap">{sortHeader('verified_at', isId ? 'Waktu' : 'Timestamp')}</th>
+                <th scope="col" className="sticky right-0 z-10 bg-[#f3ede3] dark:bg-[#1c1916] py-2.5 px-3 font-medium text-right whitespace-nowrap shadow-[-4px_0_8px_-4px_rgba(28,24,20,0.08)]">{isId ? 'Detail' : 'Details'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
               {groupedLogs.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-10 text-center text-[#635b50] dark:text-[#948b7e]">
-                    <p>{isId ? 'Tidak ada catatan verifikasi yang cocok dengan filter ini.' : 'No verification records match these filters.'}</p>
-                    {hasActiveFilters && <button type="button" onClick={clearFilters} className="mt-2 min-h-9 px-3 text-xs font-medium underline underline-offset-2 cursor-pointer">{isId ? 'Hapus filter' : 'Clear filters'}</button>}
+                  <td colSpan="8" className="py-10 px-4 text-center text-[#635b50] dark:text-[#948b7e]">
+                    {hasActiveFilters ? (
+                      <>
+                        <p>{isId ? 'Tidak ada catatan verifikasi yang cocok dengan filter ini.' : 'No verification records match these filters.'}</p>
+                        <button type="button" onClick={clearFilters} className="mt-2 min-h-9 px-3 text-xs font-medium underline underline-offset-2 cursor-pointer">{isId ? 'Hapus filter' : 'Clear filters'}</button>
+                      </>
+                    ) : (
+                      <div className="space-y-2">
+                        <p className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">{isId ? 'Belum ada aktivitas verifikasi' : 'No verification activity yet'}</p>
+                        <p className="text-xs">{isId ? 'Pasang SDK Asterlyth di aplikasi Anda untuk mulai mencatat percobaan login dan pendaftaran.' : 'Install the Asterlyth SDK in your app to start recording signup and login checks.'}</p>
+                        {onNavigateTab && (
+                          <button type="button" onClick={() => onNavigateTab('sdk')} className="mt-1 inline-flex min-h-9 items-center px-3.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium cursor-pointer">
+                            {isId ? 'Buka Panduan SDK' : 'Open SDK Integration'}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ) : groupedLogs.map(group => {

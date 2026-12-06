@@ -80,6 +80,17 @@ export default function App() {
   const passRate = total > 0 ? Math.round(((stats.passed || 0) / total) * 100) : 100;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
+  const handleTabChange = (nextTab) => {
+    if (nextTab === tab) return;
+    if (tab === 'scoring' && d.hasUnsavedPolicy) {
+      const msg = lang === 'id'
+        ? 'Anda memiliki perubahan aturan proteksi yang belum disimpan. Tinggalkan halaman ini tanpa menyimpan?'
+        : 'You have unsaved changes to protection rules. Leave this tab without saving?';
+      if (!window.confirm(msg)) return;
+    }
+    setTab(nextTab);
+  };
+
   return (
     <div className="min-h-screen bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] flex">
       <DashboardSidebar
@@ -89,7 +100,8 @@ export default function App() {
         setActiveId={d.setActiveId}
         activeProject={d.activeProject}
         tab={tab}
-        onSelectTab={setTab}
+        onSelectTab={handleTabChange}
+        hasUnsavedPolicy={d.hasUnsavedPolicy}
         onNewProject={() => d.setShowNewModal(true)}
         onOpenProjectSettings={() => d.setShowProjectModal(true)}
         onOpenAccountSettings={() => d.setShowAccountModal(true)}
@@ -243,7 +255,7 @@ export default function App() {
                   setAnalyticsDays={d.setAnalyticsDays}
                   projectLoading={d.projectLoading}
                   onSelectLog={d.setSelectedLog}
-                  onSelectTab={setTab}
+                  onSelectTab={handleTabChange}
                   onLaunchTest={d.handleLaunchTest}
                 />
               )}
@@ -312,6 +324,7 @@ export default function App() {
                   exportingLogs={d.exportingLogs}
                   onExportCsv={d.exportLogsCsv}
                   onSelectLog={d.setSelectedLog}
+                  onNavigateTab={handleTabChange}
                 />
               )}
             </div>

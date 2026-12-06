@@ -427,7 +427,9 @@ Body:
                 </div>
                 {deliveries.length === 0 ? (
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {isId ? 'Belum ada pengiriman webhook.' : 'No webhook deliveries recorded yet.'}
+                    {isId
+                      ? 'Belum ada pengiriman webhook. Simpan URL webhook di atas lalu klik Uji Webhook untuk melihat log pengiriman.'
+                      : 'No webhook deliveries recorded yet. Save a webhook URL above and click Test Webhook to see delivery logs here.'}
                   </p>
                 ) : (
                   <div className="overflow-x-auto max-h-60 overflow-y-auto rounded-md border border-zinc-200 dark:border-zinc-800">

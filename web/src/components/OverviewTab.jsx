@@ -304,9 +304,23 @@ export function OverviewTab({
               ))}
             </div>
           ) : logs.length === 0 ? (
-            <p className="text-xs text-[#635b50] dark:text-[#948b7e] py-10 px-5 text-center">
-              {isId ? 'Belum ada catatan verifikasi.' : 'No verification events recorded yet.'}
-            </p>
+            <div className="py-10 px-5 text-center space-y-2">
+              <p className="text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">
+                {isId ? 'Belum ada catatan verifikasi.' : 'No verification events recorded yet.'}
+              </p>
+              <p className="text-xs text-[#635b50] dark:text-[#948b7e]">
+                {isId ? 'Hubungkan SDK untuk mulai memantau lalu lintas.' : 'Connect the SDK to start monitoring traffic.'}
+              </p>
+              {onSelectTab && (
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('sdk')}
+                  className="mt-1 inline-flex min-h-8 items-center px-3 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] transition-colors cursor-pointer"
+                >
+                  {isId ? 'Buka Integrasi SDK' : 'Open SDK Integration'}
+                </button>
+              )}
+            </div>
           ) : (
             <ul className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
               {logs.slice(0, 6).map(item => {
