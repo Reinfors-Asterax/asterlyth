@@ -9,7 +9,7 @@ const { createDashboardRouter } = require('./routes/dashboardRoutes');
 const { createAdminRouter } = require('./routes/adminRoutes');
 const { createMailer } = require('../services/mailer');
 
-function createRateLimiter({ db, keySecret, windowMs, max, prefix }) {
+function createRateLimiter({ db, keySecret, windowMs, max, prefix, shouldSkip = null }) {
   const useMemoryFastPath = prefix === 'gateway' || prefix === 'apiv1';
   const memBuckets = useMemoryFastPath ? new Map() : null;
   const MAX_MEM_BUCKETS = 10000;
@@ -21,6 +21,13 @@ function createRateLimiter({ db, keySecret, windowMs, max, prefix }) {
   }
 
   return async (req, res, next) => {
+    if (typeof shouldSkip === 'function') {
+      try {
+        if (await shouldSkip(req)) return next();
+      } catch {
+        // fail closed into rate limiting
+      }
+    }
     const now = Date.now();
     const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
     const key = crypto.createHmac('sha256', keySecret).update(`${prefix}:${ip}`).digest('hex');
@@ -235,7 +242,27 @@ function createApp({
   app.use('/api/gateway', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 90, prefix: 'gateway' }));
   app.use('/api/v1', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 180, prefix: 'apiv1' }));
   app.use('/api/dashboard/auth/login', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 20, prefix: 'auth_login' }));
-  app.use('/api/dashboard/auth/register', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'auth_register' }));
+  app.use('/api/dashboard/auth/register', createRateLimiter({
+    db,
+    keySecret: rateLimitKeySecret,
+    windowMs: 15 * 60_000,
+    max: 10,
+    prefix: 'auth_register',
+    shouldSkip: async (req) => {
+      const ip = String(req.ip || req.socket?.remoteAddress || '').replace(/^::ffff:/i, '');
+      const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : null;
+      const inviteToken = req.body?.inviteToken ? String(req.body.inviteToken).trim() : '';
+      if (inviteToken && typeof db.findValidProjectInvite === 'function') {
+        const invite = await db.findValidProjectInvite(inviteToken);
+        if (invite && (!email || String(invite.email || '').toLowerCase() === email)) return true;
+      }
+      if (typeof db.isPlatformAllowlisted === 'function') {
+        const hit = await db.isPlatformAllowlisted({ email, ip });
+        if (hit) return true;
+      }
+      return false;
+    }
+  }));
   app.use('/api/dashboard/auth/forgot-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'forgot_pw' }));
   app.use('/api/dashboard/auth/reset-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'reset_pw' }));
   app.use('/api/dashboard/auth/change-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 15, prefix: 'change_pw' }));

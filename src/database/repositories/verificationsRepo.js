@@ -270,8 +270,8 @@ function createVerificationsRepo(db) {
     await db.execute('UPDATE verifications SET user_id = ? WHERE id = ? AND site_id = ?', [String(userId), verificationId, siteId]);
   }
 
-  async function deleteVerificationsByUser(siteId, userId, legacyUserId = null) {
-    const userIds = [...new Set([String(userId || '').trim(), String(legacyUserId || '').trim()].filter(Boolean))];
+  async function deleteVerificationsByUser(siteId, ...userIdVariants) {
+    const userIds = [...new Set(userIdVariants.map(v => String(v || '').trim()).filter(Boolean))];
     if (!userIds.length) return 0;
     const placeholders = userIds.map(() => '?').join(', ');
     const res = await db.execute(`DELETE FROM verifications WHERE site_id = ? AND user_id IN (${placeholders})`, [siteId, ...userIds]);

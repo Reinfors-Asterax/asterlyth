@@ -19,6 +19,7 @@ import {
   SecretRevealModal
 } from './components/DashboardModals';
 import { ToastRegion } from './components/ToastRegion';
+import { PageLoader } from './components/PageLoader';
 
 export default function App() {
   const [tab, setTab] = useState('overview');
@@ -45,34 +46,31 @@ export default function App() {
     };
   }, [d.analytics]);
 
-  if (d.booting) {
+  if (d.booting || !d.developer) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#faf7f2] dark:bg-[#141210] text-[#635b50] dark:text-[#948b7e] text-xs font-mono">
-        {lang === 'id' ? 'Memuat Asterlyth...' : 'Loading Asterlyth...'}
-      </div>
-    );
-  }
-
-  if (!d.developer) {
-    return (
-      <AuthScreen
-        lang={lang}
-        setLang={setLang}
-        theme={theme}
-        toggleTheme={toggleTheme}
-        authMode={d.authMode}
-        setAuthMode={d.setAuthMode}
-        authForm={d.authForm}
-        setAuthForm={d.setAuthForm}
-        authError={d.authError}
-        setAuthError={d.setAuthError}
-        authNotice={d.authNotice}
-        setAuthNotice={d.setAuthNotice}
-        authLoading={d.authLoading}
-        authSiteKey={d.authSiteKey}
-        verificationRequired={d.verificationRequired}
-        onSubmit={d.handleAuthSubmit}
-      />
+      <>
+        <PageLoader active={d.booting} lang={lang} label={t.common?.loading} />
+        {!d.booting && (
+          <AuthScreen
+            lang={lang}
+            setLang={setLang}
+            theme={theme}
+            toggleTheme={toggleTheme}
+            authMode={d.authMode}
+            setAuthMode={d.setAuthMode}
+            authForm={d.authForm}
+            setAuthForm={d.setAuthForm}
+            authError={d.authError}
+            setAuthError={d.setAuthError}
+            authNotice={d.authNotice}
+            setAuthNotice={d.setAuthNotice}
+            authLoading={d.authLoading}
+            authSiteKey={d.authSiteKey}
+            verificationRequired={d.verificationRequired}
+            onSubmit={d.handleAuthSubmit}
+          />
+        )}
+      </>
     );
   }
 
@@ -94,7 +92,9 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] flex">
+    <>
+      <PageLoader active={d.booting} lang={lang} label={t.common?.loading} />
+      <div className="min-h-screen bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] flex">
       <DashboardSidebar
         developer={d.developer}
         projects={d.projects}
@@ -412,6 +412,7 @@ export default function App() {
         toast={d.toast}
         onDismiss={() => d.setToast(null)}
       />
-    </div>
+      </div>
+    </>
   );
 }

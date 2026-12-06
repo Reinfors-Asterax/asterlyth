@@ -64,7 +64,24 @@ function isDisposableEmail(email) {
   return false;
 }
 
+async function isEmailBlockedAsDisposable(email, db, { inviteToken = null } = {}) {
+  if (!isDisposableEmail(email)) return false;
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (inviteToken && typeof db?.findValidProjectInvite === 'function') {
+    const invite = await db.findValidProjectInvite(inviteToken);
+    if (invite && String(invite.email || '').toLowerCase() === cleanEmail) {
+      return false;
+    }
+  }
+  if (typeof db?.isPlatformAllowlisted === 'function') {
+    const hit = await db.isPlatformAllowlisted({ email: cleanEmail });
+    if (hit) return false;
+  }
+  return true;
+}
+
 module.exports = {
   DISPOSABLE_DOMAINS,
-  isDisposableEmail
+  isDisposableEmail,
+  isEmailBlockedAsDisposable
 };

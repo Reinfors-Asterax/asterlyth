@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useId, useState } from 'react';
 import { ChevronDown, Copy, Eye, EyeOff, RefreshCw, Send } from 'lucide-react';
 import { CustomSelect } from './ui/CustomSelect';
+import { TRANSLATIONS } from '../lib/i18n';
+import { TeamAndScopesCard } from './TeamAndScopesCard';
 
 export function SdkTab({
   lang = 'en',
@@ -17,10 +19,12 @@ export function SdkTab({
   notify
 }) {
   const isId = lang === 'id';
+  const blindCopy = (TRANSLATIONS[lang] || TRANSLATIONS.en).sdkBlindIds || TRANSLATIONS.en.sdkBlindIds;
   const [showSecret, setShowSecret] = useState(false);
   const [showWebhookSecret, setShowWebhookSecret] = useState(false);
   const [docTab, setDocTab] = useState('vibecoder');
   const [stack, setStack] = useState('nextjs');
+  const [blindIdsMode, setBlindIdsMode] = useState(false);
   const [deliveries, setDeliveries] = useState([]);
   const [deliveriesLoading, setDeliveriesLoading] = useState(false);
   const [retryingId, setRetryingId] = useState(null);
@@ -88,7 +92,7 @@ export function SdkTab({
   method="POST"
   data-asterlyth-protect
   data-site-key="${siteKey}"
-  data-base-url="${origin}"
+  data-base-url="${origin}"${blindIdsMode ? `\n  data-blind-ids="true"\n  data-user-id="user_123"` : ''}
   data-asterlyth-action="register">
   <input type="email" name="email" required />
   <button type="submit">Create Account</button>
@@ -97,7 +101,7 @@ export function SdkTab({
   const programmaticSnippet = `// Programmatic JS SDK (e.g. React / Next.js / SPA)
 const { verificationToken } = await window.Asterlyth.verify({
   baseUrl: '${origin}',
-  siteKey: '${siteKey}',
+  siteKey: '${siteKey}',${blindIdsMode ? `\n  userId: user.id,\n  blindIds: true, // sends bld_sha256(siteKey + ":" + userId)` : ''}
   action: 'register' // 'register' | 'login' | 'generic'
 });`;
 
@@ -106,7 +110,7 @@ const { verificationToken } = await window.Asterlyth.verify({
 <!-- Use data-mode="interactive" for click-to-verify consent-first mode -->
 <div class="asterlyth-widget"
   data-sitekey="${siteKey}"
-  data-baseurl="${origin}"
+  data-baseurl="${origin}"${blindIdsMode ? `\n  data-blind-ids="true"\n  data-user-id="user_123"` : ''}
   data-mode="managed"
   data-theme="auto"
   data-lang="auto">
@@ -518,6 +522,8 @@ Body:
 }`}
           </pre>
         </section>
+
+        <TeamAndScopesCard lang={lang} activeProject={activeProject} notify={notify} />
       </div>
 
       {/* Right 7/12: Tabbed SDK Integration */}
@@ -588,6 +594,27 @@ Body:
 
         {docTab === 'enterprise' && (
           <div className="space-y-4">
+            <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#faf7f2] dark:bg-[#141210] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={blindIdsMode}
+                onChange={e => setBlindIdsMode(e.target.checked)}
+                className="mt-0.5 accent-[#156946] cursor-pointer"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">
+                    {blindCopy.toggleLabel}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-[#156946]/12 dark:bg-[#4cc38a]/15 font-mono text-[10px] text-[#156946] dark:text-[#4cc38a]">
+                    {blindCopy.badge}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#635b50] dark:text-[#948b7e] mt-0.5 leading-relaxed">
+                  {blindCopy.toggleDesc}
+                </p>
+              </div>
+            </label>
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">1. Zero-Code Drop-In Form Guard (Fastest)</p>

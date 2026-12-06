@@ -17,28 +17,48 @@ export default function LegalPage({ doc = 'privacy' }) {
   useEffect(() => {
     setActiveId(content.sections[0]?.id || 'section-1');
     setMobileTocOpen(false);
-  }, [doc, content.sections]);
+  }, [doc, lang, content.sections]);
 
   useEffect(() => {
     const ids = content.sections.map((s, idx) => s.id || `section-${idx + 1}`);
-    const elements = ids.map(id => document.getElementById(id)).filter(Boolean);
-    if (!elements.length || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!ids.length || typeof window === 'undefined') return undefined;
 
-    const observer = new IntersectionObserver(
-      entries => {
-        const visible = entries
-          .filter(e => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]?.target?.id) {
-          setActiveId(visible[0].target.id);
+    let rafId = 0;
+
+    const updateActiveSection = () => {
+      rafId = 0;
+      const docEl = document.documentElement;
+      if (window.innerHeight + window.scrollY >= docEl.scrollHeight - 24) {
+        setActiveId(ids[ids.length - 1]);
+        return;
+      }
+
+      let current = ids[0];
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= 140) {
+          current = id;
         }
-      },
-      { rootMargin: '-96px 0px -65% 0px', threshold: 0 }
-    );
+      }
+      setActiveId(current);
+    };
 
-    for (const el of elements) observer.observe(el);
-    return () => observer.disconnect();
-  }, [content.sections]);
+    const onScrollOrResize = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(updateActiveSection);
+    };
+
+    updateActiveSection();
+    window.addEventListener('scroll', onScrollOrResize, { passive: true });
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScrollOrResize);
+      window.removeEventListener('resize', onScrollOrResize);
+    };
+  }, [doc, lang, content.sections]);
 
   return (
     <div className="min-h-screen bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] flex flex-col">
@@ -126,13 +146,20 @@ export default function LegalPage({ doc = 'privacy' }) {
                     <li key={anchor}>
                       <a
                         href={`#${anchor}`}
+                        onClick={() => setActiveId(anchor)}
                         aria-current={isActive ? 'location' : undefined}
-                        className={`block py-1 pl-2.5 border-l-2 text-xs transition-colors leading-snug ${
+                        className={`relative block py-1 pl-3 text-xs transition-colors duration-200 leading-snug ${
                           isActive
-                            ? 'border-[#156946] dark:border-[#4cc38a] text-[#156946] dark:text-[#4cc38a] font-medium'
-                            : 'border-transparent text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+                            ? 'text-[#156946] dark:text-[#4cc38a] font-medium'
+                            : 'text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
                         }`}
                       >
+                        <span
+                          aria-hidden="true"
+                          className={`absolute left-0 top-1 bottom-1 w-[2px] rounded-full bg-[#156946] dark:bg-[#4cc38a] transition-all duration-200 origin-center ${
+                            isActive ? 'opacity-100 scale-y-100' : 'opacity-0 scale-y-50'
+                          }`}
+                        />
                         {section.heading}
                       </a>
                     </li>
@@ -173,8 +200,8 @@ export default function LegalPage({ doc = 'privacy' }) {
           </aside>
 
           {/* Right Reading Column */}
-          <article className="min-w-0 space-y-8">
-            <header className="space-y-3 pb-7 border-b border-[#1c1814]/12 dark:border-[#f3ede2]/12">
+          <article key={`${doc}-${lang}`} className="min-w-0 space-y-8">
+            <header className="ast-legal-enter space-y-3 pb-7 border-b border-[#1c1814]/12 dark:border-[#f3ede2]/12">
               <p className="text-xs font-mono text-[#635b50] dark:text-[#948b7e]">{t.legal.lastUpdated}</p>
               <h1 className="landing-section-title font-serif font-normal text-[#1c1814] dark:text-[#f3ede2]">
                 {content.title}
@@ -194,36 +221,47 @@ export default function LegalPage({ doc = 'privacy' }) {
               >
                 <span className="font-mono text-[#635b50] dark:text-[#948b7e]">{t.legal.tocLabel}</span>
                 <ChevronDown
-                  className={`w-4 h-4 text-[#635b50] dark:text-[#948b7e] transition-transform ${mobileTocOpen ? 'rotate-180' : ''}`}
+                  className={`w-4 h-4 text-[#635b50] dark:text-[#948b7e] transition-transform duration-[180ms] ease-out ${mobileTocOpen ? 'rotate-180' : ''}`}
                   strokeWidth={1.5}
                   aria-hidden="true"
                 />
               </button>
-              {mobileTocOpen && (
-                <ol className="px-4 pb-3 pt-1 space-y-1.5 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10">
-                  {content.sections.map((section, idx) => {
-                    const anchor = section.id || `section-${idx + 1}`;
-                    return (
-                      <li key={anchor}>
-                        <a
-                          href={`#${anchor}`}
-                          onClick={() => setMobileTocOpen(false)}
-                          className="block py-1 text-xs text-[#574f45] dark:text-[#b8afa2] hover:text-[#156946] dark:hover:text-[#4cc38a]"
-                        >
-                          {section.heading}
-                        </a>
-                      </li>
-                    );
-                  })}
-                </ol>
-              )}
+              <div
+                aria-hidden={!mobileTocOpen}
+                className={`grid transition-[grid-template-rows,opacity] duration-[180ms] ease-out ${
+                  mobileTocOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <ol className="px-4 pb-3 pt-1 space-y-1.5 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+                    {content.sections.map((section, idx) => {
+                      const anchor = section.id || `section-${idx + 1}`;
+                      return (
+                        <li key={anchor}>
+                          <a
+                            href={`#${anchor}`}
+                            tabIndex={mobileTocOpen ? 0 : -1}
+                            onClick={() => {
+                              setActiveId(anchor);
+                              setMobileTocOpen(false);
+                            }}
+                            className="block py-1 text-xs text-[#574f45] dark:text-[#b8afa2] hover:text-[#156946] dark:hover:text-[#4cc38a] transition-colors duration-200"
+                          >
+                            {section.heading}
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              </div>
             </div>
 
             {/* At a Glance Summary Card */}
             {Array.isArray(content.summaryItems) && content.summaryItems.length > 0 && (
               <section
                 aria-label={content.summaryTitle}
-                className="max-w-[65ch] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#fffdf9] dark:bg-[#1c1916] p-5 space-y-3"
+                className="ast-legal-enter-delay-1 max-w-[65ch] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#fffdf9] dark:bg-[#1c1916] p-5 space-y-3"
               >
                 <div className="flex items-center gap-2 text-xs font-mono text-[#156946] dark:text-[#4cc38a]">
                   <ShieldCheck className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
@@ -240,14 +278,14 @@ export default function LegalPage({ doc = 'privacy' }) {
               </section>
             )}
 
-            <div className="max-w-[65ch]">
+            <div className="ast-legal-enter-delay-2 max-w-[65ch]">
               {content.sections.map((section, idx) => {
                 const anchor = section.id || `section-${idx + 1}`;
                 return (
                   <section
                     key={anchor}
                     id={anchor}
-                    className={`py-8 ${idx === 0 ? 'pt-0' : 'border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10'} last:pb-0 space-y-3 scroll-mt-24`}
+                    className={`py-8 ${idx === 0 ? 'pt-0' : 'border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10'} last:pb-0 space-y-3 scroll-mt-28`}
                   >
                     <h2 className="font-serif font-normal text-xl sm:text-2xl leading-[1.2] text-[#1c1814] dark:text-[#f3ede2]">
                       {section.heading}

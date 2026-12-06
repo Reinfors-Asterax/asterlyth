@@ -52,6 +52,16 @@ function maskApiKey(key) {
   return `${raw.slice(0, 15)}••••${raw.slice(-4)}`;
 }
 
+const VALID_API_SCOPES = ['*', 'live_verify', 'read_only_analytics', 'erasure_only'];
+
+function parseApiKeyScopes(raw) {
+  if (!raw) return ['*'];
+  const arr = Array.isArray(raw) ? raw : safeJsonParse(raw, null);
+  if (!Array.isArray(arr) || arr.length === 0) return ['*'];
+  const cleaned = [...new Set(arr.map(s => String(s || '').trim()).filter(s => VALID_API_SCOPES.includes(s)))];
+  return cleaned.length > 0 ? cleaned : ['*'];
+}
+
 function formatApiKeyRow(row, { includeSecrets = false } = {}) {
   if (!row) return null;
   return {
@@ -64,8 +74,10 @@ function formatApiKeyRow(row, { includeSecrets = false } = {}) {
     hasWebhookSecret: Boolean(row.webhook_secret),
     webhookSecret: includeSecrets ? row.webhook_secret : null,
     settings: safeJsonParse(row.settings_json, {}),
+    scopes: parseApiKeyScopes(row.scopes),
     status: row.status,
     revokedBy: row.revoked_by || null,
+    role: row.member_role || (row.developer_id ? 'owner' : null),
     createdAt: row.created_at
   };
 }
@@ -99,6 +111,8 @@ module.exports = {
   generateApiKey,
   generateSiteKey,
   generateWebhookSecret,
+  VALID_API_SCOPES,
+  parseApiKeyScopes,
   formatApiKeyRow,
   formatDeveloperRow
 };
