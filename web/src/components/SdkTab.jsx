@@ -172,12 +172,12 @@ const result = await asterlyth.getSession(session.sessionId);`;
 
   const stackGuide =
     stack === 'nextjs'
-      ? 'My app uses Next.js / React. Load the script with next/script (strategy="afterInteractive") or in a client component, call window.Asterlyth.verify({ baseUrl, siteKey, action: "register" | "login" }) on submit (or use <form data-asterlyth-protect>), and verify the token inside my API route or Server Action.'
+      ? 'My app uses Next.js / React. Load the script with next/script (strategy="afterInteractive") or in a client component, call window.Asterlyth.verify({ baseUrl, siteKey, action: "register" }) on signup submit (or use <form data-asterlyth-protect>), and verify the token inside my API route or Server Action.'
       : stack === 'express'
-        ? 'My app uses Express / Node.js. Add the <script> and <form data-asterlyth-protect data-site-key="..." data-asterlyth-action="register"> to my auth HTML form, then verify req.body.asterlyth_token on POST before creating the account.'
-        : 'Add the <script> and <form data-asterlyth-protect data-site-key="..." data-asterlyth-action="register"> to my auth form, then verify the submitted asterlyth_token field on my backend using standard HTTP POST.';
+        ? 'My app uses Express / Node.js. Add the <script> and <form data-asterlyth-protect data-site-key="..." data-asterlyth-action="register"> to my signup HTML form, then verify req.body.asterlyth_token on POST before creating the account.'
+        : 'Add the <script> and <form data-asterlyth-protect data-site-key="..." data-asterlyth-action="register"> to my signup form, then verify the submitted asterlyth_token field on my backend using standard HTTP POST.';
 
-  const aiPrompt = `Integrate ASTERLYTH anti-alt, bot, and VPN verification into my signup/login forms.
+  const aiPrompt = `Integrate ASTERLYTH anti-alt, bot, and VPN verification into my signup forms.
 
 ${stackGuide}
 
@@ -203,7 +203,7 @@ const { verificationToken } = await window.Asterlyth.verify({
   action: 'register' // 'register' | 'login' | 'generic'
 });
 
-3. Backend verification before completing signup/login:
+3. Backend verification before completing signup:
 Send POST ${origin}/api/v1/siteverify
 Headers:
   Authorization: Bearer \${process.env.ASTERLYTH_API_KEY}
@@ -212,9 +212,10 @@ Body:
   { "token": submittedToken, "userId": userIdOrEmailHash }
 
 4. Handle the JSON response ({ success, valid, status, passed, riskScore, flags, reasons }):
-- If !res.ok or !data.valid or data.status === "blocked": reject with HTTP 403.
+- If !res.ok or !data.valid or data.status === "blocked": reject signup with HTTP 403.
 - If data.status === "review": require extra verification (e.g. email OTP / 2FA) or log data.reasons for review.
-- If data.status === "passed": allow auth flow to proceed.`;
+- If data.status === "passed": allow signup to proceed.
+- Note for login forms: if you also protect login with action: "login", prefer step-up 2FA/OTP on "review"/"blocked" instead of hard-locking out the account owner.`;
 
   const envBlock = `ASTERLYTH_BASE_URL=${origin}\nASTERLYTH_SITE_KEY=${siteKey}\nASTERLYTH_API_KEY=${safeApiKey}`;
 
