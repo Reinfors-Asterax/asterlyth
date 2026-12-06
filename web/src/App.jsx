@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, ExternalLink, Menu, Plus, Shield } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Mail, Menu, Plus, Shield } from 'lucide-react';
 import { useColorScheme } from './lib/theme';
-import { useLanguage } from './lib/i18n';
+import { TRANSLATIONS, useLanguage } from './lib/i18n';
 import { useDashboard } from './hooks/useDashboard';
 import { ALL_NAV_ITEMS, DashboardSidebar } from './components/DashboardSidebar';
 import { AuthScreen } from './components/AuthScreen';
@@ -25,6 +25,7 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { theme, toggleTheme } = useColorScheme();
   const { lang, setLang } = useLanguage();
+  const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
   const d = useDashboard();
 
   const { barSeries, riskSeries, riskLabels, threatSeries } = useMemo(() => {
@@ -68,6 +69,8 @@ export default function App() {
         authNotice={d.authNotice}
         setAuthNotice={d.setAuthNotice}
         authLoading={d.authLoading}
+        authSiteKey={d.authSiteKey}
+        verificationRequired={d.verificationRequired}
         onSubmit={d.handleAuthSubmit}
       />
     );
@@ -154,8 +157,10 @@ export default function App() {
             )}
             <button
               type="button"
+              disabled={!d.developer?.emailVerified}
+              title={!d.developer?.emailVerified ? t.emailVerification.gateNotice : undefined}
               onClick={() => d.setShowNewModal(true)}
-              className="inline-flex items-center gap-1.5 h-[38px] px-3.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white text-[#faf7f2] dark:text-[#141210] text-xs font-medium transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-[38px] px-3.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-xs font-medium transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
               <span>{lang === 'id' ? 'Proyek Baru' : 'New Project'}</span>
@@ -164,6 +169,29 @@ export default function App() {
         </header>
 
         <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-7">
+          {d.developer && !d.developer.emailVerified && (
+            <div
+              role="status"
+              className="mb-6 rounded-[12px] border border-[#b45309]/25 dark:border-[#fbbf24]/30 bg-[#b45309]/8 dark:bg-[#fbbf24]/10 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5 text-xs text-[#92400e] dark:text-[#fde68a]">
+                <Mail className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
+                <div className="space-y-0.5">
+                  <p className="font-semibold">{t.emailVerification.bannerTitle}</p>
+                  <p className="opacity-90">{t.emailVerification.bannerBody}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={d.resendingVerification}
+                onClick={d.handleResendVerification}
+                className="shrink-0 h-8 px-3 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:opacity-90 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {d.resendingVerification ? t.emailVerification.resendingButton : t.emailVerification.resendButton}
+              </button>
+            </div>
+          )}
+
           {d.developer?.deleteScheduledAt && (
             <div
               role="alert"
@@ -227,8 +255,10 @@ export default function App() {
               </p>
               <button
                 type="button"
+                disabled={!d.developer?.emailVerified}
+                title={!d.developer?.emailVerified ? t.emailVerification.gateNotice : undefined}
                 onClick={() => d.setShowNewModal(true)}
-                className="inline-flex items-center gap-1.5 min-h-10 px-4 py-2 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-10 px-4 py-2 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" strokeWidth={1.5} />
                 {lang === 'id' ? 'Proyek Situs Baru' : 'New Website Project'}

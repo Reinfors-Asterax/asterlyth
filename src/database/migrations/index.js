@@ -5,8 +5,9 @@ const keyRevocationGuard = require('./004_key_revocation_guard');
 const webhookDeliveries = require('./005_webhook_deliveries');
 const hotPathIndexes = require('./006_hot_path_indexes');
 const adminAbuseFlags = require('./007_admin_abuse_flags');
+const developerEmailVerification = require('./008_developer_email_verification');
 
-const MIGRATIONS = [initialSchema, fingerprintSubhashes, subnetVelocity, keyRevocationGuard, webhookDeliveries, hotPathIndexes, adminAbuseFlags];
+const MIGRATIONS = [initialSchema, fingerprintSubhashes, subnetVelocity, keyRevocationGuard, webhookDeliveries, hotPathIndexes, adminAbuseFlags, developerEmailVerification];
 
 async function runMigrations(adapter) {
   await adapter.exec(`

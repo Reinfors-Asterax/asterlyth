@@ -5,7 +5,10 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node --watch src/index.js",
+    "dev": "node scripts/dev-local.js",
+    "dev:all": "node scripts/dev-local.js",
+    "dev:local": "node scripts/dev-local.js",
+    "dev:api": "node --watch src/index.js",
     "build:web": "npm --prefix web run build",
     "dev:web": "npm --prefix web run dev",
     "test": "node --test",

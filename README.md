@@ -49,23 +49,22 @@ test/                          # Node built-in test runner suites (node --test)
 
 Requires **Node.js 22**.
 
+### Quick 3-Step Local Development (with Vercel Env)
+
 ```bash
-# 1. Install backend and frontend dependencies
-npm install
-npm --prefix web install
+# 1. Pull environment variables from Vercel (creates .env.local)
+vercel env pull
 
-# 2. Configure environment variables
+# 2. Or create a local .env (use DB_TYPE=sqlite if not connecting to MariaDB)
 cp .env.example .env
-# Edit .env: set SESSION_SECRET, and set DB_TYPE=sqlite if you don't want to run MariaDB locally.
 
-# 3. Build the React frontend (served by Express from web/dist)
-npm run build:web
-
-# 4. Start the server
-npm run dev
+# 3. Start backend (:3000) + Vite dev server (:5173) together
+npm run dev:local
 ```
 
-For active frontend work, run `npm run dev` in one terminal and `npm run dev:web` in another (Vite proxies API calls or serves on its dev port).
+Open `http://localhost:5173/dashboard` (Vite proxies `/api`, `/sdk`, and `/health` to the local Express server).
+
+For production-style single-server runs (Express serving built `web/dist`), run `npm run build:web` then `npm start`.
 
 ### Running Tests
 

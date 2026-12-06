@@ -1,15 +1,28 @@
-import { defineConfig } from 'vite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  server: {
-    port: 5173,
-    proxy: {
-      '/api': 'http://localhost:3000',
-      '/sdk': 'http://localhost:3000',
-      '/verify': 'http://localhost:3000'
+export default defineConfig(({ mode }) => {
+  const rootEnvDir = path.resolve(import.meta.dirname, '..');
+  const env = loadEnv(mode, rootEnvDir, '');
+  const backendPort = Number(env.PORT || process.env.PORT) || 3000;
+  const backendOrigin = `http://127.0.0.1:${backendPort}`;
+
+  return {
+    root: fs.realpathSync.native(import.meta.dirname),
+    plugins: [react(), tailwindcss()],
+    resolve: {
+      dedupe: ['react', 'react-dom']
+    },
+    server: {
+      port: 5173,
+      proxy: {
+        '/api': backendOrigin,
+        '/sdk': backendOrigin,
+        '/health': backendOrigin
+      }
     }
-  }
+  };
 });

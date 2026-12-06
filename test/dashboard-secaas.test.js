@@ -84,6 +84,8 @@ test('Developer Auth, SecaaS Dashboard, and Custom Scoring Weights', async () =>
       body: JSON.stringify({ name: 'Alice Dev', email: 'alice@example.com', password: 'password123' })
     });
     assert.equal(regRes.status, 201);
+    const { developer: aliceDev } = await regRes.json();
+    await db.markDeveloperEmailVerified(aliceDev.id);
     const cookie = regRes.headers.get('set-cookie').split(';')[0];
 
     // 3. Duplicate registration fails
@@ -355,6 +357,8 @@ test('Dashboard analytics, profile/password update, allowedOrigins CORS, paginat
       body: JSON.stringify({ name: 'Carol Dev', email: 'carol@example.com', password: 'password123' })
     });
     assert.equal(regRes.status, 201);
+    const { developer: carolDev } = await regRes.json();
+    await db.markDeveloperEmailVerified(carolDev.id);
     let cookie = regRes.headers.get('set-cookie').split(';')[0];
 
     // Update display name
@@ -444,7 +448,8 @@ test('Dashboard auth PoW blocks missing/replayed challenges and accepts valid so
     verificationService,
     checkVpn,
     sessionSecret: 'test-pow-auth-secret',
-    requireAuthPow: true
+    requireAuthPow: true,
+    requireAuthVerification: false
   });
 
   const server = await new Promise(resolve => {

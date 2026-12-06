@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('../src/config/loadEnv').loadEnv();
 const { loadConfig } = require('../src/config/runtimeConfig');
 const { createDatabase } = require('../src/database/db');
 const { createVpnChecker } = require('../src/services/vpnDetector');

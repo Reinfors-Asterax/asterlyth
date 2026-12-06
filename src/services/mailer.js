@@ -135,6 +135,32 @@ function createMailer({ resendApiKey = '', emailFrom = '', baseUrl = '' } = {}) 
 </html>`;
   }
 
+  async function sendEmailVerification({ to, name, verifyUrl }) {
+    const recipient = String(to || '').trim();
+    if (!recipient || !verifyUrl) return { delivered: false, mode: 'noop' };
+
+    const safeName = escapeHtml(name || 'Developer');
+    const html = renderBrandedCard({
+      badgeText: 'Email Verification',
+      badgeBg: '#ecfdf3',
+      badgeColor: '#156946',
+      badgeBorder: '#abefc6',
+      title: 'Verify your ASTERLYTH email address',
+      bodyHtml: `<p style="margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: #3f3a34;">Hi ${safeName},</p><p style="margin: 0 0 16px; font-size: 14px; line-height: 1.5; color: #3f3a34;">Confirm your email address to activate project and API key creation in your ASTERLYTH developer dashboard.</p><p style="margin: 0 0 16px; font-size: 12px; color: #635b50; word-break: break-all;">Or copy this link: ${escapeHtml(verifyUrl)}</p>`,
+      actionUrl: verifyUrl,
+      actionLabel: 'Verify Email Address',
+      footerNote: 'This verification link expires in 24 hours. If you did not create an ASTERLYTH account, you can safely ignore this email.'
+    });
+
+    return sendEmail({
+      to: recipient,
+      subject: 'Verify your ASTERLYTH email address',
+      html,
+      text: `Hi ${name || 'Developer'},\n\nVerify your ASTERLYTH email address (expires in 24 hours):\n${verifyUrl}\n\nIf you did not create an account, you can safely ignore this email.`,
+      consoleNote: `Email verification link: ${verifyUrl}`
+    });
+  }
+
   async function sendPasswordReset({ to, name, resetUrl }) {
     const recipient = String(to || '').trim();
     if (!recipient || !resetUrl) return { delivered: false, mode: 'noop' };
@@ -302,6 +328,7 @@ function createMailer({ resendApiKey = '', emailFrom = '', baseUrl = '' } = {}) 
   }
 
   return {
+    sendEmailVerification,
     sendPasswordReset,
     sendAccountDeletionNotice,
     sendAccountDeletionCancelled,

@@ -78,6 +78,7 @@ function formatDeveloperRow(row) {
     id: row.id,
     name: row.name,
     email: row.email,
+    emailVerified: Boolean(row.email_verified),
     status: row.status || 'active',
     suspendedAt: row.suspended_at || null,
     suspendedReason: row.suspended_reason || null,

@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const { ADMIN_COOKIE_NAME, ADMIN_SESSION_TTL_MS, signAdminSession } = require('../adminSession');
 const { DEFAULT_SCORING_WEIGHTS, resolveWeights } = require('../../services/browserSignalValidation');
 const { assertPublicWebhookDestination, validateWebhookUrlSyntax, pinnedFetch } = require('../../services/urlSafety');
+const { isDisposableEmail } = require('../../services/disposableEmail');
 
 const SESSION_COOKIE_NAME = 'asterlyth_dev_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -82,6 +83,7 @@ function createDashboardRouter({
   mailer = null,
   allowRegistration = true,
   requireAuthPow = process.env.NODE_ENV !== 'test',
+  requireAuthVerification = requireAuthPow,
   authPowDifficulty = 3,
   isProduction = String(process.env.NODE_ENV || '').toLowerCase() === 'production'
 }) {
@@ -94,6 +96,20 @@ function createDashboardRouter({
   const sessionKey = deriveDashboardKey(masterSecret, 'session-cookie');
   const authPowKey = deriveDashboardKey(masterSecret, 'auth-pow');
   const usedAuthChallenges = new Set();
+
+  function isLoopbackHost(hostHeader) {
+    const clean = String(hostHeader || '').split(',')[0].trim().toLowerCase();
+    const hostname = clean.startsWith('[')
+      ? clean.slice(1, clean.indexOf(']') > -1 ? clean.indexOf(']') : undefined)
+      : clean.split(':')[0];
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+  }
+
+  function shouldUseSecureCookie(req) {
+    if (req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https') return true;
+    if (isLoopbackHost(req.get('host'))) return false;
+    return isProduction;
+  }
 
   // Defense-in-depth CSRF check on mutating dashboard requests (complements SameSite=Lax cookies)
   router.use((req, res, next) => {
@@ -108,7 +124,8 @@ function createDashboardRouter({
         const originHost = new URL(originHeader).host.toLowerCase();
         const requestHost = String(req.get('host') || '').split(',')[0].trim().toLowerCase();
         const configuredHost = getBaseUrl ? new URL(getBaseUrl(req)).host.toLowerCase() : '';
-        if (originHost !== requestHost && (!configuredHost || originHost !== configuredHost)) {
+        const bothLoopback = isLoopbackHost(originHost) && isLoopbackHost(requestHost);
+        if (!bothLoopback && originHost !== requestHost && (!configuredHost || originHost !== configuredHost)) {
           return res.status(403).json({ success: false, error: 'Invalid request origin.' });
         }
       } catch {
@@ -138,6 +155,123 @@ function createDashboardRouter({
     } catch {
       return null;
     }
+  }
+
+  let cachedSelfVerifyProject = null;
+
+  async function ensureSelfVerifyProject() {
+    if (cachedSelfVerifyProject) return cachedSelfVerifyProject;
+    const envSiteKey = String(process.env.ASTGAT_SELF_SITE_KEY || '').trim();
+    if (envSiteKey && typeof db.findApiKeyBySiteKey === 'function') {
+      const found = await db.findApiKeyBySiteKey(envSiteKey);
+      if (found) {
+        cachedSelfVerifyProject = found;
+        return found;
+      }
+    }
+    if (typeof db.queryOne === 'function') {
+      const existing = await db.queryOne(
+        'SELECT id, site_key AS siteKey, api_key AS apiKey, status FROM api_keys WHERE developer_id IS NULL AND site_name = ? LIMIT 1',
+        ['__astgat_auth__']
+      );
+      if (existing && existing.siteKey) {
+        cachedSelfVerifyProject = existing;
+        return existing;
+      }
+    }
+    if (typeof db.createApiKey === 'function') {
+      const created = await db.createApiKey({
+        siteName: '__astgat_auth__',
+        developerId: null,
+        settings: {
+          blockVpn: false,
+          reviewPolicy: 'allow',
+          powEnabled: true,
+          powDifficulty: 2,
+          retentionDays: 7
+        }
+      });
+      cachedSelfVerifyProject = created;
+      return created;
+    }
+    return null;
+  }
+
+  async function requireAuthWidgetCheck(req, res, next) {
+    if (!requireAuthVerification) return next();
+    const token = String(req.body?.verificationToken || req.body?.token || req.body?.response || '').trim();
+    if (!token) {
+      return res.status(403).json({
+        success: false,
+        code: 'VERIFICATION_REQUIRED',
+        error: 'Please complete the ASTGAT security verification first.'
+      });
+    }
+    const selfProject = await ensureSelfVerifyProject();
+    if (!selfProject || !verificationService) {
+      return res.status(503).json({ success: false, error: 'Security verification service unavailable.' });
+    }
+    const outcome = await verificationService.consumeVerificationToken(token, selfProject.id);
+    if (!outcome?.valid) {
+      return res.status(403).json({
+        success: false,
+        code: 'VERIFICATION_INVALID',
+        error: outcome?.error || 'Security verification failed or expired. Please try again.'
+      });
+    }
+    if (outcome.status === 'blocked') {
+      return res.status(403).json({
+        success: false,
+        code: 'VERIFICATION_BLOCKED',
+        error: 'Security verification was blocked. Please try again.'
+      });
+    }
+    return next();
+  }
+
+  async function checkAndConsumeVerificationEmailQuota(req, developerId = null) {
+    const now = Date.now();
+    const clientIp = String(req.ip || req.socket?.remoteAddress || '127.0.0.1').replace(/^::ffff:/i, '');
+    const hashKey = (raw) => crypto.createHash('sha256').update(raw).digest('hex');
+
+    if (typeof db.consumeRateLimit !== 'function') return { allowed: true };
+
+    const ipCooldown = await db.consumeRateLimit(hashKey(`verify_cd_ip:${clientIp}`), now, 60_000);
+    if (ipCooldown && ipCooldown.request_count > 1) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((ipCooldown.reset_at - now) / 1000));
+      return { allowed: false, retryAfterSeconds, error: `Please wait ${retryAfterSeconds}s before requesting another verification email.` };
+    }
+    if (developerId) {
+      const acctCooldown = await db.consumeRateLimit(hashKey(`verify_cd_acct:${developerId}`), now, 60_000);
+      if (acctCooldown && acctCooldown.request_count > 1) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((acctCooldown.reset_at - now) / 1000));
+        return { allowed: false, retryAfterSeconds, error: `Please wait ${retryAfterSeconds}s before requesting another verification email.` };
+      }
+    }
+
+    const dayMs = 24 * 60 * 60 * 1000;
+    const ipDaily = await db.consumeRateLimit(hashKey(`verify_24h_ip:${clientIp}`), now, dayMs);
+    if (ipDaily && ipDaily.request_count > 3) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((ipDaily.reset_at - now) / 1000));
+      return { allowed: false, retryAfterSeconds, error: 'Verification email limit reached (max 3 per 24 hours). Please try again later.' };
+    }
+    if (developerId) {
+      const acctDaily = await db.consumeRateLimit(hashKey(`verify_24h_acct:${developerId}`), now, dayMs);
+      if (acctDaily && acctDaily.request_count > 3) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((acctDaily.reset_at - now) / 1000));
+        return { allowed: false, retryAfterSeconds, error: 'Verification email limit reached (max 3 per 24 hours). Please try again later.' };
+      }
+    }
+
+    return { allowed: true };
+  }
+
+  async function recordAccountVerificationEmailSent(developerId) {
+    if (!developerId || typeof db.consumeRateLimit !== 'function') return;
+    const now = Date.now();
+    const hashKey = (raw) => crypto.createHash('sha256').update(raw).digest('hex');
+    await db.consumeRateLimit(hashKey(`verify_cd_acct:${developerId}`), now, 60_000);
+    await db.consumeRateLimit(hashKey(`verify_24h_acct:${developerId}`), now, 24 * 60 * 60 * 1000);
   }
 
   async function requireAuthPowCheck(req, res, next) {
@@ -215,7 +349,7 @@ function createDashboardRouter({
     res.cookie(SESSION_COOKIE_NAME, signSession(developer), {
       httpOnly: true,
       sameSite: 'lax',
-      secure: isProduction || Boolean(req.secure),
+      secure: shouldUseSecureCookie(req),
       path: '/',
       maxAge: SESSION_TTL_MS
     });
@@ -263,23 +397,26 @@ function createDashboardRouter({
 
   // --- Auth Endpoints ---
 
-  router.get('/auth/challenge', (req, res) => {
+  router.get('/auth/challenge', async (req, res) => {
     const jti = crypto.randomBytes(12).toString('base64url');
     const challenge = crypto.randomBytes(16).toString('hex');
     const difficulty = Math.max(1, Math.min(5, Number(authPowDifficulty || 3)));
     const uaHash = crypto.createHash('sha256').update(String(req.headers['user-agent'] || '').slice(0, 512)).digest('hex');
     const exp = Date.now() + 3 * 60 * 1000;
     const powToken = signAuthChallenge({ jti, challenge, difficulty, uaHash, exp });
+    const selfProject = await ensureSelfVerifyProject().catch(() => null);
     return res.json({
       success: true,
       required: Boolean(requireAuthPow),
+      verificationRequired: Boolean(requireAuthVerification),
+      siteKey: selfProject?.siteKey || null,
       powToken,
       challenge,
       difficulty
     });
   });
 
-  router.post('/auth/register', requireAuthPowCheck, async (req, res) => {
+  router.post('/auth/register', requireAuthPowCheck, requireAuthWidgetCheck, async (req, res) => {
     if (!allowRegistration) {
       return res.status(403).json({ success: false, error: 'New account registration is disabled on this instance.' });
     }
@@ -294,6 +431,13 @@ function createDashboardRouter({
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ success: false, error: 'Valid email address is required.' });
     }
+    if (isDisposableEmail(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        code: 'DISPOSABLE_EMAIL',
+        error: 'Disposable or temporary email addresses are not allowed. Please use a permanent email address.'
+      });
+    }
     if (cleanPassword.length < 6 || cleanPassword.length > 128) {
       return res.status(400).json({ success: false, error: 'Password must be between 6 and 128 characters.' });
     }
@@ -304,8 +448,26 @@ function createDashboardRouter({
 
     try {
       const developer = await db.createDeveloper({ name: cleanName, email: cleanEmail, password: cleanPassword });
+      let verificationSent = false;
+      if (typeof db.createEmailVerificationToken === 'function' && mailer?.sendEmailVerification) {
+        const quota = await checkAndConsumeVerificationEmailQuota(req);
+        if (quota.allowed) {
+          await recordAccountVerificationEmailSent(developer.id);
+          const { token } = await db.createEmailVerificationToken(developer.id);
+          const baseUrl = getBaseUrl ? getBaseUrl(req).replace(/\/+$/, '') : '';
+          const verifyUrl = `${baseUrl}/dashboard?verify=${encodeURIComponent(token)}`;
+          await mailer.sendEmailVerification({
+            to: developer.email,
+            name: developer.name,
+            verifyUrl
+          }).catch(err => {
+            console.error('[ASTERLYTH] Verification email send error:', err.message);
+          });
+          verificationSent = true;
+        }
+      }
       setSessionCookie(req, res, developer);
-      return res.status(201).json({ success: true, developer });
+      return res.status(201).json({ success: true, developer, verificationSent });
     } catch (err) {
       if (err.code === 'EMAIL_EXISTS') {
         return res.status(409).json({ success: false, error: err.message });
@@ -336,7 +498,7 @@ function createDashboardRouter({
     return res.json({ success: true, developer });
   });
 
-  router.post('/auth/forgot-password', requireAuthPowCheck, async (req, res) => {
+  router.post('/auth/forgot-password', requireAuthPowCheck, requireAuthWidgetCheck, async (req, res) => {
     const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ success: false, error: 'Valid email address is required.' });
@@ -392,6 +554,57 @@ function createDashboardRouter({
     return res.json({ success: true, developer });
   });
 
+  router.post('/auth/verify-email', async (req, res) => {
+    const token = String(req.body?.token || '').trim();
+    if (!token) {
+      return res.status(400).json({ success: false, code: 'VERIFICATION_TOKEN_REQUIRED', error: 'Verification token is required.' });
+    }
+    const developer = await db.verifyDeveloperEmailToken(token);
+    if (!developer) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_VERIFICATION_TOKEN',
+        error: 'Verification link is invalid or has expired.'
+      });
+    }
+    if (developer.status === 'suspended') {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_SUSPENDED',
+        error: suspendedErrorMessage(developer)
+      });
+    }
+    setSessionCookie(req, res, developer);
+    return res.json({ success: true, developer, message: 'Email verified successfully.' });
+  });
+
+  router.post('/auth/resend-verification', requireDeveloper, async (req, res) => {
+    if (req.developer.emailVerified) {
+      return res.json({ success: true, alreadyVerified: true, developer: req.developer, message: 'Email is already verified.' });
+    }
+    const quota = await checkAndConsumeVerificationEmailQuota(req, req.developer.id);
+    if (!quota.allowed) {
+      res.setHeader('Retry-After', String(quota.retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        code: 'VERIFICATION_RATE_LIMITED',
+        retryAfterSeconds: quota.retryAfterSeconds,
+        error: quota.error
+      });
+    }
+    const { token } = await db.createEmailVerificationToken(req.developer.id);
+    const baseUrl = getBaseUrl ? getBaseUrl(req).replace(/\/+$/, '') : '';
+    const verifyUrl = `${baseUrl}/dashboard?verify=${encodeURIComponent(token)}`;
+    if (mailer?.sendEmailVerification) {
+      await mailer.sendEmailVerification({
+        to: req.developer.email,
+        name: req.developer.name,
+        verifyUrl
+      });
+    }
+    return res.json({ success: true, message: 'Verification email sent.' });
+  });
+
   router.post('/auth/logout', (_req, res) => {
     res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
     res.clearCookie(ADMIN_COOKIE_NAME, { path: adminPortalPath || '/' });
@@ -426,7 +639,7 @@ function createDashboardRouter({
     res.cookie(ADMIN_COOKIE_NAME, signAdminSession(masterSecret, cleanAdmin), {
       httpOnly: true,
       sameSite: 'strict',
-      secure: isProduction || Boolean(req.secure),
+      secure: shouldUseSecureCookie(req),
       path: adminPortalPath || '/',
       maxAge: ADMIN_SESSION_TTL_MS
     });
@@ -520,6 +733,13 @@ function createDashboardRouter({
   });
 
   router.post('/projects', requireDeveloper, async (req, res) => {
+    if (!req.developer.emailVerified) {
+      return res.status(403).json({
+        success: false,
+        code: 'EMAIL_NOT_VERIFIED',
+        error: 'Please verify your email address before creating a project or API key.'
+      });
+    }
     const { siteName, webhookUrl, settings } = req.body || {};
     const cleanName = String(siteName || '').trim();
     if (cleanName.length < 2 || cleanName.length > 100) {
