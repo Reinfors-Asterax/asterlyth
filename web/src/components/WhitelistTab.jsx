@@ -30,7 +30,7 @@ export function WhitelistTab({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
       {/* Left 1/3: Add Rule */}
-      <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-4">
+      <section className="bg-[#ffffff] dark:bg-[#141312] rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-5 space-y-4">
         <div>
           <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
             {isId ? 'Tambah Aturan Daftar Izin' : 'Add Allowlist Rule'}
@@ -100,7 +100,7 @@ export function WhitelistTab({
                     ? 'hw_a1b2c3d4...'
                     : 'user_123'
               }
-              className="w-full min-h-9 px-3 py-1.5 text-xs font-mono bg-[#faf7f2] dark:bg-[#141210] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-[8px]"
+              className="w-full h-[38px] px-3 text-xs font-mono bg-[#faf8f5] dark:bg-[#0e0d0c] border border-[#1c1814]/18 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-[8px]"
             />
           </div>
 

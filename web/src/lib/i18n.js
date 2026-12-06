@@ -91,32 +91,58 @@ export const TRANSLATIONS = {
         'ASTERLYTH checks browser integrity, device fingerprints, and VPN traffic through one small SDK and REST API.',
       primaryCta: 'Open Dashboard',
       secondaryCta: 'Quick Start',
+      livePrefix: 'Live',
+      liveVerifications: 'verifications',
+      liveBlocked: 'blocked',
       copy: 'Copy',
       copied: 'Copied',
       outcomes: 'Outcomes',
-      demoLabel: 'Live widget preview',
-      demoIdle: 'Verify you are human',
-      demoChecking: 'Checking browser...',
-      demoPassed: 'Verified',
-      demoReview: 'Needs review (2FA)',
+      demoLabel: 'Live Risk Simulator',
+      demoIdle: 'Run verification check',
+      demoChecking: 'Evaluating signals & PoW...',
+      demoPassed: 'Allowed',
+      demoReview: 'Step-Up (2FA)',
       demoBlocked: 'Blocked',
       demoReset: 'Reset',
-      demoHint: 'Pick a scenario above, then click the box to see the verdict.',
-      demoScenariosLabel: 'Demo scenario',
+      demoHint: 'Select a traffic scenario or click the widget to run a live SHA-256 PoW & risk evaluation.',
+      demoScenariosLabel: 'Traffic scenario',
       demoScenarios: [
-        { id: 'normal', label: 'Normal user', status: 'passed', riskScore: 0, signals: 'clean_session' },
-        { id: 'repeat', label: '3rd account', status: 'review', riskScore: 55, signals: 'device_hash_seen (3x)' },
-        { id: 'bot', label: 'Bot + VPN', status: 'blocked', riskScore: 90, signals: 'headless_browser, datacenter_ip' }
+        { id: 'clean_mobile', label: 'Clean Mobile User', status: 'passed', verdictLabel: 'Allowed', riskScore: 8, reasonCodes: ['clean_session', 'residential_carrier'] },
+        { id: 'headless_bot', label: 'Headless Automation', status: 'blocked', verdictLabel: 'Blocked', riskScore: 92, reasonCodes: ['webdriver_detected', 'webgl_software_renderer', 'datacenter_asn'] },
+        { id: 'alt_ring', label: 'Alt-Ring Multi-Account', status: 'review', verdictLabel: 'Step-Up', riskScore: 64, reasonCodes: ['shared_hardware_hash', 'multi_account_velocity'] },
+        { id: 'impossible_travel', label: 'Impossible Travel', status: 'blocked', verdictLabel: 'Blocked', riskScore: 85, reasonCodes: ['geo_velocity_anomaly', 'vpn_exit_node'] }
       ]
     },
     sdkTabs: {
-      heading: 'Drop into any stack',
-      subheading: 'Use the embeddable widget on your form, then verify the one-time token on your server.',
+      heading: '2-Line Drop-In Integration',
+      subheading: 'Add the script and data-asterlyth-protect to any form, then verify the one-time token via /api/v1/siteverify.',
       tablistLabel: 'SDK integration examples',
       tabs: [
-        { id: 'html', label: 'HTML Form' },
+        { id: 'html', label: '2-Line Form Guard' },
         { id: 'node', label: 'Node.js' },
-        { id: 'curl', label: 'cURL' }
+        { id: 'curl', label: 'cURL (/siteverify)' }
+      ]
+    },
+    privacyBento: {
+      eyebrow: 'Zero-PII & Privacy Architecture',
+      heading: 'Built for UU PDP & GDPR from day one',
+      subheading: 'Enforce strict anti-abuse policies without storing raw personal identifiers or loading third-party trackers.',
+      cards: [
+        {
+          tag: 'Zero-Retention',
+          title: 'Stateless / Zero-Retention Mode',
+          description: 'Run verification without persisting IP addresses or device logs. Configure per-project retention windows or wipe all records for any User ID in one click.'
+        },
+        {
+          tag: 'HMAC-Blinded',
+          title: 'HMAC-Blinded Device & IP Matching',
+          description: 'Hardware fingerprints and IP octets are transformed with one-way keyed HMAC hashes before storage, preventing raw PII exposure even at the database layer.'
+        },
+        {
+          tag: 'UU PDP & GDPR',
+          title: 'Consent-First & Self-Hosted',
+          description: 'Interactive mode waits for explicit user consent before collecting browser signals. Zero third-party CAPTCHA scripts, external trackers, or cross-site cookies.'
+        }
       ]
     },
     faq: {
@@ -403,32 +429,58 @@ export const TRANSLATIONS = {
         'Saat orang yang sama mendaftar berulang kali dari HP atau laptop yang sama, ASTERLYTH mengecek browser, hash perangkat, dan koneksi VPN lewat satu SDK dan REST API.',
       primaryCta: 'Buka Dasbor',
       secondaryCta: 'Mulai Cepat',
+      livePrefix: 'Langsung',
+      liveVerifications: 'verifikasi',
+      liveBlocked: 'diblokir',
       copy: 'Salin',
       copied: 'Disalin',
       outcomes: 'Status',
-      demoLabel: 'Coba widget verifikasi',
-      demoIdle: 'Verifikasi Anda bukan bot',
-      demoChecking: 'Memeriksa browser...',
-      demoPassed: 'Terverifikasi',
-      demoReview: 'Perlu tinjauan (2FA)',
+      demoLabel: 'Simulator Risiko Langsung',
+      demoIdle: 'Jalankan cek verifikasi',
+      demoChecking: 'Mengevaluasi sinyal & PoW...',
+      demoPassed: 'Diizinkan',
+      demoReview: 'Step-Up (2FA)',
       demoBlocked: 'Diblokir',
       demoReset: 'Ulangi',
-      demoHint: 'Pilih skenario di atas, lalu klik kotak untuk melihat hasil skornya.',
-      demoScenariosLabel: 'Skenario simulasi',
+      demoHint: 'Pilih skenario trafik atau klik widget untuk menjalankan evaluasi PoW SHA-256 & skor risiko.',
+      demoScenariosLabel: 'Skenario trafik',
       demoScenarios: [
-        { id: 'normal', label: 'Normal', status: 'passed', riskScore: 0, signals: 'clean_session' },
-        { id: 'repeat', label: 'Akun ke-3', status: 'review', riskScore: 55, signals: 'device_hash_seen (3x)' },
-        { id: 'bot', label: 'Bot + VPN', status: 'blocked', riskScore: 90, signals: 'headless_browser, datacenter_ip' }
+        { id: 'clean_mobile', label: 'Pengguna Seluler Bersih', status: 'passed', verdictLabel: 'Diizinkan', riskScore: 8, reasonCodes: ['clean_session', 'residential_carrier'] },
+        { id: 'headless_bot', label: 'Otomasi Headless', status: 'blocked', verdictLabel: 'Diblokir', riskScore: 92, reasonCodes: ['webdriver_detected', 'webgl_software_renderer', 'datacenter_asn'] },
+        { id: 'alt_ring', label: 'Cincin Multi-Akun', status: 'review', verdictLabel: 'Step-Up', riskScore: 64, reasonCodes: ['shared_hardware_hash', 'multi_account_velocity'] },
+        { id: 'impossible_travel', label: 'Perjalanan Mustahil', status: 'blocked', verdictLabel: 'Diblokir', riskScore: 85, reasonCodes: ['geo_velocity_anomaly', 'vpn_exit_node'] }
       ]
     },
     sdkTabs: {
-      heading: 'Cocok untuk stack apa saja',
-      subheading: 'Pasang widget di form Anda, lalu verifikasi token sekali pakai di server.',
+      heading: 'Integrasi Drop-In 2 Baris',
+      subheading: 'Tambahkan skrip dan data-asterlyth-protect ke form mana saja, lalu verifikasi token sekali pakai via /api/v1/siteverify.',
       tablistLabel: 'Contoh integrasi SDK',
       tabs: [
-        { id: 'html', label: 'Form HTML' },
+        { id: 'html', label: '2-Line Form Guard' },
         { id: 'node', label: 'Node.js' },
-        { id: 'curl', label: 'cURL' }
+        { id: 'curl', label: 'cURL (/siteverify)' }
+      ]
+    },
+    privacyBento: {
+      eyebrow: 'Arsitektur Zero-PII & Privasi',
+      heading: 'Dirancang untuk UU PDP & GDPR sejak hari pertama',
+      subheading: 'Tegakkan kebijakan anti-penyalahgunaan yang ketat tanpa menyimpan pengenal pribadi mentah atau memuat pelacak pihak ketiga.',
+      cards: [
+        {
+          tag: 'Zero-Retention',
+          title: 'Mode Stateless / Zero-Retention',
+          description: 'Jalankan verifikasi tanpa menyimpan alamat IP atau log perangkat. Atur masa simpan per proyek atau hapus semua catatan User ID dalam satu klik.'
+        },
+        {
+          tag: 'HMAC-Blinded',
+          title: 'Pencocokan Perangkat & IP Terenkripsi HMAC',
+          description: 'Jejak perangkat keras dan oktet IP diubah dengan hash HMAC satu arah sebelum disimpan, mencegah paparan PII mentah di lapisan basis data.'
+        },
+        {
+          tag: 'UU PDP & GDPR',
+          title: 'Berbasis Persetujuan & Self-Hosted',
+          description: 'Mode interaktif menunggu persetujuan eksplisit pengguna sebelum mengumpulkan sinyal browser. Tanpa skrip CAPTCHA pihak ketiga atau cookie lintas situs.'
+        }
       ]
     },
     faq: {

@@ -282,6 +282,32 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
     });
   });
 
+  let publicStatsCache = { data: null, expiresAt: 0 };
+
+  // Public aggregate verification counts for the landing page (cached 30s)
+  router.get('/public-stats', async (req, res) => {
+    const now = Date.now();
+    if (publicStatsCache.data && now < publicStatsCache.expiresAt) {
+      return res.json(publicStatsCache.data);
+    }
+    try {
+      const row = typeof db.queryOne === 'function'
+        ? await db.queryOne(
+            `SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked FROM verifications`
+          )
+        : null;
+      const payload = {
+        success: true,
+        totalVerifications: Number(row?.total || 0),
+        blockedCount: Number(row?.blocked || 0)
+      };
+      publicStatsCache = { data: payload, expiresAt: now + 30_000 };
+      return res.json(payload);
+    } catch {
+      return res.json({ success: true, totalVerifications: 0, blockedCount: 0 });
+    }
+  });
+
   return router;
 }
 

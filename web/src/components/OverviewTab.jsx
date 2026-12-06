@@ -39,7 +39,7 @@ export function OverviewTab({
   return (
     <div className="space-y-6">
       {activeProject && setupDone < 3 && (
-        <section aria-labelledby="project-setup-title" className="rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 bg-[#fffdf9] dark:bg-[#1c1916] p-5">
+        <section aria-labelledby="project-setup-title" className="rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 id="project-setup-title" className="text-base font-medium text-[#1c1814] dark:text-[#f3ede2]">{isId ? 'Selesaikan penyiapan proyek' : 'Finish setting up this project'}</h2>
@@ -71,7 +71,7 @@ export function OverviewTab({
         </section>
       )}
       {/* Unified 4-column KPI strip */}
-      <dl className="grid grid-cols-2 lg:grid-cols-4 rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 bg-[#fffdf9] dark:bg-[#1c1916] divide-y lg:divide-y-0 lg:divide-x divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
+      <dl className="grid grid-cols-2 lg:grid-cols-4 rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] divide-y lg:divide-y-0 lg:divide-x divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
         <div className="p-5">
           <dt className="text-xs font-medium text-[#635b50] dark:text-[#948b7e]">
             {isId ? 'Total Verifikasi' : 'Total Verifications'}
@@ -161,7 +161,7 @@ export function OverviewTab({
 
       {/* Bottom Grid: 2/3 Projects Table + 1/3 Recent Events */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <section className="lg:col-span-2 bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden">
+        <section className="lg:col-span-2 bg-[#ffffff] dark:bg-[#141312] rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 overflow-hidden">
           <div className="px-5 py-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">

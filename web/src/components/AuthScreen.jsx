@@ -34,8 +34,8 @@ export function AuthScreen({
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] p-4">
-      <div className="asterlyth-animate-in w-full max-w-md bg-[#fffdf9] dark:bg-[#1c1916] rounded-[16px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-7">
+    <div className="min-h-screen flex items-center justify-center bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] p-4">
+      <div className="asterlyth-animate-in w-full max-w-md bg-[#ffffff] dark:bg-[#141312] rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-7">
         <div className="flex items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-3 min-w-0">
             <a
@@ -152,7 +152,7 @@ export function AuthScreen({
                 value={authForm.name}
                 onChange={e => setAuthForm({ ...authForm, name: e.target.value })}
                 placeholder="Asterax Studio"
-                className="w-full px-3 py-2 text-sm rounded-[8px] border border-[#1c1814]/25 dark:border-[#f3ede2]/18 bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
+                className="w-full h-[38px] px-3 text-sm rounded-[8px] border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
               />
             </div>
           )}
@@ -173,7 +173,7 @@ export function AuthScreen({
                 value={authForm.email}
                 onChange={e => setAuthForm({ ...authForm, email: e.target.value })}
                 placeholder="dev@example.com"
-                className="w-full px-3 py-2 text-sm rounded-[8px] border border-[#1c1814]/25 dark:border-[#f3ede2]/18 bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
+                className="w-full h-[38px] px-3 text-sm rounded-[8px] border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
               />
             </div>
           )}
@@ -208,7 +208,7 @@ export function AuthScreen({
                   value={authForm.password}
                   onChange={e => setAuthForm({ ...authForm, password: e.target.value })}
                   placeholder={isId ? 'Minimal 6 karakter' : 'Minimum 6 characters'}
-                  className="w-full pl-3 pr-10 py-2 text-sm rounded-[8px] border border-[#1c1814]/25 dark:border-[#f3ede2]/18 bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
+                  className="w-full h-[38px] pl-3 pr-10 text-sm rounded-[8px] border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
                 />
                 <button
                   type="button"
@@ -227,7 +227,7 @@ export function AuthScreen({
             type="submit"
             disabled={authLoading}
             aria-busy={authLoading}
-            className="w-full min-h-11 py-2.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-55 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer"
+            className="w-full h-[38px] rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-55 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer"
           >
             {authMode === 'login' && (authLoading ? (isId ? 'Masuk...' : 'Signing In...') : (isId ? 'Masuk' : 'Sign In'))}
             {authMode === 'register' && (authLoading ? (isId ? 'Membuat Akun...' : 'Creating Account...') : (isId ? 'Buat Akun Developer' : 'Create Developer Account'))}

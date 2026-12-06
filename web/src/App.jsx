@@ -91,7 +91,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] flex">
+    <div className="min-h-screen bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] flex">
       <DashboardSidebar
         developer={d.developer}
         projects={d.projects}
@@ -115,7 +115,7 @@ export default function App() {
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 min-h-14 px-4 sm:px-6 lg:px-8 py-2 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2]/92 dark:bg-[#141210]/92 backdrop-blur-md flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-20 min-h-14 px-4 sm:px-6 lg:px-8 py-2 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf8f5]/92 dark:bg-[#0e0d0c]/92 backdrop-blur-md flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -146,7 +146,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={d.handleLaunchTest}
-                className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-[38px] px-3 rounded-[8px] border border-[#1c1814]/18 dark:border-[#f3ede2]/15 bg-[#ffffff] dark:bg-[#141312] hover:bg-[#f3efe9] dark:hover:bg-[#1c1b19] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] transition-colors cursor-pointer"
               >
                 <ExternalLink className="w-4 h-4 text-[#635b50] dark:text-[#948b7e]" strokeWidth={1.5} aria-hidden="true" />
                 <span className="hidden sm:inline">{lang === 'id' ? 'Uji UI Verifikasi' : 'Test Verify UI'}</span>
@@ -155,7 +155,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => d.setShowNewModal(true)}
-              className="inline-flex items-center gap-1.5 min-h-9 px-3.5 py-1.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white text-[#faf7f2] dark:text-[#141210] text-xs font-medium transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-[38px] px-3.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white text-[#faf7f2] dark:text-[#141210] text-xs font-medium transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
               <span>{lang === 'id' ? 'Proyek Baru' : 'New Project'}</span>
