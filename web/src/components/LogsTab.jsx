@@ -62,6 +62,10 @@ export function LogsTab({
     () => logs.filter(r => deferredStatus === 'all' || r.status === deferredStatus),
     [logs, deferredStatus]
   );
+  const primaryUserIds = useMemo(
+    () => new Set(logs.filter(r => r.is_alt && r.matched_user_id).map(r => r.matched_user_id)),
+    [logs]
+  );
   const sortedLogs = useMemo(() => [...filteredLogs].sort((a, b) => {
     const left = sortState.key === 'risk_score' ? Number(a.risk_score || 0) : Date.parse(a.verified_at || '') || 0;
     const right = sortState.key === 'risk_score' ? Number(b.risk_score || 0) : Date.parse(b.verified_at || '') || 0;
@@ -248,6 +252,11 @@ export function LogsTab({
                         >
                           {copiedKey === `u-${row.id}` ? <Check className="w-3 h-3 text-[#156946] dark:text-[#4cc38a]" /> : <Copy className="w-3 h-3" />}
                         </button>
+                        {primaryUserIds.has(row.user_id) && (
+                          <span className="px-1.5 py-0.5 rounded-[4px] bg-[#156946]/12 text-[#156946] dark:text-[#4cc38a] font-sans text-[10px] font-medium">
+                            {isId ? 'Akun Utama' : 'Primary'}
+                          </span>
+                        )}
                       </span>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
@@ -276,7 +285,16 @@ export function LogsTab({
                     <td className="py-3 px-3 font-mono text-[#635b50] dark:text-[#948b7e] whitespace-nowrap">
                       {row.is_alt && row.matched_user_id ? (
                         <span className="inline-flex items-center gap-1.5" title={row.matched_user_id}>
-                          <span>{truncateHash(row.matched_user_id)}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUserFilter(row.matched_user_id);
+                              refreshLogs(statusFilter, logFilters, row.matched_user_id);
+                            }}
+                            className="underline decoration-dotted underline-offset-2 hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
+                          >
+                            {truncateHash(row.matched_user_id)}
+                          </button>
                           <button
                             type="button"
                             onClick={() => copyValue(`m-${row.id}`, row.matched_user_id)}
