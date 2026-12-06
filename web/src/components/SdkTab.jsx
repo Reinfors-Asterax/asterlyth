@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useState } from 'react';
 import { ChevronDown, Copy, Eye, EyeOff, RefreshCw, Send } from 'lucide-react';
+import { CustomSelect } from './ui/CustomSelect';
 
 export function SdkTab({
   lang = 'en',
@@ -557,16 +558,16 @@ Body:
                   : 'Paste into Cursor, Claude Code, Antigravity, Bolt, or Lovable to integrate Asterlyth automatically.'}
               </p>
               <div className="flex items-center gap-2">
-                <select
+                <CustomSelect
                   aria-label="Target framework for AI prompt"
                   value={stack}
-                  onChange={e => setStack(e.target.value)}
-                  className="min-h-8 px-2.5 py-1 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]"
-                >
-                  <option value="nextjs">Next.js / React</option>
-                  <option value="express">Express / Node.js</option>
-                  <option value="html">Plain HTML / Any</option>
-                </select>
+                  onChange={setStack}
+                  options={[
+                    { value: 'nextjs', label: 'Next.js / React' },
+                    { value: 'express', label: 'Express / Node.js' },
+                    { value: 'html', label: 'Plain HTML / Any' },
+                  ]}
+                />
                 <button
                   type="button"
                   onClick={() => { navigator.clipboard?.writeText(aiPrompt); notify(isId ? 'Prompt integrasi disalin' : 'AI integration prompt copied'); }}

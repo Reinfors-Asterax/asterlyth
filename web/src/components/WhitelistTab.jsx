@@ -1,5 +1,6 @@
 import React, { useDeferredValue, useId, useMemo, useState } from 'react';
 import { Search, Trash2 } from 'lucide-react';
+import { CustomSelect } from './ui/CustomSelect';
 
 export function WhitelistTab({
   lang = 'en',
@@ -140,17 +141,17 @@ export function WhitelistTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <CustomSelect
               aria-label={isId ? 'Filter aturan berdasarkan jenis' : 'Filter whitelist rules by type'}
               value={typeFilter}
-              onChange={e => setTypeFilter(e.target.value)}
-              className="min-h-9 px-2.5 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]"
-            >
-              <option value="all">{isId ? 'Semua Jenis' : 'All Types'}</option>
-              <option value="ip">IP</option>
-              <option value="device">{isId ? 'Perangkat' : 'Device'}</option>
-              <option value="user">User</option>
-            </select>
+              onChange={setTypeFilter}
+              options={[
+                { value: 'all', label: isId ? 'Semua Jenis' : 'All Types' },
+                { value: 'ip', label: 'IP' },
+                { value: 'device', label: isId ? 'Perangkat' : 'Device' },
+                { value: 'user', label: 'User' },
+              ]}
+            />
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[#635b50] dark:text-[#948b7e] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.5} />
               <input
