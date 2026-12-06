@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StackedActivityChart } from './Charts';
 import { TRANSLATIONS } from '../lib/i18n';
+import { CheckBadge } from './ui/CheckBadge';
 
 export function OverviewTab({
   lang = 'en',
@@ -59,7 +60,7 @@ export function OverviewTab({
                 <span className="block text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">{widgetInstalled ? '✓ ' : ''}{isId ? 'Pasang widget Asterlyth' : 'Install the Asterlyth widget'}</span>
                 <span className="block mt-1 text-xs text-[#635b50] dark:text-[#948b7e]">{widgetInstalled ? (isId ? 'Ditandai selesai' : 'Marked as installed') : (isId ? 'Buka SDK untuk menyalin snippet' : 'Open SDK to copy the install snippet')}</span>
               </button>
-              {!widgetInstalled && <label className="ml-3 inline-flex items-center gap-2 text-xs text-[#635b50] dark:text-[#b8afa2]"><input type="checkbox" checked={widgetInstalled} onChange={e => { setWidgetInstalled(e.target.checked); window.localStorage.setItem(setupKey, e.target.checked ? '1' : '0'); }} />{isId ? 'Saya sudah memasang widget' : 'I have installed the widget'}</label>}
+              {!widgetInstalled && <label className="ml-3 inline-flex items-center gap-2 text-xs text-[#635b50] dark:text-[#b8afa2] cursor-pointer"><CheckBadge checked={widgetInstalled} onChange={e => { setWidgetInstalled(e.target.checked); window.localStorage.setItem(setupKey, e.target.checked ? '1' : '0'); }} />{isId ? 'Saya sudah memasang widget' : 'I have installed the widget'}</label>}
             </li>
             <li>
               <button type="button" onClick={onLaunchTest} className="w-full text-left rounded-lg p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">

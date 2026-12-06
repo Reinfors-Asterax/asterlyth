@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useState } from 'react';
 import { ChevronDown, Copy, Eye, EyeOff, RefreshCw, Send } from 'lucide-react';
 import { CustomSelect } from './ui/CustomSelect';
+import { CheckBadge } from './ui/CheckBadge';
 import { TRANSLATIONS } from '../lib/i18n';
 import { TeamAndScopesCard } from './TeamAndScopesCard';
 
@@ -595,11 +596,10 @@ Body:
         {docTab === 'enterprise' && (
           <div className="space-y-4">
             <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#faf7f2] dark:bg-[#141210] cursor-pointer">
-              <input
-                type="checkbox"
+              <CheckBadge
                 checked={blindIdsMode}
                 onChange={e => setBlindIdsMode(e.target.checked)}
-                className="mt-0.5 accent-[#156946] cursor-pointer"
+                className="mt-0.5"
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">

@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { AlertTriangle, Ban, KeyRound, RotateCcw, Trash2 } from 'lucide-react';
 import { CustomSelect } from '../ui/CustomSelect';
+import { CheckBadge } from '../ui/CheckBadge';
 import { TOS_ENFORCEMENT_REASONS } from '../../lib/enforcementReasons';
 import { formatDate } from './adminApi';
 
@@ -219,11 +220,9 @@ export function DeveloperInspectorPanel({
                   </p>
                 </div>
                 <label className="flex items-center gap-2 text-xs text-[#574f45] dark:text-[#b8afa2] cursor-pointer select-none">
-                  <input
-                    type="checkbox"
+                  <CheckBadge
                     checked={silentDelete}
                     onChange={e => setSilentDelete(e.target.checked)}
-                    className="rounded border-[#1c1814]/30 dark:border-[#f3ede2]/30 accent-[#912018] cursor-pointer"
                   />
                   <span>Silent delete (do not send email notification)</span>
                 </label>
