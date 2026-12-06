@@ -31,7 +31,17 @@
 :root {
   color-scheme: light dark;
   accent-color: light-dark(#156946, #4cc38a);
-  scrollbar-color: light-dark(#8a8175, #635b50) light-dark(#f3ede3, #141210);
+  scrollbar-color: light-dark(#8a8175, #635b50) light-dark(#f3ede3, #0e0d0c);
+
+  /* Unified Design Tokens (Stripe Radar / Cloudflare Turnstile / Linear aesthetic) */
+  --bg-canvas: light-dark(#faf8f5, #0e0d0c);
+  --bg-surface: light-dark(#ffffff, #141312);
+  --bg-elevated: light-dark(#f3efe9, #1c1b19);
+  --bg-subtle: light-dark(#ebe5dc, #252320);
+  --border-hairline: light-dark(rgb(28 24 20 / 0.1), rgb(243 237 226 / 0.1));
+  --border-strong: light-dark(rgb(28 24 20 / 0.18), rgb(243 237 226 / 0.18));
+  --radius-control: 8px;
+  --control-height: 38px;
 }
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -46,10 +56,36 @@
   background-color: light-dark(rgb(21 105 70 / 0.16), rgb(76 195 138 / 0.28));
 }
 
-/* Global keyboard focus visibility (WCAG 1.4.11 >= 3:1 via CanvasText) */
+/* Global keyboard focus visibility (WCAG 1.4.11 >= 3:1) */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid CanvasText;
+  outline: 2px solid light-dark(#156946, #4cc38a);
   outline-offset: 2px;
+}
+
+/* Unified surface & control helpers */
+.ast-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+}
+
+.ast-input {
+  height: var(--control-height);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-canvas);
+}
+
+.ast-btn-primary {
+  min-height: var(--control-height);
+  border-radius: var(--radius-control);
+}
+
+.ast-btn-secondary {
+  min-height: var(--control-height);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
 }
 
 /* Tactile press feedback & smooth UI animations (respects prefers-reduced-motion) */

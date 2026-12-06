@@ -145,7 +145,7 @@ export function LogsTab({
   return (
     <div className="space-y-5">
       {/* Audit Logs Table (Primary) */}
-      <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden">
+      <section className="bg-[#ffffff] dark:bg-[#141312] rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 overflow-hidden">
         <div className="px-5 py-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">

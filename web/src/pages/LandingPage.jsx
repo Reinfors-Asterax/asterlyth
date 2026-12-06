@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -20,13 +20,11 @@ import { BrandLogo } from '../components/BrandLogo';
 const CODE_SNIPPETS = {
   html: `<script src="https://asterlyth.asterax.xyz/sdk/asterlyth.js" defer></script>
 
-<form action="/signup" method="POST">
+<form action="/signup" method="POST"
+  data-asterlyth-protect
+  data-site-key="asterlyth_pk_your_site_key"
+  data-asterlyth-action="register">
   <input type="email" name="email" required />
-  <div class="asterlyth-widget"
-    data-sitekey="asterlyth_pk_your_site_key"
-    data-mode="managed"
-    data-theme="auto">
-  </div>
   <button type="submit">Sign Up</button>
 </form>`,
   node: `const { AsterlythClient } = require('./sdk/node');
@@ -74,9 +72,26 @@ export default function LandingPage() {
   const { lang, setLang, t } = useLanguage();
   const [copied, setCopied] = useState(false);
   const [sdkTab, setSdkTab] = useState('html');
-  const [demoScenario, setDemoScenario] = useState('normal');
+  const [demoScenario, setDemoScenario] = useState('clean_mobile');
   const [demoState, setDemoState] = useState('idle'); // idle | checking | done
   const [demoMeta, setDemoMeta] = useState(null);
+  const [publicStats, setPublicStats] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/v1/public-stats')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (active && data?.success) {
+          setPublicStats({
+            totalVerifications: Number(data.totalVerifications || 0),
+            blockedCount: Number(data.blockedCount || 0)
+          });
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   const menuId = useId();
   const tabBaseId = useId();
   const tabRefs = useRef([]);
@@ -274,6 +289,15 @@ export default function LandingPage() {
                     {t.hero.secondaryCta}
                   </a>
                 </div>
+
+                {publicStats && (
+                  <p className="mt-5 inline-flex items-center gap-2 font-mono text-xs text-[#6b6257] dark:text-[#948b7e]">
+                    <span className="w-2 h-2 rounded-full bg-[#4cc38a]" aria-hidden="true" />
+                    <span>
+                      {t.hero.livePrefix} · {publicStats.totalVerifications.toLocaleString()} {t.hero.liveVerifications} · {publicStats.blockedCount.toLocaleString()} {t.hero.liveBlocked}
+                    </span>
+                  </p>
+                )}
               </div>
 
               {/* Interactive Standalone Widget Demo (dark instrument) */}
@@ -307,11 +331,11 @@ export default function LandingPage() {
                     )}
                   </div>
 
-                  {/* Scenario selector */}
+                  {/* Scenario selector (4 real traffic scenarios) */}
                   <div
                     role="group"
                     aria-label={t.hero.demoScenariosLabel}
-                    className="grid grid-cols-3 gap-1.5 p-1 rounded-[8px] bg-[#110f0d] border border-[#f3ede2]/8"
+                    className="grid grid-cols-2 gap-1.5 p-1 rounded-[8px] bg-[#0e0d0c] border border-[#f3ede2]/10"
                   >
                     {t.hero.demoScenarios.map(item => {
                       const active = item.id === demoScenario;
@@ -321,13 +345,14 @@ export default function LandingPage() {
                           type="button"
                           aria-pressed={active}
                           onClick={() => handleScenarioSelect(item.id)}
-                          className={`min-h-8 px-2.5 py-1.5 rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
+                          className={`min-h-9 px-2.5 py-1.5 rounded-[6px] text-xs font-medium text-left transition-colors cursor-pointer flex items-center justify-between gap-2 ${
                             active
-                              ? 'bg-[#2a2621] text-[#f3ede2]'
-                              : 'text-[#948b7e] hover:text-[#e7dfd3]'
+                              ? 'bg-[#1c1b19] text-[#f3ede2] border border-[#f3ede2]/15'
+                              : 'text-[#948b7e] hover:text-[#e7dfd3] border border-transparent'
                           }`}
                         >
-                          {item.label}
+                          <span className="truncate">{item.label}</span>
+                          <span className="font-mono text-[11px] tabular-nums opacity-75">{item.riskScore}</span>
                         </button>
                       );
                     })}
@@ -387,30 +412,55 @@ export default function LandingPage() {
                   </div>
 
                   {/* Live output strip */}
-                  <div className="rounded-[8px] bg-[#110f0d] border border-[#f3ede2]/8 px-4 py-3 font-mono text-xs text-[#b8afa2]">
+                  <div className="rounded-[8px] bg-[#0e0d0c] border border-[#f3ede2]/10 px-4 py-3 font-mono text-xs text-[#b8afa2]">
                     {demoState === 'done' && demoMeta ? (
-                      <div className="space-y-1 tabular-nums">
-                        <div>
-                          <span className="text-[#948b7e]">status:</span>{' '}
-                          <span
-                            className={
+                      <div className="space-y-2.5 tabular-nums">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[#948b7e]">verdict:</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-[6px] text-[11px] font-medium border ${
+                                activeScenario.status === 'passed'
+                                  ? 'bg-[#156946]/20 border-[#4cc38a]/30 text-[#4cc38a]'
+                                  : activeScenario.status === 'review'
+                                    ? 'bg-[#b45309]/20 border-[#e0a458]/30 text-[#e0a458]'
+                                    : 'bg-[#b91c1c]/20 border-[#e5484d]/30 text-[#e5484d]'
+                              }`}
+                            >
+                              {activeScenario.verdictLabel}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[#948b7e]">riskScore:</span>{' '}
+                            <span className="text-[#f3ede2] font-semibold">{activeScenario.riskScore}/100</span>
+                          </div>
+                        </div>
+
+                        <div className="h-1.5 w-full rounded-full bg-[#1c1b19] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
                               activeScenario.status === 'passed'
-                                ? 'text-[#4cc38a]'
+                                ? 'bg-[#4cc38a]'
                                 : activeScenario.status === 'review'
-                                  ? 'text-[#e0a458]'
-                                  : 'text-[#e5484d]'
-                            }
-                          >
-                            &quot;{activeScenario.status}&quot;
-                          </span>
-                          ,{' '}
-                          <span className="text-[#948b7e]">riskScore:</span>{' '}
-                          <span className="text-[#f3ede2]">{activeScenario.riskScore}</span>
+                                  ? 'bg-[#e0a458]'
+                                  : 'bg-[#e5484d]'
+                            }`}
+                            style={{ width: `${Math.max(4, activeScenario.riskScore)}%` }}
+                          />
                         </div>
-                        <div className="text-[#948b7e]">
-                          signals: [{activeScenario.signals}]
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {(activeScenario.reasonCodes || []).map(code => (
+                            <span
+                              key={code}
+                              className="px-1.5 py-0.5 rounded-[4px] bg-[#1c1b19] border border-[#f3ede2]/10 text-[11px] text-[#e7dfd3]"
+                            >
+                              {code}
+                            </span>
+                          ))}
                         </div>
-                        <div className="text-[#948b7e]">
+
+                        <div className="text-[11px] text-[#948b7e]">
                           pow: {demoMeta.iterations} hashes · {demoMeta.elapsedMs}ms
                         </div>
                       </div>
@@ -574,6 +624,42 @@ export default function LandingPage() {
                 </li>
               ))}
             </ol>
+          </div>
+        </section>
+
+        {/* Zero-PII & Privacy Architecture Bento Grid */}
+        <section className="landing-section-auto border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf8f5] dark:bg-[#0e0d0c]">
+          <div className="max-w-5xl mx-auto px-6 py-20 sm:py-24 space-y-10">
+            <div className="space-y-2 max-w-2xl">
+              <p className="font-mono text-xs text-[#635b50] dark:text-[#948b7e]">
+                {t.privacyBento.eyebrow}
+              </p>
+              <h2 className="landing-section-title font-serif font-normal text-[#1c1814] dark:text-[#f3ede2]">
+                {t.privacyBento.heading}
+              </h2>
+              <p className="landing-prose text-sm sm:text-base text-[#574f45] dark:text-[#b8afa2]">
+                {t.privacyBento.subheading}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {t.privacyBento.cards.map(card => (
+                <article
+                  key={card.tag}
+                  className="rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] p-6 space-y-3"
+                >
+                  <span className="inline-block px-2 py-0.5 rounded-[6px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#f3efe9] dark:bg-[#1c1b19] font-mono text-[11px] text-[#574f45] dark:text-[#b8afa2]">
+                    {card.tag}
+                  </span>
+                  <h3 className="font-serif font-normal text-xl text-[#1c1814] dark:text-[#f3ede2]">
+                    {card.title}
+                  </h3>
+                  <p className="text-sm text-[#574f45] dark:text-[#b8afa2] leading-relaxed">
+                    {card.description}
+                  </p>
+                </article>
+              ))}
+            </div>
           </div>
         </section>
 

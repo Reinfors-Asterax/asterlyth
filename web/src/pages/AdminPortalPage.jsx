@@ -976,58 +976,64 @@ export default function AdminPortalPage() {
                       </>
                     )}
 
-                    <div className="pt-3 border-t border-[#b42318]/20 dark:border-[#f87171]/20">
-                      {!showInstantDelete ? (
-                        <button
-                          type="button"
-                          disabled={actionLoading}
-                          onClick={() => { setShowInstantDelete(true); setInstantConfirmEmail(''); }}
-                          className="w-full h-8 inline-flex items-center justify-center gap-1.5 rounded-[8px] border border-[#b42318]/40 dark:border-[#f87171]/40 text-[11px] font-medium text-[#b42318] dark:text-[#f87171] hover:bg-[#b42318]/10 disabled:opacity-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          Instant Permanent Delete...
-                        </button>
-                      ) : (
-                        <form onSubmit={e => handleAdminInstantDelete(e, selectedDetails.developer)} className="space-y-2.5">
-                          <div className="text-[11px] text-[#912018] dark:text-[#fca5a5] leading-relaxed">
-                            <span className="font-semibold">Irreversible action.</span> Immediately wipes this account, all projects, API keys, whitelists, and verification logs with no grace period.
-                          </div>
-                          <div>
-                            <label htmlFor={instantConfirmInputId} className="block text-[11px] font-medium text-[#912018] dark:text-[#fca5a5] mb-1">
-                              Type <span className="font-mono select-all">{selectedDetails.developer.email}</span> to confirm
-                            </label>
-                            <input
-                              id={instantConfirmInputId}
-                              type="text"
-                              autoComplete="off"
-                              value={instantConfirmEmail}
-                              onChange={e => setInstantConfirmEmail(e.target.value)}
-                              placeholder={selectedDetails.developer.email}
-                              className="w-full h-9 px-3 rounded-[8px] border border-[#b42318]/40 dark:border-[#f87171]/40 bg-[#fffdf9] dark:bg-[#1c1916] text-xs font-mono"
-                            />
-                          </div>
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => { setShowInstantDelete(false); setInstantConfirmEmail(''); }}
-                              className="flex-1 h-8 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/20 bg-[#fffdf9] dark:bg-[#1c1916] text-xs font-medium cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="submit"
-                              disabled={
-                                actionLoading ||
-                                instantConfirmEmail.trim().toLowerCase() !== selectedDetails.developer.email.toLowerCase()
-                              }
-                              className="flex-1 h-8 rounded-[8px] bg-[#b42318] text-white text-xs font-semibold hover:opacity-92 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                            >
-                              {actionLoading ? 'Deleting...' : 'Delete Permanently'}
-                            </button>
-                          </div>
-                        </form>
-                      )}
-                    </div>
+                    <details className="asterlyth-disclosure pt-3 border-t border-[#b42318]/20 dark:border-[#f87171]/20">
+                      <summary className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#b42318] dark:text-[#f87171] py-1">
+                        <span>Danger Zone</span>
+                        <span className="text-[10px] opacity-75">Instant Permanent Delete</span>
+                      </summary>
+                      <div className="pt-2.5">
+                        {!showInstantDelete ? (
+                          <button
+                            type="button"
+                            disabled={actionLoading}
+                            onClick={() => { setShowInstantDelete(true); setInstantConfirmEmail(''); }}
+                            className="w-full h-[38px] inline-flex items-center justify-center gap-1.5 rounded-[8px] border border-[#b42318]/40 dark:border-[#f87171]/40 text-[11px] font-medium text-[#b42318] dark:text-[#f87171] hover:bg-[#b42318]/10 disabled:opacity-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Instant Permanent Delete...
+                          </button>
+                        ) : (
+                          <form onSubmit={e => handleAdminInstantDelete(e, selectedDetails.developer)} className="space-y-2.5">
+                            <div className="text-[11px] text-[#912018] dark:text-[#fca5a5] leading-relaxed">
+                              <span className="font-semibold">Irreversible action.</span> Immediately wipes this account, all projects, API keys, whitelists, and verification logs with no grace period.
+                            </div>
+                            <div>
+                              <label htmlFor={instantConfirmInputId} className="block text-[11px] font-medium text-[#912018] dark:text-[#fca5a5] mb-1">
+                                Type <span className="font-mono select-all">{selectedDetails.developer.email}</span> to confirm
+                              </label>
+                              <input
+                                id={instantConfirmInputId}
+                                type="text"
+                                autoComplete="off"
+                                value={instantConfirmEmail}
+                                onChange={e => setInstantConfirmEmail(e.target.value)}
+                                placeholder={selectedDetails.developer.email}
+                                className="w-full h-[38px] px-3 rounded-[8px] border border-[#b42318]/40 dark:border-[#f87171]/40 bg-[#ffffff] dark:bg-[#141312] text-xs font-mono"
+                              />
+                            </div>
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => { setShowInstantDelete(false); setInstantConfirmEmail(''); }}
+                                className="flex-1 h-[38px] rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/20 bg-[#ffffff] dark:bg-[#141312] text-xs font-medium cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={
+                                  actionLoading ||
+                                  instantConfirmEmail.trim().toLowerCase() !== selectedDetails.developer.email.toLowerCase()
+                                }
+                                className="flex-1 h-[38px] rounded-[8px] bg-[#b42318] text-white text-xs font-semibold hover:opacity-92 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                              >
+                                {actionLoading ? 'Deleting...' : 'Delete Permanently'}
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </div>
+                    </details>
                   </div>
 
                   {/* Developer Projects / API Keys */}

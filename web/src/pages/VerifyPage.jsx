@@ -92,8 +92,8 @@ export default function VerifyPage() {
   const resultStatus = resultData?.result?.status;
 
   return (
-    <main className="min-h-screen bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] flex items-center justify-center p-4">
-      <div className="asterlyth-animate-in w-full max-w-md bg-[#fffdf9] dark:bg-[#1c1916] rounded-[16px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-6 sm:p-7">
+    <main className="min-h-screen bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] flex items-center justify-center p-4">
+      <div className="asterlyth-animate-in w-full max-w-md bg-[#ffffff] dark:bg-[#141312] rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-6 sm:p-7">
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="flex items-center gap-3 min-w-0">
             <BrandLogo size="lg" />
@@ -146,7 +146,7 @@ export default function VerifyPage() {
               disabled={!canSubmit}
               aria-busy={stage === 'submitting'}
               onClick={handleVerify}
-              className="w-full min-h-11 py-2.5 px-4 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2"
+              className="w-full h-[38px] px-4 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2"
             >
               <Lock className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
               {stage === 'submitting' ? v.btnSubmitting : v.btnReady}
