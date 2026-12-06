@@ -204,7 +204,7 @@ export function WhitelistTab({
                     <td className="py-3 px-4 font-mono text-[#1c1814] dark:text-[#f3ede2]">{entry.value}</td>
                     <td className="py-3 px-4 text-[#574f45] dark:text-[#b8afa2]">{entry.note || '—'}</td>
                     <td className="py-3 px-4 text-[#635b50] dark:text-[#948b7e] tabular-nums">
-                      {entry.created_at ? new Date(entry.created_at).toLocaleDateString() : '—'}
+                      {entry.created_at ? new Date(entry.created_at).toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US') : '—'}
                     </td>
                     <td className="py-3 px-5 text-right">
                       <button

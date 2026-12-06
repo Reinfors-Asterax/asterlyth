@@ -1,18 +1,22 @@
 import { useState, useRef, useEffect, useCallback, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Check } from 'lucide-react';
+import { useLanguage } from '../../lib/i18n';
 
 export function CustomSelect({
   value,
   onChange,
   options = [],
-  placeholder = 'Select...',
+  placeholder,
   disabled = false,
   className = '',
   id,
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
 }) {
+  const { lang } = useLanguage();
+  const isId = lang === 'id';
+  const resolvedPlaceholder = placeholder ?? (isId ? 'Pilih...' : 'Select...');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [coords, setCoords] = useState({ top: 0, left: 0, minWidth: 160 });
@@ -150,7 +154,7 @@ export function CustomSelect({
         className="w-full h-[38px] px-3 py-1.5 inline-flex items-center justify-between gap-2 text-left text-xs bg-[#faf7f2] dark:bg-[#141312] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px] hover:border-[#1c1814]/35 dark:hover:border-[#f3ede2]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
       >
         <span className="truncate">
-          {selectedOption ? selectedOption.label : <span className="text-[#635b50] dark:text-[#948b7e]">{placeholder}</span>}
+          {selectedOption ? selectedOption.label : <span className="text-[#635b50] dark:text-[#948b7e]">{resolvedPlaceholder}</span>}
         </span>
         <ChevronDown
           className={`w-3.5 h-3.5 shrink-0 text-[#635b50] dark:text-[#948b7e] transition-transform duration-150 ${open ? 'rotate-180' : ''}`}

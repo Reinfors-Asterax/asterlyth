@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { useLanguage } from '../../lib/i18n';
 
 function pad2(n) {
   return String(n).padStart(2, '0');
@@ -21,17 +22,28 @@ const MONTH_NAMES_EN = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
+const MONTH_NAMES_ID = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+
 const WEEKDAYS_EN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const WEEKDAYS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
 export function CustomDatePicker({
   value = '',
   onChange,
-  placeholder = 'YYYY-MM-DD',
+  placeholder,
   disabled = false,
   className = '',
   id,
   'aria-label': ariaLabel,
 }) {
+  const { lang } = useLanguage();
+  const isId = lang === 'id';
+  const monthNames = isId ? MONTH_NAMES_ID : MONTH_NAMES_EN;
+  const weekdays = isId ? WEEKDAYS_ID : WEEKDAYS_EN;
+  const resolvedPlaceholder = placeholder ?? (isId ? 'TTTT-BB-HH' : 'YYYY-MM-DD');
   const [open, setOpen] = useState(false);
   const parsed = parseIsoDate(value);
   const initialDate = parsed || new Date();
@@ -158,14 +170,14 @@ export function CustomDatePicker({
           {value ? (
             <span>{value}</span>
           ) : (
-            <span className="text-[#635b50] dark:text-[#948b7e]">{placeholder}</span>
+            <span className="text-[#635b50] dark:text-[#948b7e]">{resolvedPlaceholder}</span>
           )}
         </span>
         {value && !disabled && (
           <span
             role="button"
             tabIndex={-1}
-            aria-label="Clear date"
+            aria-label={isId ? 'Hapus tanggal' : 'Clear date'}
             onClick={(e) => {
               e.stopPropagation();
               onChange?.('');
@@ -215,18 +227,18 @@ export function CustomDatePicker({
             <button
               type="button"
               onClick={prevMonth}
-              aria-label="Previous month"
+              aria-label={isId ? 'Bulan sebelumnya' : 'Previous month'}
               className="p-1.5 rounded-[6px] text-[#635b50] dark:text-[#948b7e] hover:bg-[#f3ede3] dark:hover:bg-[#2a2723] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
             <span className="text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">
-              {MONTH_NAMES_EN[viewMonth]} {viewYear}
+              {monthNames[viewMonth]} {viewYear}
             </span>
             <button
               type="button"
               onClick={nextMonth}
-              aria-label="Next month"
+              aria-label={isId ? 'Bulan berikutnya' : 'Next month'}
               className="p-1.5 rounded-[6px] text-[#635b50] dark:text-[#948b7e] hover:bg-[#f3ede3] dark:hover:bg-[#2a2723] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
@@ -235,7 +247,7 @@ export function CustomDatePicker({
 
           {/* Weekday headers */}
           <div className="grid grid-cols-7 gap-0.5 mb-1 text-center">
-            {WEEKDAYS_EN.map((wd) => (
+            {weekdays.map((wd) => (
               <div key={wd} className="py-1 text-[10px] font-medium text-[#635b50] dark:text-[#948b7e]">
                 {wd}
               </div>
@@ -277,14 +289,14 @@ export function CustomDatePicker({
               onClick={() => selectDate(todayIso)}
               className="px-2 py-1 rounded-[6px] text-[11px] font-medium text-[#156946] dark:text-[#4cc38a] hover:bg-[#156946]/10 dark:hover:bg-[#4cc38a]/10 cursor-pointer"
             >
-              Today
+              {isId ? 'Hari Ini' : 'Today'}
             </button>
             <button
               type="button"
               onClick={() => selectDate('')}
               className="px-2 py-1 rounded-[6px] text-[11px] text-[#635b50] dark:text-[#948b7e] hover:bg-[#f3ede3] dark:hover:bg-[#2a2723] cursor-pointer"
             >
-              Clear
+              {isId ? 'Hapus' : 'Clear'}
             </button>
           </div>
         </div>,

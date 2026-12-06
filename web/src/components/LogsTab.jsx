@@ -20,7 +20,7 @@ function formatRelativeTime(iso, isId) {
   if (hrs < 24) return isId ? `${hrs}j lalu` : `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
   if (days < 30) return isId ? `${days}h lalu` : `${days}d ago`;
-  return new Date(ts).toLocaleDateString();
+  return new Date(ts).toLocaleDateString(isId ? 'id-ID' : 'en-US');
 }
 
 export function LogsTab({
@@ -420,7 +420,7 @@ export function LogsTab({
                       {isExpanded && group.items.length > 1 && (
                         <ul className="mt-1.5 space-y-0.5 text-[11px] font-mono text-[#635b50] dark:text-[#948b7e]">
                           {group.items.map(item => (
-                            <li key={item.id}>{new Date(item.verified_at).toLocaleTimeString()}</li>
+                            <li key={item.id}>{new Date(item.verified_at).toLocaleTimeString(isId ? 'id-ID' : 'en-US')}</li>
                           ))}
                         </ul>
                       )}
