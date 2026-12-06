@@ -73,8 +73,8 @@ export default function LandingPage() {
   const [copied, setCopied] = useState(false);
   const [sdkTab, setSdkTab] = useState('html');
   const [demoScenario, setDemoScenario] = useState('clean_mobile');
-  const [demoState, setDemoState] = useState('idle'); // idle | checking | done
-  const [demoMeta, setDemoMeta] = useState(null);
+  const [demoState, setDemoState] = useState('done'); // idle | checking | done
+  const [demoMeta, setDemoMeta] = useState(() => ({ iterations: 184, elapsedMs: 18 }));
   const [publicStats, setPublicStats] = useState(null);
 
   useEffect(() => {
@@ -352,7 +352,16 @@ export default function LandingPage() {
                           }`}
                         >
                           <span className="truncate">{item.label}</span>
-                          <span className="font-mono text-[11px] tabular-nums opacity-75">{item.riskScore}</span>
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              item.status === 'passed'
+                                ? 'bg-[#4cc38a]'
+                                : item.status === 'review'
+                                  ? 'bg-[#e0a458]'
+                                  : 'bg-[#e5484d]'
+                            }`}
+                            aria-hidden="true"
+                          />
                         </button>
                       );
                     })}
@@ -460,8 +469,9 @@ export default function LandingPage() {
                           ))}
                         </div>
 
-                        <div className="text-[11px] text-[#948b7e]">
-                          pow: {demoMeta.iterations} hashes · {demoMeta.elapsedMs}ms
+                        <div className="text-[11px] text-[#948b7e] flex flex-wrap items-center justify-between gap-2">
+                          <span>token: <span className="text-[#e7dfd3]">vtk_live_9f8a2c4e1b7d...</span></span>
+                          <span>pow: {demoMeta.iterations} hashes · {demoMeta.elapsedMs}ms</span>
                         </div>
                       </div>
                     ) : (
