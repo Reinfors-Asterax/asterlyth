@@ -181,7 +181,7 @@ export default function App() {
                   <p className="opacity-90">
                     {lang === 'id' ? 'Akan dihapus permanen pada ' : 'Permanent deletion on '}
                     <span className="font-mono font-medium">
-                      {new Date(d.developer.deleteScheduledAt).toLocaleString()}
+                      {new Date(d.developer.deleteScheduledAt).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US')}
                     </span>
                     {d.developer.deleteReason ? ` — ${d.developer.deleteReason}` : ''}
                     {d.developer.deleteInitiatedBy === 'admin'

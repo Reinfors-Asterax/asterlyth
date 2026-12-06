@@ -401,7 +401,7 @@ export function AuditLogModal({
                     : <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />}
                 </button>
                 {selectedLog.verified_at && (
-                  <span className="tabular-nums">· {new Date(selectedLog.verified_at).toLocaleString()}</span>
+                  <span className="tabular-nums">· {new Date(selectedLog.verified_at).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US')}</span>
                 )}
               </div>
             </div>

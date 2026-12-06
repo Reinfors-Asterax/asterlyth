@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLanguage } from '../lib/i18n';
 
 export function ToggleSwitch({ checked, onChange, title, description }) {
   return (
@@ -69,6 +70,8 @@ export function RangeSlider({
 }
 
 export function ThresholdPreview({ reviewThreshold, blockThreshold }) {
+  const { lang } = useLanguage();
+  const isId = lang === 'id';
   const review = Math.max(0, Math.min(100, reviewThreshold));
   const block = Math.max(review, Math.min(100, blockThreshold));
   const passWidth = review;
@@ -78,9 +81,9 @@ export function ThresholdPreview({ reviewThreshold, blockThreshold }) {
   return (
     <div className="pt-2">
       <div className="flex justify-between text-xs font-mono text-[#635b50] dark:text-[#948b7e] mb-1.5 tabular-nums">
-        <span>Pass (0–{review - 1})</span>
-        <span>Review ({review}–{block - 1})</span>
-        <span>Block ({block}–100)</span>
+        <span>{isId ? 'Lolos' : 'Pass'} (0–{review - 1})</span>
+        <span>{isId ? 'Tinjau' : 'Review'} ({review}–{block - 1})</span>
+        <span>{isId ? 'Blokir' : 'Block'} ({block}–100)</span>
       </div>
       <div className="h-2 w-full rounded-full overflow-hidden flex bg-[#f3ede3] dark:bg-[#26221e]">
         <div style={{ width: `${passWidth}%` }} className="bg-[#156946] dark:bg-[#4cc38a]" />

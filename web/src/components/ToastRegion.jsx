@@ -1,7 +1,10 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
 
 export function ToastRegion({ toast, onDismiss }) {
+  const { lang } = useLanguage();
+  const isId = lang === 'id';
   const toastId = useId();
   const popoverRef = useRef(null);
   const timerRef = useRef(null);
@@ -102,7 +105,7 @@ export function ToastRegion({ toast, onDismiss }) {
               type="button"
               {...({ popovertarget: toastId, popovertargetaction: 'hide' })}
               onClick={() => hideToast(true)}
-              aria-label="Dismiss notification"
+              aria-label={isId ? 'Tutup notifikasi' : 'Dismiss notification'}
               className="p-1 rounded-[6px] text-[#948b7e] hover:text-[#faf7f2] hover:bg-[#f3ede2]/10 cursor-pointer shrink-0"
             >
               <X className="w-3.5 h-3.5" strokeWidth={1.5} />

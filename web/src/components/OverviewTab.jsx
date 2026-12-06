@@ -350,7 +350,7 @@ export function OverviewTab({
                             {item.user_id}
                           </div>
                           <div className="text-xs text-[#635b50] dark:text-[#948b7e] tabular-nums">
-                            {new Date(item.verified_at).toLocaleString()}
+                            {new Date(item.verified_at).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US')}
                           </div>
                         </div>
                       </div>
