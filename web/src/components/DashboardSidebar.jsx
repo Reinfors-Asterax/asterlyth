@@ -165,6 +165,7 @@ export function DashboardSidebar({
   activeProject,
   tab,
   onSelectTab,
+  hasUnsavedPolicy = false,
   onNewProject,
   onOpenProjectSettings,
   onOpenAccountSettings,
@@ -317,6 +318,13 @@ export function DashboardSidebar({
                             aria-hidden="true"
                           />
                           <span>{isId ? item.labelId : item.label}</span>
+                          {item.id === 'scoring' && hasUnsavedPolicy && (
+                            <span
+                              title={isId ? 'Perubahan belum disimpan' : 'Unsaved changes'}
+                              className="ml-auto w-2 h-2 rounded-full bg-[#b45309] dark:bg-[#e0a458] shrink-0"
+                              aria-label={isId ? 'Perubahan belum disimpan' : 'Unsaved changes'}
+                            />
+                          )}
                         </button>
                       </li>
                     );

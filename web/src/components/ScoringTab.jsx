@@ -299,6 +299,7 @@ export function ScoringTab({
 
   const allRuleKeys = WEIGHT_GROUPS.flatMap(g => g.items.map(i => i.key));
   const enabledCount = allRuleKeys.filter(k => getWeight(k) > 0).length;
+  const invalidThresholds = (policyForm.blockThreshold ?? 70) <= (policyForm.reviewThreshold ?? 40);
 
   return (
     <div className="space-y-5">
@@ -329,8 +330,9 @@ export function ScoringTab({
             </button>
             <button
               type="button"
+              disabled={invalidThresholds}
               onClick={onSavePolicy}
-              className="min-h-8 px-3.5 py-1 rounded-[6px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer"
+              className="min-h-8 px-3.5 py-1 rounded-[6px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {c.saveChanges}
             </button>
@@ -536,6 +538,14 @@ export function ScoringTab({
                   />
                 </div>
               </div>
+
+              {invalidThresholds && (
+                <p role="alert" className="text-xs text-[#b91c1c] dark:text-[#f87171] bg-[#b91c1c]/8 dark:bg-[#e5484d]/10 border border-[#b91c1c]/20 dark:border-[#e5484d]/25 rounded-[6px] px-2.5 py-1.5">
+                  {isId
+                    ? 'Ambang batas Blokir harus lebih tinggi dari ambang batas Tinjau.'
+                    : 'Block threshold must be higher than Review threshold.'}
+                </p>
+              )}
 
               <div className="pt-2">
                 <div className="text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] mb-1.5">{c.reviewPolicyLabel}</div>
