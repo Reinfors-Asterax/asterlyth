@@ -264,6 +264,158 @@ function createAdminRepo(db, { findDeveloperById, findApiKeyById, invalidateApiK
     }));
   }
 
+  async function recordAbuseFlagIfNew({
+    developerId,
+    siteId = null,
+    flagType,
+    severity = 'medium',
+    evidence = {},
+    dedupWindowMs = 6 * 60 * 60 * 1000
+  }) {
+    if (!developerId || !flagType) return { created: false, deduplicated: false };
+    const cutoffIso = new Date(Date.now() - dedupWindowMs).toISOString();
+    const existing = await db.queryOne(
+      `SELECT id FROM admin_abuse_flags
+       WHERE developer_id = ? AND flag_type = ? AND created_at >= ?
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [developerId, flagType, cutoffIso]
+    );
+    if (existing) {
+      return { created: false, deduplicated: true, existingId: existing.id };
+    }
+
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const evidenceJson = JSON.stringify(evidence || {});
+    await db.execute(
+      `INSERT INTO admin_abuse_flags (id, developer_id, site_id, flag_type, severity, evidence_json, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'open', ?)`,
+      [
+        id,
+        String(developerId).slice(0, 64),
+        siteId ? String(siteId).slice(0, 64) : null,
+        String(flagType).slice(0, 64),
+        String(severity || 'medium').slice(0, 16),
+        evidenceJson,
+        createdAt
+      ]
+    );
+    return {
+      created: true,
+      deduplicated: false,
+      flag: { id, developerId, siteId, flagType, severity, evidence, status: 'open', createdAt }
+    };
+  }
+
+  async function listAbuseFlags({ status = 'open', limit = 50 } = {}) {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+    const cleanStatus = String(status || 'open').trim().toLowerCase();
+    const where = [];
+    const params = [];
+    if (cleanStatus && cleanStatus !== 'all') {
+      where.push('f.status = ?');
+      params.push(cleanStatus);
+    }
+    const whereClause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const rows = await db.queryAll(
+      `SELECT f.id, f.developer_id, f.site_id, f.flag_type, f.severity, f.evidence_json,
+              f.status, f.resolved_by, f.created_at, f.resolved_at,
+              d.email AS developer_email, d.name AS developer_name, d.status AS developer_status,
+              k.site_name AS project_name, k.status AS project_status
+       FROM admin_abuse_flags f
+       LEFT JOIN developers d ON d.id = f.developer_id
+       LEFT JOIN api_keys k ON k.id = f.site_id
+       ${whereClause}
+       ORDER BY f.created_at DESC
+       LIMIT ?`,
+      [...params, safeLimit]
+    );
+    const openRow = await db.queryOne(`SELECT COUNT(*) AS cnt FROM admin_abuse_flags WHERE status = 'open'`);
+    return {
+      openCount: Number(openRow?.cnt || 0),
+      flags: rows.map(row => {
+        let evidence = {};
+        try {
+          evidence = row.evidence_json ? JSON.parse(row.evidence_json) : {};
+        } catch {
+          evidence = {};
+        }
+        return {
+          id: row.id,
+          developerId: row.developer_id,
+          developerEmail: row.developer_email || null,
+          developerName: row.developer_name || null,
+          developerStatus: row.developer_status || 'active',
+          siteId: row.site_id || null,
+          projectName: row.project_name || null,
+          projectStatus: row.project_status || null,
+          flagType: row.flag_type,
+          severity: row.severity,
+          evidence,
+          status: row.status,
+          resolvedBy: row.resolved_by || null,
+          createdAt: row.created_at,
+          resolvedAt: row.resolved_at || null
+        };
+      })
+    };
+  }
+
+  async function resolveAbuseFlag(id, { action, resolvedBy = 'admin' } = {}) {
+    const actionMap = {
+      dismiss: 'dismissed',
+      throttle: 'throttled',
+      suspend: 'suspended'
+    };
+    const nextStatus = actionMap[String(action || '').toLowerCase()];
+    if (!nextStatus) return null;
+
+    const existing = await db.queryOne('SELECT * FROM admin_abuse_flags WHERE id = ?', [id]);
+    if (!existing) return null;
+
+    const resolvedAt = new Date().toISOString();
+    await db.execute(
+      `UPDATE admin_abuse_flags
+       SET status = ?, resolved_by = ?, resolved_at = ?
+       WHERE id = ?`,
+      [nextStatus, String(resolvedBy || 'admin').slice(0, 64), resolvedAt, id]
+    );
+    return {
+      id: existing.id,
+      developerId: existing.developer_id,
+      siteId: existing.site_id || null,
+      flagType: existing.flag_type,
+      severity: existing.severity,
+      status: nextStatus,
+      resolvedBy: String(resolvedBy || 'admin').slice(0, 64),
+      createdAt: existing.created_at,
+      resolvedAt
+    };
+  }
+
+  async function countRecentProjectsByDeveloper(developerId, cutoffIso) {
+    const row = await db.queryOne(
+      `SELECT COUNT(*) AS cnt FROM api_keys WHERE developer_id = ? AND created_at >= ?`,
+      [developerId, cutoffIso]
+    );
+    return Number(row?.cnt || 0);
+  }
+
+  async function getRecentVerificationStats(siteId, cutoffIso) {
+    const row = await db.queryOne(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked
+       FROM verifications
+       WHERE site_id = ? AND verified_at >= ?`,
+      [siteId, cutoffIso]
+    );
+    return {
+      total: Number(row?.total || 0),
+      blocked: Number(row?.blocked || 0)
+    };
+  }
+
   return {
     getAdminOverviewStats,
     listDevelopersForAdmin,
@@ -275,7 +427,12 @@ function createAdminRepo(db, { findDeveloperById, findApiKeyById, invalidateApiK
     purgeDueAccountDeletions,
     adminSetApiKeyStatus,
     recordAdminAuditLog,
-    listAdminAuditLogs
+    listAdminAuditLogs,
+    recordAbuseFlagIfNew,
+    listAbuseFlags,
+    resolveAbuseFlag,
+    countRecentProjectsByDeveloper,
+    getRecentVerificationStats
   };
 }
 

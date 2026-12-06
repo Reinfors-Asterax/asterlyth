@@ -355,6 +355,61 @@ function createAdminRouter({
     }
   });
 
+  router.get('/abuse-flags', requireAdminSession, async (req, res) => {
+    try {
+      const status = String(req.query.status || 'open').trim().toLowerCase();
+      if (!['open', 'dismissed', 'throttled', 'suspended', 'all'].includes(status)) {
+        return res.status(400).json({ success: false, error: 'Invalid status filter.' });
+      }
+      const limit = Math.max(1, Math.min(Number(req.query.limit) || 50, 200));
+      const result = await db.listAbuseFlags({ status, limit });
+      return res.json({ success: true, ...result });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin abuse flags list error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to load abuse flags.' });
+    }
+  });
+
+  router.post('/abuse-flags/:id/resolve', requireAdminSession, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const action = String(req.body?.action || '').trim().toLowerCase();
+      const note = String(req.body?.note || '').trim().slice(0, 500);
+      if (!['dismiss', 'throttle', 'suspend'].includes(action)) {
+        return res.status(400).json({ success: false, error: 'Action must be dismiss, throttle, or suspend.' });
+      }
+
+      const resolved = await db.resolveAbuseFlag(id, { action, resolvedBy: 'admin' });
+      if (!resolved) {
+        return res.status(404).json({ success: false, error: 'Abuse flag not found.' });
+      }
+
+      if (action === 'suspend') {
+        await db.setDeveloperSuspension(resolved.developerId, {
+          suspended: true,
+          reason: note || `Abuse flag (${resolved.flagType}) suspended by admin`
+        });
+        if (resolved.siteId) {
+          await db.adminSetApiKeyStatus(resolved.siteId, 'revoked').catch(() => {});
+        }
+      }
+
+      await db.recordAdminAuditLog({
+        action: `abuse_flag_${action}`,
+        targetType: 'abuse_flag',
+        targetId: resolved.id,
+        targetLabel: `${resolved.flagType} (${resolved.developerId})`,
+        reason: note || null,
+        ipAddress: getClientIp(req)
+      });
+
+      return res.json({ success: true, flag: resolved });
+    } catch (err) {
+      console.error('[ASTERLYTH] Admin abuse flag resolve error:', err.message);
+      return res.status(500).json({ success: false, error: 'Failed to resolve abuse flag.' });
+    }
+  });
+
   return router;
 }
 

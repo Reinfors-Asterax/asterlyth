@@ -358,6 +358,31 @@ export const TRANSLATIONS = {
         avgRisk: 'Avg Risk Score',
         noData: 'No checks'
       }
+    },
+    admin: {
+      abuseQueue: {
+        tab: 'Abuse Queue',
+        title: 'Platform Abuse Review Queue',
+        subtitle: 'Auto-detected suspicious tenant behavior. Accounts are never auto-suspended; admin review is required.',
+        statusOpen: 'Open',
+        statusDismissed: 'Dismissed',
+        statusThrottled: 'Throttled',
+        statusSuspended: 'Suspended',
+        statusAll: 'All',
+        empty: 'No abuse flags matching this filter.',
+        loading: 'Loading abuse flags…',
+        developer: 'Developer',
+        project: 'Project',
+        flagType: 'Flag',
+        severity: 'Severity',
+        metrics: 'Evidence & Metrics',
+        status: 'Status',
+        actions: 'Actions',
+        dismiss: 'Dismiss',
+        throttle: 'Throttle',
+        suspend: 'Suspend',
+        resolvedSuccess: 'Abuse flag updated.'
+      }
     }
   },
   id: {
@@ -644,6 +669,31 @@ export const TRANSLATIONS = {
         flaggedBlocked: 'Tinjau / Blokir',
         avgRisk: 'Rata-rata Skor Risiko',
         noData: 'Belum ada cek'
+      }
+    },
+    admin: {
+      abuseQueue: {
+        tab: 'Antrean Penyalahgunaan',
+        title: 'Antrean Tinjauan Penyalahgunaan Platform',
+        subtitle: 'Perilaku tenant mencurigakan yang terdeteksi otomatis. Akun tidak pernah disuspend otomatis; perlu tinjauan admin.',
+        statusOpen: 'Terbuka',
+        statusDismissed: 'Diabaikan',
+        statusThrottled: 'Dibatasi',
+        statusSuspended: 'Disuspend',
+        statusAll: 'Semua',
+        empty: 'Tidak ada flag penyalahgunaan untuk filter ini.',
+        loading: 'Memuat antrean penyalahgunaan…',
+        developer: 'Developer',
+        project: 'Proyek',
+        flagType: 'Flag',
+        severity: 'Tingkat',
+        metrics: 'Bukti & Metrik',
+        status: 'Status',
+        actions: 'Aksi',
+        dismiss: 'Abaikan',
+        throttle: 'Batasi',
+        suspend: 'Suspend',
+        resolvedSuccess: 'Flag penyalahgunaan diperbarui.'
       }
     }
   }

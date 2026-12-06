@@ -87,12 +87,15 @@ function isOriginAllowed(originHeader, allowedOrigins) {
   });
 }
 
+const { createAbuseDetectionService } = require('./abuseDetectionService');
+
 function createVerificationService({
   db,
   checkVpn,
   sessionSecret = '',
   powDifficulty = 4,
-  isProduction = String(process.env.NODE_ENV || '').toLowerCase() === 'production'
+  isProduction = String(process.env.NODE_ENV || '').toLowerCase() === 'production',
+  abuseDetector: injectedAbuseDetector = null
 }) {
   const cleanSecret = String(sessionSecret || '').trim();
   if (isProduction && cleanSecret.length < 32) {
@@ -108,6 +111,7 @@ function createVerificationService({
   const challengeNonceKey = deriveSubkey(masterSecret, 'challenge-nonce');
   const verificationTokenKey = deriveSubkey(masterSecret, 'verification-token');
   const privacyIdentifierKey = deriveSubkey(masterSecret, 'privacy-identifiers');
+  const abuseDetector = injectedAbuseDetector || createAbuseDetectionService({ db });
 
   function scopeIdentifier(siteId, purpose, value) {
     const cleanValue = String(value || '');
@@ -372,6 +376,10 @@ function createVerificationService({
       const diff = Math.max(1, Math.min(6, Number(nonceData.powDifficulty || 4)));
       const powHash = crypto.createHash('sha256').update(`${nonceData.powChallenge}:${powSolution}`).digest('hex');
       if (!powHash.startsWith('0'.repeat(diff))) {
+        void abuseDetector.recordInvalidPowAttempt({
+          developerId: nonceData?.developerId || siteId || null,
+          siteId
+        });
         return { httpStatus: 403, success: false, code: 'POW_INVALID', error: 'Proof-of-Work challenge solution is invalid.' };
       }
     }
@@ -754,6 +762,11 @@ function createVerificationService({
       riskSignals: combinedSignals,
       status,
       outcomeReason
+    });
+
+    void abuseDetector.checkBlockAnomaly({
+      developerId: apiKeyRecord?.developer_id || apiKeyRecord?.developerId || null,
+      siteId
     });
 
     const resultPayload = {

@@ -18,6 +18,7 @@ import {
   X
 } from 'lucide-react';
 import { useColorScheme } from '../lib/theme';
+import { useLanguage } from '../lib/i18n';
 
 function getAdminApiBase() {
   if (typeof window === 'undefined') return '/_asterlyth-ops/api';
@@ -60,6 +61,7 @@ function formatDate(iso) {
 
 export default function AdminPortalPage() {
   const { theme, toggleTheme } = useColorScheme();
+  const { t } = useLanguage();
   const searchInputId = useId();
   const reasonInputId = useId();
   const deleteReasonInputId = useId();
@@ -90,6 +92,11 @@ export default function AdminPortalPage() {
 
   const [auditLogs, setAuditLogs] = useState([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
+
+  const [abuseFlags, setAbuseFlags] = useState([]);
+  const [openAbuseCount, setOpenAbuseCount] = useState(0);
+  const [loadingAbuse, setLoadingAbuse] = useState(false);
+  const [abuseStatusFilter, setAbuseStatusFilter] = useState('open');
 
   const showNotice = useCallback((type, text) => {
     setFeedback({ type, text });
@@ -138,6 +145,40 @@ export default function AdminPortalPage() {
       setLoadingLogs(false);
     }
   }, [showNotice]);
+
+  const loadAbuseFlags = useCallback(async (statusOverride) => {
+    const st = statusOverride !== undefined ? statusOverride : abuseStatusFilter;
+    setLoadingAbuse(true);
+    try {
+      const data = await adminApiFetch(`/abuse-flags?status=${encodeURIComponent(st)}&limit=100`);
+      setAbuseFlags(data.flags || []);
+      setOpenAbuseCount(Number(data.openCount || 0));
+    } catch (err) {
+      if (err.status === 401) {
+        setAuthenticated(false);
+      } else {
+        showNotice('error', err.message);
+      }
+    } finally {
+      setLoadingAbuse(false);
+    }
+  }, [abuseStatusFilter, showNotice]);
+
+  const handleResolveAbuseFlag = useCallback(async (flagId, action) => {
+    setActionLoading(true);
+    try {
+      await adminApiFetch(`/abuse-flags/${flagId}/resolve`, {
+        method: 'POST',
+        body: JSON.stringify({ action })
+      });
+      showNotice('success', t('admin.abuseQueue.resolvedSuccess'));
+      await Promise.all([loadAbuseFlags(), loadOverview(), loadDevelopers()]);
+    } catch (err) {
+      showNotice('error', err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  }, [loadAbuseFlags, loadOverview, loadDevelopers, showNotice, t]);
 
   const loadDeveloperDetails = useCallback(async (devId) => {
     if (!devId) return;
@@ -193,6 +234,12 @@ export default function AdminPortalPage() {
     loadOverview().catch(() => {});
     loadDevelopers();
   }, [authenticated, statusFilter, loadOverview, loadDevelopers]);
+
+  useEffect(() => {
+    if (authenticated) {
+      loadAbuseFlags();
+    }
+  }, [authenticated, abuseStatusFilter, loadAbuseFlags]);
 
   useEffect(() => {
     if (authenticated && tab === 'audit') {
@@ -477,6 +524,23 @@ export default function AdminPortalPage() {
           </button>
           <button
             type="button"
+            onClick={() => setTab('abuse')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
+              tab === 'abuse'
+                ? 'border-[#1c1814] dark:border-[#f3ede2] text-[#1c1814] dark:text-[#f3ede2]'
+                : 'border-transparent text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5" strokeWidth={1.5} />
+            {t('admin.abuseQueue.tab')}
+            {openAbuseCount > 0 && (
+              <span className="ml-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/25">
+                {openAbuseCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('audit')}
             className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
               tab === 'audit'
@@ -489,7 +553,117 @@ export default function AdminPortalPage() {
           </button>
         </div>
 
-        {tab === 'accounts' ? (
+        {tab === 'abuse' ? (
+          <div className="bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 rounded-[14px] overflow-hidden">
+            <div className="p-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold">{t('admin.abuseQueue.title')}</h2>
+                <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5">{t('admin.abuseQueue.subtitle')}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'open', label: t('admin.abuseQueue.statusOpen') },
+                  { id: 'dismissed', label: t('admin.abuseQueue.statusDismissed') },
+                  { id: 'throttled', label: t('admin.abuseQueue.statusThrottled') },
+                  { id: 'suspended', label: t('admin.abuseQueue.statusSuspended') },
+                  { id: 'all', label: t('admin.abuseQueue.statusAll') }
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setAbuseStatusFilter(opt.id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium border cursor-pointer transition-colors ${
+                      abuseStatusFilter === opt.id
+                        ? 'bg-[#1c1814] text-[#f3ede2] dark:bg-[#f3ede2] dark:text-[#1c1814] border-transparent'
+                        : 'border-[#1c1814]/15 dark:border-[#f3ede2]/15 text-[#635b50] dark:text-[#948b7e]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {loadingAbuse ? (
+              <div className="p-8 text-center text-xs text-[#635b50] dark:text-[#948b7e]">{t('admin.abuseQueue.loading')}</div>
+            ) : abuseFlags.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#635b50] dark:text-[#948b7e]">{t('admin.abuseQueue.empty')}</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#f3ede2]/50 dark:bg-[#141210] text-[11px] text-[#635b50] dark:text-[#948b7e]">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium">{t('admin.abuseQueue.developer')}</th>
+                      <th className="px-4 py-2.5 font-medium">{t('admin.abuseQueue.project')}</th>
+                      <th className="px-4 py-2.5 font-medium">{t('admin.abuseQueue.flagType')}</th>
+                      <th className="px-4 py-2.5 font-medium">{t('admin.abuseQueue.metrics')}</th>
+                      <th className="px-4 py-2.5 font-medium">{t('admin.abuseQueue.status')}</th>
+                      <th className="px-4 py-2.5 font-medium text-right">{t('admin.abuseQueue.actions')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
+                    {abuseFlags.map((flag) => (
+                      <tr key={flag.id} className="hover:bg-[#f3ede2]/30 dark:hover:bg-[#141210]/40">
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{flag.developerEmail || flag.developerId}</div>
+                          <div className="text-[10px] text-[#635b50] dark:text-[#948b7e]">{formatDate(flag.createdAt)}</div>
+                        </td>
+                        <td className="px-4 py-3">{flag.projectName || flag.siteId || '—'}</td>
+                        <td className="px-4 py-3">
+                          <span className="font-mono text-[11px]">{flag.flagType}</span>
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                            {flag.severity}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 max-w-xs">
+                          <div className="text-[11px] text-[#635b50] dark:text-[#948b7e] truncate" title={JSON.stringify(flag.evidence)}>
+                            {flag.evidence?.reason || JSON.stringify(flag.evidence)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-medium border border-[#1c1814]/15 dark:border-[#f3ede2]/15">
+                            {flag.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {flag.status === 'open' ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={actionLoading}
+                                onClick={() => handleResolveAbuseFlag(flag.id, 'dismiss')}
+                                className="px-2 py-1 rounded border border-[#1c1814]/20 dark:border-[#f3ede2]/20 text-[11px] hover:bg-[#1c1814]/5 cursor-pointer disabled:opacity-50"
+                              >
+                                {t('admin.abuseQueue.dismiss')}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={actionLoading}
+                                onClick={() => handleResolveAbuseFlag(flag.id, 'throttle')}
+                                className="px-2 py-1 rounded border border-amber-500/40 text-amber-700 dark:text-amber-300 text-[11px] hover:bg-amber-500/10 cursor-pointer disabled:opacity-50"
+                              >
+                                {t('admin.abuseQueue.throttle')}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={actionLoading}
+                                onClick={() => handleResolveAbuseFlag(flag.id, 'suspend')}
+                                className="px-2 py-1 rounded bg-red-600 text-white text-[11px] hover:bg-red-700 cursor-pointer disabled:opacity-50"
+                              >
+                                {t('admin.abuseQueue.suspend')}
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-[#635b50] dark:text-[#948b7e]">{flag.resolvedBy || '—'}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        ) : tab === 'accounts' ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Left: Accounts List */}
             <div className="lg:col-span-7 bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 rounded-[14px] overflow-hidden">
