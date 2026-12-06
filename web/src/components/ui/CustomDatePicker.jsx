@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 function pad2(n) {
@@ -36,10 +37,11 @@ export function CustomDatePicker({
   const initialDate = parsed || new Date();
   const [viewYear, setViewYear] = useState(initialDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
-  const [placement, setPlacement] = useState({ vertical: 'bottom', horizontal: 'left' });
+  const [coords, setCoords] = useState({ top: 0, left: 0 });
 
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
 
   useEffect(() => {
     const p = parseIsoDate(value);
@@ -52,11 +54,14 @@ export function CustomDatePicker({
   const computePlacement = useCallback(() => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
+    const popoverWidth = 260;
+    const popoverHeight = 320;
     const spaceBelow = window.innerHeight - rect.bottom;
     const spaceAbove = rect.top;
-    const vertical = spaceBelow < 320 && spaceAbove > spaceBelow ? 'top' : 'bottom';
-    const horizontal = rect.left + 280 > window.innerWidth && rect.right > 280 ? 'right' : 'left';
-    setPlacement({ vertical, horizontal });
+    const openUp = spaceBelow < popoverHeight && spaceAbove > spaceBelow;
+    const top = openUp ? Math.max(8, rect.top - popoverHeight - 6) : rect.bottom + 6;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - popoverWidth - 8));
+    setCoords({ top, left });
   }, []);
 
   useEffect(() => {
@@ -64,7 +69,10 @@ export function CustomDatePicker({
     computePlacement();
 
     const handlePointerDown = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      if (
+        containerRef.current && !containerRef.current.contains(e.target) &&
+        (!popoverRef.current || !popoverRef.current.contains(e.target))
+      ) {
         setOpen(false);
       }
     };
@@ -132,9 +140,6 @@ export function CustomDatePicker({
     cells.push(day);
   }
 
-  const verticalClass = placement.vertical === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5';
-  const horizontalClass = placement.horizontal === 'right' ? 'right-0' : 'left-0';
-
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <button
@@ -146,7 +151,7 @@ export function CustomDatePicker({
         aria-expanded={open}
         aria-label={ariaLabel}
         onClick={() => !disabled && setOpen((o) => !o)}
-        className="w-full min-h-10 px-3 py-1.5 inline-flex items-center justify-between gap-2 text-left text-xs bg-[#faf7f2] dark:bg-[#141312] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px] hover:border-[#1c1814]/35 dark:hover:border-[#f3ede2]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+        className="w-full h-[38px] px-3 py-1.5 inline-flex items-center justify-between gap-2 text-left text-xs bg-[#faf7f2] dark:bg-[#141312] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px] hover:border-[#1c1814]/35 dark:hover:border-[#f3ede2]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
       >
         <span className="inline-flex items-center gap-2 min-w-0 truncate tabular-nums">
           <Calendar className="w-3.5 h-3.5 shrink-0 text-[#635b50] dark:text-[#948b7e]" aria-hidden="true" />
@@ -172,11 +177,13 @@ export function CustomDatePicker({
         )}
       </button>
 
-      {open && (
+      {open && typeof document !== 'undefined' && createPortal(
         <div
+          ref={popoverRef}
           role="dialog"
           aria-label="Choose date"
-          className={`absolute z-50 ${verticalClass} ${horizontalClass} w-[272px] p-3 rounded-[10px] bg-[#fffdf9] dark:bg-[#1c1b19] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 shadow-[0_12px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]`}
+          style={{ position: 'fixed', top: `${coords.top}px`, left: `${coords.left}px`, zIndex: 9999 }}
+          className="w-[260px] p-2.5 rounded-[10px] bg-[#fffdf9] dark:bg-[#1c1b19] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 shadow-[0_12px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]"
         >
           {/* Presets */}
           <div className="flex items-center gap-1.5 pb-2.5 mb-2.5 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
@@ -280,7 +287,8 @@ export function CustomDatePicker({
               Clear
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
