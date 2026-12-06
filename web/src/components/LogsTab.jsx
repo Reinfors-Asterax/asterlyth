@@ -1,5 +1,7 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Download, Eye, EyeOff, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { CustomSelect } from './ui/CustomSelect';
+import { CustomDatePicker } from './ui/CustomDatePicker';
 
 function truncateHash(value) {
   const s = String(value || '');
@@ -133,9 +135,9 @@ export function LogsTab({
     setSortAnnouncement(`${isId ? 'Diurutkan berdasarkan' : 'Sorted by'} ${label}, ${direction === 'ascending' ? (isId ? 'menaik' : 'ascending') : (isId ? 'menurun' : 'descending')}`);
   };
   const sortHeader = (key, label) => (
-    <button type="button" aria-description="Sortable" onClick={() => toggleSort(key, label)} className="w-full min-h-10 inline-flex items-center gap-1.5 text-left px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#156946]">
-      {label}
-      {sortState.key === key ? (sortState.direction === 'ascending' ? <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" /> : <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />) : <ArrowDown className="w-3.5 h-3.5 opacity-30" aria-hidden="true" />}
+    <button type="button" aria-description="Sortable" onClick={() => toggleSort(key, label)} className="w-full min-h-10 inline-flex items-center gap-1.5 text-left px-4 whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#156946]">
+      <span>{label}</span>
+      {sortState.key === key ? (sortState.direction === 'ascending' ? <ArrowUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> : <ArrowDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />) : <ArrowDown className="w-3.5 h-3.5 shrink-0 opacity-30" aria-hidden="true" />}
     </button>
   );
 
@@ -184,18 +186,28 @@ export function LogsTab({
 
           <div className="flex flex-wrap items-center gap-2">
             <label className="sr-only" htmlFor="log-status-filter">{isId ? 'Filter berdasarkan status' : 'Filter by status'}</label>
-            <select id="log-status-filter" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); refreshLogs(e.target.value); }} className="min-h-10 px-3 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]">
-              <option value="all">{isId ? 'Semua status' : 'All statuses'}</option>
-              <option value="passed">{isId ? 'Lolos' : 'Passed'}</option>
-              <option value="review">{isId ? 'Perlu ditinjau' : 'Review'}</option>
-              <option value="blocked">{isId ? 'Diblokir' : 'Blocked'}</option>
-            </select>
+            <CustomSelect
+              id="log-status-filter"
+              value={statusFilter}
+              onChange={(val) => { setStatusFilter(val); refreshLogs(val); }}
+              options={[
+                { value: 'all', label: isId ? 'Semua status' : 'All statuses' },
+                { value: 'passed', label: isId ? 'Lolos' : 'Passed' },
+                { value: 'review', label: isId ? 'Perlu ditinjau' : 'Review' },
+                { value: 'blocked', label: isId ? 'Diblokir' : 'Blocked' },
+              ]}
+            />
             <label className="sr-only" htmlFor="log-flag-filter">{isId ? 'Filter deteksi' : 'Filter detections'}</label>
-            <select id="log-flag-filter" value={logFilters.flag} onChange={e => updateLogFilter('flag', e.target.value)} className="min-h-10 px-3 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]">
-              <option value="all">{isId ? 'Semua deteksi' : 'All detections'}</option>
-              <option value="vpn">VPN / proxy</option>
-              <option value="alt">{isId ? 'Kemungkinan akun alternatif' : 'Possible alt account'}</option>
-            </select>
+            <CustomSelect
+              id="log-flag-filter"
+              value={logFilters.flag}
+              onChange={(val) => updateLogFilter('flag', val)}
+              options={[
+                { value: 'all', label: isId ? 'Semua deteksi' : 'All detections' },
+                { value: 'vpn', label: 'VPN / proxy' },
+                { value: 'alt', label: isId ? 'Kemungkinan akun alternatif' : 'Possible alt account' },
+              ]}
+            />
 
             <details className="asterlyth-disclosure">
               <summary className="inline-flex min-h-10 items-center gap-2 px-3 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] cursor-pointer">
@@ -207,19 +219,35 @@ export function LogsTab({
               <div className="mt-2 grid gap-3 sm:grid-cols-3 rounded-[8px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 bg-[#fffdf9] dark:bg-[#1c1916] p-3">
                 <div>
                   <label htmlFor="log-risk-filter" className="block mb-1.5 text-xs text-[#635b50] dark:text-[#948b7e]">{isId ? 'Skor risiko minimum' : 'Minimum risk score'}</label>
-                  <select id="log-risk-filter" value={logFilters.minRiskScore} onChange={e => updateLogFilter('minRiskScore', e.target.value)} className="w-full min-h-10 px-3 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]">
-                    <option value="all">{isId ? 'Semua skor' : 'Any risk score'}</option>
-                    <option value="40">{isId ? 'Risiko ≥ 40' : 'Risk ≥ 40'}</option>
-                    <option value="70">{isId ? 'Risiko tinggi ≥ 70' : 'High risk ≥ 70'}</option>
-                  </select>
+                  <CustomSelect
+                    id="log-risk-filter"
+                    value={logFilters.minRiskScore}
+                    onChange={(val) => updateLogFilter('minRiskScore', val)}
+                    className="w-full"
+                    options={[
+                      { value: 'all', label: isId ? 'Semua skor' : 'Any risk score' },
+                      { value: '40', label: isId ? 'Risiko ≥ 40' : 'Risk ≥ 40' },
+                      { value: '70', label: isId ? 'Risiko tinggi ≥ 70' : 'High risk ≥ 70' },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label htmlFor="log-from-filter" className="block mb-1.5 text-xs text-[#635b50] dark:text-[#948b7e]">{isId ? 'Dari tanggal' : 'From date'}</label>
-                  <input id="log-from-filter" type="date" value={logFilters.from} onChange={e => updateLogFilter('from', e.target.value)} className="w-full min-h-10 px-3 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]" />
+                  <CustomDatePicker
+                    id="log-from-filter"
+                    value={logFilters.from}
+                    onChange={(val) => updateLogFilter('from', val)}
+                    className="w-full"
+                  />
                 </div>
                 <div>
                   <label htmlFor="log-to-filter" className="block mb-1.5 text-xs text-[#635b50] dark:text-[#948b7e]">{isId ? 'Sampai tanggal' : 'To date'}</label>
-                  <input id="log-to-filter" type="date" value={logFilters.to} onChange={e => updateLogFilter('to', e.target.value)} className="w-full min-h-10 px-3 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px]" />
+                  <CustomDatePicker
+                    id="log-to-filter"
+                    value={logFilters.to}
+                    onChange={(val) => updateLogFilter('to', val)}
+                    className="w-full"
+                  />
                 </div>
                 <p className="sm:col-span-3 text-xs text-[#635b50] dark:text-[#948b7e]">{isId ? 'Filter tanggal memakai UTC; waktu log ditampilkan dalam zona waktu perangkat.' : 'Date filters use UTC; log timestamps use your local time zone.'}</p>
                 {logFilters.from && logFilters.to && logFilters.from > logFilters.to && <p role="alert" className="sm:col-span-3 text-xs text-[#b91c1c] dark:text-[#e5484d]">{isId ? 'Tanggal awal harus sebelum atau sama dengan tanggal akhir.' : 'From date must be on or before the To date.'}</p>}
@@ -241,7 +269,7 @@ export function LogsTab({
         </div>
 
         <div tabIndex={0} role="region" aria-labelledby="logs-table-caption" className="table-wrapper max-h-[560px] overflow-auto">
-          <table className="w-full min-w-[780px] text-left text-xs">
+          <table className="w-full min-w-[840px] text-left text-xs">
             <caption id="logs-table-caption" className="sr-only">{isId ? 'Log audit verifikasi' : 'Verification audit logs'}</caption>
             <thead className="sticky top-0 z-20 bg-[#f3ede3] dark:bg-[#1c1916]">
               <tr className="text-xs font-medium text-[#635b50] dark:text-[#948b7e] border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
