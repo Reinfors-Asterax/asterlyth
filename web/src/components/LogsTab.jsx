@@ -1,5 +1,25 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, Download, Eye, EyeOff, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Download, Eye, EyeOff, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
+
+function truncateHash(value) {
+  const s = String(value || '');
+  if (s.length <= 18) return s;
+  return `${s.slice(0, 8)}…${s.slice(-6)}`;
+}
+
+function formatRelativeTime(iso, isId) {
+  const ts = Date.parse(iso || '');
+  if (!Number.isFinite(ts)) return '—';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return isId ? 'Baru saja' : 'Just now';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return isId ? `${mins}m lalu` : `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return isId ? `${hrs}j lalu` : `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return isId ? `${days}h lalu` : `${days}d ago`;
+  return new Date(ts).toLocaleDateString();
+}
 
 export function LogsTab({
   lang = 'en',
@@ -24,8 +44,18 @@ export function LogsTab({
   onSelectLog
 }) {
   const [revealIps, setRevealIps] = useState(false);
+  const [copiedKey, setCopiedKey] = useState('');
   const [sortState, setSortState] = useState({ key: 'verified_at', direction: 'descending' });
   const [sortAnnouncement, setSortAnnouncement] = useState('');
+  const copyValue = async (key, value) => {
+    try {
+      await navigator.clipboard.writeText(String(value || ''));
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(prev => (prev === key ? '' : prev)), 1500);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
   const deferredStatus = useDeferredValue(statusFilter);
   const isId = lang === 'id';
   const filteredLogs = useMemo(
@@ -169,19 +199,19 @@ export function LogsTab({
           )}
         </div>
 
-        <div tabIndex={0} role="region" aria-labelledby="logs-table-caption" className="table-wrapper max-h-[560px] overflow-x-auto">
-          <table className="w-full min-w-[960px] text-left text-xs">
+        <div tabIndex={0} role="region" aria-labelledby="logs-table-caption" className="table-wrapper max-h-[560px] overflow-auto">
+          <table className="w-full min-w-[780px] text-left text-xs">
             <caption id="logs-table-caption" className="sr-only">{isId ? 'Log audit verifikasi' : 'Verification audit logs'}</caption>
-            <thead>
-              <tr className="bg-[#f3ede3]/70 dark:bg-[#211e1a] text-xs font-medium text-[#635b50] dark:text-[#948b7e] border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
-                <th scope="col" className="py-2.5 px-5 font-medium">User ID</th>
-                <th scope="col" className="py-2.5 px-4 font-medium">{isId ? 'Status' : 'Status'}</th>
+            <thead className="sticky top-0 z-20 bg-[#f3ede3] dark:bg-[#1c1916]">
+              <tr className="text-xs font-medium text-[#635b50] dark:text-[#948b7e] border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+                <th scope="col" className="py-2.5 px-4 font-medium">User ID</th>
+                <th scope="col" className="py-2.5 px-3 font-medium">{isId ? 'Status' : 'Status'}</th>
                 <th scope="col" aria-sort={sortState.key === 'risk_score' ? sortState.direction : undefined} className="p-0 font-medium">{sortHeader('risk_score', isId ? 'Skor' : 'Risk score')}</th>
-                <th scope="col" className="py-2.5 px-4 font-medium">{isId ? 'Tanda' : 'Flags'}</th>
-                <th scope="col" className="py-2.5 px-4 font-medium">{isId ? 'Alamat IP' : 'IP address'}</th>
-                <th scope="col" className="py-2.5 px-4 font-medium">{isId ? 'Cocok Dengan' : 'Matched account'}</th>
+                <th scope="col" className="py-2.5 px-3 font-medium">{isId ? 'Tanda' : 'Flags'}</th>
+                <th scope="col" className="py-2.5 px-3 font-medium">{isId ? 'Alamat IP' : 'IP address'}</th>
+                <th scope="col" className="py-2.5 px-3 font-medium">{isId ? 'Cocok Dengan' : 'Matched account'}</th>
                 <th scope="col" aria-sort={sortState.key === 'verified_at' ? sortState.direction : undefined} className="p-0 font-medium">{sortHeader('verified_at', isId ? 'Waktu' : 'Timestamp')}</th>
-                <th scope="col" className="py-2.5 px-5 font-medium text-right">{isId ? 'Detail' : 'Details'}</th>
+                <th scope="col" className="py-2.5 px-4 font-medium text-right">{isId ? 'Detail' : 'Details'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
@@ -207,7 +237,19 @@ export function LogsTab({
                       : (isId ? 'Diblokir' : 'Blocked');
                 return (
                   <tr key={row.id} className="hover:bg-[#f3ede3]/40 dark:hover:bg-[#26221e]/60 transition-colors">
-                    <td className="py-3 px-5 font-mono font-medium text-[#1c1814] dark:text-[#f3ede2] whitespace-nowrap">{row.user_id}</td>
+                    <td className="py-3 px-4 font-mono font-medium text-[#1c1814] dark:text-[#f3ede2] whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5" title={row.user_id}>
+                        <span>{truncateHash(row.user_id)}</span>
+                        <button
+                          type="button"
+                          onClick={() => copyValue(`u-${row.id}`, row.user_id)}
+                          aria-label={isId ? 'Salin User ID' : 'Copy User ID'}
+                          className="p-0.5 rounded text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
+                        >
+                          {copiedKey === `u-${row.id}` ? <Check className="w-3 h-3 text-[#156946] dark:text-[#4cc38a]" /> : <Copy className="w-3 h-3" />}
+                        </button>
+                      </span>
+                    </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5 text-[#1c1814] dark:text-[#f3ede2] font-medium">
                         <span className={`w-2 h-2 rounded-full ${dotColor}`} aria-hidden="true" />
@@ -231,9 +273,25 @@ export function LogsTab({
                         {row.ip_address}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-mono text-[#635b50] dark:text-[#948b7e] whitespace-nowrap">{row.is_alt && row.matched_user_id ? row.matched_user_id : '—'}</td>
-                    <td className="py-3 px-4 text-[#635b50] dark:text-[#948b7e] tabular-nums whitespace-nowrap">{new Date(row.verified_at).toLocaleString()}</td>
-                    <td className="py-3 px-5 text-right whitespace-nowrap">
+                    <td className="py-3 px-3 font-mono text-[#635b50] dark:text-[#948b7e] whitespace-nowrap">
+                      {row.is_alt && row.matched_user_id ? (
+                        <span className="inline-flex items-center gap-1.5" title={row.matched_user_id}>
+                          <span>{truncateHash(row.matched_user_id)}</span>
+                          <button
+                            type="button"
+                            onClick={() => copyValue(`m-${row.id}`, row.matched_user_id)}
+                            aria-label={isId ? 'Salin akun cocok' : 'Copy matched account'}
+                            className="p-0.5 rounded text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
+                          >
+                            {copiedKey === `m-${row.id}` ? <Check className="w-3 h-3 text-[#156946] dark:text-[#4cc38a]" /> : <Copy className="w-3 h-3" />}
+                          </button>
+                        </span>
+                      ) : '—'}
+                    </td>
+                    <td className="py-3 px-4 text-[#635b50] dark:text-[#948b7e] tabular-nums whitespace-nowrap" title={row.verified_at ? new Date(row.verified_at).toISOString() : ''}>
+                      {formatRelativeTime(row.verified_at, isId)}
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => onSelectLog(row)}
