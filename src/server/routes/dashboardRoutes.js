@@ -537,6 +537,14 @@ function createDashboardRouter({
       developerId: req.developer.id
     });
 
+    if (req.developer?.id) {
+      const { createAbuseDetectionService } = require('../../services/abuseDetectionService');
+      void createAbuseDetectionService({ db }).checkProjectChurn({
+        developerId: req.developer.id,
+        siteId: created.id
+      });
+    }
+
     return res.status(201).json({
       success: true,
       project: {
