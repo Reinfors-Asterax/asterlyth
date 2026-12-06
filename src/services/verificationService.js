@@ -8,6 +8,7 @@
 // while db.claimOneTimeToken() prevents replay across cold starts.
 const crypto = require('node:crypto');
 const { validateBrowserSignals, findHighestRisk, getSubnetPrefix, checkTimezoneConsistency, checkPowSolveTiming } = require('./browserSignalValidation');
+const { evaluateGeoVelocity } = require('./geoVelocity');
 const { assertPublicWebhookDestination, pinnedFetch } = require('./urlSafety');
 
 const NONCE_TTL_MS = 5 * 60 * 1000;
@@ -133,7 +134,13 @@ function createVerificationService({
 
   function unsignDeviceId(encoded) {
     if (!encoded || typeof encoded !== 'string') return null;
-    const [id, signature] = decodeURIComponent(encoded).split('.');
+    let decoded = encoded;
+    try {
+      decoded = decodeURIComponent(encoded);
+    } catch {
+      return null;
+    }
+    const [id, signature] = decoded.split('.');
     if (!/^[A-Za-z0-9_-]{32,64}$/.test(id || '') || !signature) return null;
     const expected = crypto.createHmac('sha256', deviceCookieKey).update(id).digest('base64url');
     const left = Buffer.from(signature);
@@ -212,15 +219,31 @@ function createVerificationService({
     };
   }
 
-  async function dispatchWebhook(webhookUrl, webhookSecret, eventPayload) {
+  async function dispatchWebhook(webhookUrl, webhookSecret, eventPayload, { apiKeyId = null } = {}) {
     if (!webhookUrl || typeof webhookUrl !== 'string') return { sent: false, reason: 'no_webhook_url' };
+    const started = Date.now();
+    const payloadString = JSON.stringify(eventPayload);
+    const recordAttempt = async ({ statusCode = 0, success = false, errorMessage = null }) => {
+      if (apiKeyId && typeof db.recordWebhookDelivery === 'function') {
+        await db.recordWebhookDelivery({
+          apiKeyId,
+          event: eventPayload.event || 'verification.completed',
+          webhookUrl,
+          statusCode,
+          latencyMs: Date.now() - started,
+          success,
+          errorMessage,
+          payloadJson: payloadString
+        }).catch(() => {});
+      }
+    };
     try {
       const check = await assertPublicWebhookDestination(webhookUrl);
       if (!check.ok) {
+        await recordAttempt({ statusCode: 0, success: false, errorMessage: check.error || 'blocked_destination' });
         return { sent: false, reason: 'blocked_destination', error: check.error };
       }
 
-      const payloadString = JSON.stringify(eventPayload);
       const timestamp = String(Date.now());
       const signature = webhookSecret
         ? `sha256=${crypto.createHmac('sha256', webhookSecret).update(`${timestamp}.${payloadString}`).digest('hex')}`
@@ -240,8 +263,10 @@ function createVerificationService({
         body: payloadString,
         signal: AbortSignal.timeout(8000)
       }, { resolvedIp: check.resolvedIp, family: check.family });
+      await recordAttempt({ statusCode: res.status, success: res.ok, errorMessage: res.ok ? null : `HTTP ${res.status}` });
       return { sent: true, status: res.status, ok: res.ok };
     } catch (err) {
+      await recordAttempt({ statusCode: 0, success: false, errorMessage: err.message });
       return { sent: false, error: err.message };
     }
   }
@@ -521,7 +546,21 @@ function createVerificationService({
       hardwareOnlyCap: policy.hardwareOnlyCap
     });
 
-    const collisionScore = highestMatch ? highestMatch.score : 0;
+    const rawCollisionScore = highestMatch ? highestMatch.score : 0;
+    const explicitAction = cleanSignal(params.action, 20).toLowerCase();
+    const detectedAction = cleanSignal(params.detected_action, 20).toLowerCase();
+
+    const fifteenMinAgo = Date.now() - 15 * 60 * 1000;
+    const recentDistinctUsers = new Set(
+      candidates
+        .filter(c => c.user_id && c.user_id !== userId && Date.parse(c.verified_at || c.created_at || '') >= fifteenMinAgo)
+        .map(c => c.user_id)
+    );
+    const matchedPreviouslyBlocked = Boolean(highestMatch?.record?.status === 'blocked');
+    const isCredentialStuffing = recentDistinctUsers.size >= 4;
+    const loginBypassApplied = explicitAction === 'login' && Boolean(highestMatch) && !matchedPreviouslyBlocked && !isCredentialStuffing;
+    const unconfiguredLoginForm = detectedAction === 'login' && explicitAction !== 'login';
+    const collisionScore = loginBypassApplied ? 0 : rawCollisionScore;
     const tzSignals = checkTimezoneConsistency(params, typeof vpnResult === 'object' ? vpnResult : null, customWeights)
       .filter(s => s.code === 'timezone_ip_mismatch');
     const tzRiskScore = tzSignals.reduce((sum, s) => sum + s.points, 0);
@@ -578,14 +617,34 @@ function createVerificationService({
       : [];
     const softProxyRiskScore = softProxySignals.reduce((sum, s) => sum + s.points, 0);
 
-    const totalRiskScore = Math.min(100, collisionScore + signalValidation.riskScore + tzRiskScore + velocityRiskScore + powTimingRiskScore + softProxyRiskScore);
+    let geoVelocitySignals = [];
+    if (userId && !String(userId).startsWith('anon_') && vpnResult?.countryCode && typeof db.getLatestPassedVerificationByUser === 'function') {
+      const prevVerification = await db.getLatestPassedVerificationByUser(siteId, userId);
+      const geoCheck = evaluateGeoVelocity({
+        userId,
+        countryCode: vpnResult.countryCode,
+        prevVerification
+      });
+      if (geoCheck.flagged) {
+        geoVelocitySignals = [{ points: geoCheck.points, code: geoCheck.code, label: geoCheck.label }];
+      }
+    }
+    const geoVelocityRiskScore = geoVelocitySignals.reduce((sum, s) => sum + s.points, 0);
+
+    const totalRiskScore = Math.min(100, collisionScore + signalValidation.riskScore + tzRiskScore + velocityRiskScore + powTimingRiskScore + softProxyRiskScore + geoVelocityRiskScore);
     const combinedSignals = [
       ...signalValidation.riskSignals.map(s => ({ points: s.points, label: s.label, code: s.code })),
       ...tzSignals,
       ...velocitySignals,
       ...powTimingSignals,
       ...softProxySignals,
-      ...(highestMatch ? highestMatch.signals.map(s => ({ points: s.points, label: s.label, code: 'device_collision' })) : [])
+      ...geoVelocitySignals,
+      ...(loginBypassApplied
+        ? [{ points: 0, label: 'Login form detected; single-device alt-ring penalty bypassed', code: 'login_form_bypass' }]
+        : (highestMatch ? highestMatch.signals.map(s => ({ points: s.points, label: s.label, code: 'device_collision' })) : [])),
+      ...(unconfiguredLoginForm
+        ? [{ points: 0, label: 'Auto-detected login form without explicit action="login"; alt-ring checks remain active', code: 'unconfigured_login_form' }]
+        : [])
     ];
 
     // 9. Determine final verification status (check developer whitelist first)
@@ -684,6 +743,7 @@ function createVerificationService({
       passed: status === 'passed',
       whitelisted: Boolean(whitelistMatch),
       reason: outcomeReason,
+      reasons: [...new Set(combinedSignals.map(s => s.code).filter(Boolean))],
       riskScore: finalRiskScore,
       riskSignals: combinedSignals,
       flags: {
@@ -727,7 +787,7 @@ function createVerificationService({
         event: 'verification.completed',
         ...resultPayload,
         metadata: session.metadata || {}
-      }).catch(() => {});
+      }, { apiKeyId: apiKeyRecord.id }).catch(() => {});
     }
 
     return {

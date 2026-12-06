@@ -53,9 +53,10 @@ module.exports = async (req, res) => {
   } catch (err) {
     console.error('[ASTERLYTH] Serverless handler error:', err);
     if (!res.headersSent) {
+      const isProd = String(process.env.NODE_ENV || '').toLowerCase() === 'production';
       res.status(500).json({
         success: false,
-        error: err.message || 'Server initialization failed'
+        error: isProd ? 'Internal server error.' : (err.message || 'Server initialization failed')
       });
     }
   }

@@ -89,7 +89,7 @@ test('Full SDK + API verification flow (session, PoW, token, alt detection, VPN 
         'Content-Type': 'application/json',
         'X-Admin-Secret': 'admin-secret-xyz'
       },
-      body: JSON.stringify({ siteName: 'Example Shop' })
+      body: JSON.stringify({ siteName: 'Example Shop', settings: { maskIpInLogs: false } })
     });
     assert.equal(keyRes.status, 201);
     const keyData = await keyRes.json();

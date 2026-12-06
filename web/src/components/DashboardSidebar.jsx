@@ -282,15 +282,6 @@ export function DashboardSidebar({
                 <Settings className="w-4 h-4" strokeWidth={1.5} />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => { setDrawerOpen(false); onNewProject(); }}
-              aria-label={isId ? 'Proyek situs baru' : 'New website project'}
-              title={isId ? 'Proyek situs baru' : 'New website project'}
-              className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-[8px] bg-[#fffdf9] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] transition-colors cursor-pointer shrink-0"
-            >
-              <Plus className="w-4 h-4" strokeWidth={1.5} />
-            </button>
           </div>
         </div>
 

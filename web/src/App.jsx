@@ -32,7 +32,7 @@ export default function App() {
       const step = d.analytics.length > 10 ? 5 : 1;
       return {
         barSeries: d.analytics.map(day => day.total),
-        riskSeries: d.analytics.map(day => day.avgRiskScore),
+        riskSeries: d.analytics.map(day => (day.total > 0 ? day.avgRiskScore : null)),
         riskLabels: d.analytics.map((day, i) => (i % step === 0 || i === d.analytics.length - 1 ? day.label : '')),
         threatSeries: d.analytics.map(day => day.blocked + day.review)
       };
@@ -192,7 +192,7 @@ export default function App() {
 
           {d.activeProject && (
             <div className="mb-7">
-              <h1 className="font-serif font-normal text-2xl sm:text-[1.75rem] leading-[1.15] tracking-[-0.02em] text-[#1c1814] dark:text-[#f3ede2]">
+              <h1 className="font-sans font-semibold text-2xl sm:text-[1.75rem] leading-[1.15] tracking-[-0.02em] text-[#1c1814] dark:text-[#f3ede2]">
                 {lang === 'id' ? activeNav.labelId : activeNav.label}
               </h1>
               <p className="text-sm text-[#574f45] dark:text-[#b8afa2] mt-1">
@@ -206,7 +206,7 @@ export default function App() {
               <div className="w-11 h-11 rounded-[10px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#f3ede3] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] flex items-center justify-center mx-auto mb-4">
                 <Shield className="w-5 h-5" strokeWidth={1.5} />
               </div>
-              <h1 className="font-serif font-normal text-2xl text-[#1c1814] dark:text-[#f3ede2]">
+              <h1 className="font-sans font-semibold text-2xl text-[#1c1814] dark:text-[#f3ede2]">
                 {lang === 'id' ? 'Buat proyek situs pertama Anda' : 'Create your first website project'}
               </h1>
               <p className="text-sm text-[#574f45] dark:text-[#b8afa2] max-w-sm mx-auto mt-2 mb-6 leading-relaxed">

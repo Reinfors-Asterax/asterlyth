@@ -419,7 +419,131 @@
     };
   }
 
-  async function verify({ baseUrl = '', sessionId = null, siteKey = null, onProgress = null } = {}) {
+  function detectFormIntent(targetForm) {
+    if (typeof document === 'undefined') return { intent: 'unknown', confidence: 'low' };
+    const visibleForm = Array.from(document.querySelectorAll('form')).find(el => el.offsetParent !== null);
+    const form = (targetForm && typeof targetForm.querySelectorAll === 'function' ? targetForm : null)
+      || document.activeElement?.closest?.('form')
+      || document.querySelector('form[data-asterlyth-action]')
+      || visibleForm
+      || document.querySelector('form');
+
+    const explicit = form?.getAttribute?.('data-asterlyth-action')?.trim().toLowerCase();
+    if (explicit === 'register' || explicit === 'login') return { intent: explicit, confidence: 'high' };
+
+    const urlHints = `${form?.getAttribute?.('action') || ''} ${typeof window !== 'undefined' ? window.location?.pathname || '' : ''}`.toLowerCase();
+    if (/reset|forgot|recover|change-password|ubah-sandi|lupa-sandi/.test(urlHints)) {
+      return { intent: 'unknown', confidence: 'low' };
+    }
+
+    const scope = form || document;
+    const pwInputs = Array.from(scope.querySelectorAll('input[type="password"]'));
+    for (const pw of pwInputs) {
+      const ac = (pw.getAttribute('autocomplete') || '').toLowerCase();
+      if (ac.includes('new-password')) return { intent: 'register', confidence: 'high' };
+      if (ac.includes('current-password')) return { intent: 'login', confidence: 'high' };
+    }
+    if (pwInputs.length >= 2) return { intent: 'register', confidence: 'high' };
+
+    const inputs = Array.from(scope.querySelectorAll('input, select, textarea'));
+    const hasEmailOrUser = inputs.some(el => /email|user/i.test(`${el.type} ${el.name} ${el.id}`));
+    for (const el of inputs) {
+      const meta = `${el.name || ''} ${el.id || ''} ${el.placeholder || ''} ${el.getAttribute('aria-label') || ''}`.toLowerCase();
+      if (/confirm|repeat|retype|ulangi|konfirmasi/.test(meta) && el.type === 'password') return { intent: 'register', confidence: 'high' };
+      if (el.type === 'checkbox' && /terms|tos|privacy|agree|syarat|ketentuan|setuju/.test(meta)) return { intent: 'register', confidence: 'medium' };
+      if (/referral|invite|promo/.test(meta)) return { intent: 'register', confidence: 'medium' };
+      if (hasEmailOrUser && pwInputs.length > 0 && /full.?name|first.?name|last.?name|display.?name|nama/.test(meta)) return { intent: 'register', confidence: 'medium' };
+    }
+
+    if (/register|signup|sign-up|create-account|daftar|buat-akun/.test(urlHints)) return { intent: 'register', confidence: 'medium' };
+    if (/login|signin|sign-in|masuk/.test(urlHints)) return { intent: 'login', confidence: 'medium' };
+
+    const textHints = Array.from(scope.querySelectorAll('button[type="submit"], input[type="submit"], h1, h2, h3'))
+      .map(el => (el.textContent || el.value || '').toLowerCase())
+      .join(' ');
+    if (/register|sign up|create account|daftar|buat akun/.test(textHints)) return { intent: 'register', confidence: 'low' };
+    if (/log in|login|sign in|masuk/.test(textHints)) return { intent: 'login', confidence: 'low' };
+
+    return { intent: 'unknown', confidence: 'low' };
+  }
+
+  const PAGE_LOAD_TS = Date.now();
+  const behaviorState = {
+    pointerMoves: 0,
+    directionChanges: 0,
+    scrollCount: 0,
+    touchCount: 0,
+    keyCount: 0,
+    lastPointer: null,
+    lastVec: null,
+    lastKeyTs: null,
+    keyMean: 0,
+    keyM2: 0
+  };
+
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const onPointerMove = (e) => {
+      if (behaviorState.pointerMoves < 10000) behaviorState.pointerMoves += 1;
+      const x = typeof e.clientX === 'number' ? e.clientX : 0;
+      const y = typeof e.clientY === 'number' ? e.clientY : 0;
+      if (behaviorState.lastPointer) {
+        const dx = x - behaviorState.lastPointer.x;
+        const dy = y - behaviorState.lastPointer.y;
+        const len = Math.hypot(dx, dy);
+        if (len > 2) {
+          const vx = dx / len;
+          const vy = dy / len;
+          if (behaviorState.lastVec) {
+            const dot = vx * behaviorState.lastVec.x + vy * behaviorState.lastVec.y;
+            if (dot < 0.7 && behaviorState.directionChanges < 10000) {
+              behaviorState.directionChanges += 1;
+            }
+          }
+          behaviorState.lastVec = { x: vx, y: vy };
+          behaviorState.lastPointer = { x, y };
+        }
+      } else {
+        behaviorState.lastPointer = { x, y };
+      }
+    };
+    const onKeyDown = () => {
+      const now = Date.now();
+      if (behaviorState.lastKeyTs !== null) {
+        const dt = Math.min(10000, Math.max(0, now - behaviorState.lastKeyTs));
+        behaviorState.keyCount += 1;
+        const delta = dt - behaviorState.keyMean;
+        behaviorState.keyMean += delta / behaviorState.keyCount;
+        behaviorState.keyM2 += delta * (dt - behaviorState.keyMean);
+      } else {
+        behaviorState.keyCount += 1;
+      }
+      behaviorState.lastKeyTs = now;
+    };
+    const onScroll = () => { if (behaviorState.scrollCount < 10000) behaviorState.scrollCount += 1; };
+    const onTouch = () => { if (behaviorState.touchCount < 10000) behaviorState.touchCount += 1; };
+
+    document.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('keydown', onKeyDown, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('touchstart', onTouch, { passive: true });
+  }
+
+  function getBehaviorSummary() {
+    const variance = behaviorState.keyCount > 1
+      ? Math.round(behaviorState.keyM2 / (behaviorState.keyCount - 1))
+      : 0;
+    return {
+      pointerMoves: behaviorState.pointerMoves,
+      directionChanges: behaviorState.directionChanges,
+      keyCount: behaviorState.keyCount,
+      keystrokeVariance: variance,
+      scrollCount: behaviorState.scrollCount,
+      touchCount: behaviorState.touchCount,
+      timeToVerifyMs: Math.max(0, Date.now() - PAGE_LOAD_TS)
+    };
+  }
+
+  async function verify({ baseUrl = '', sessionId = null, siteKey = null, action = null, targetForm = null, onProgress = null } = {}) {
     const cleanBase = String(baseUrl || '').replace(/\/+$/, '');
     const progress = step => { if (typeof onProgress === 'function') onProgress(step); };
 
@@ -442,6 +566,11 @@
       ctx.powChallenge ? solvePoW(ctx.powChallenge, ctx.powDifficulty || 4) : Promise.resolve('')
     ]);
 
+    const explicitAction = action && (String(action).toLowerCase() === 'register' || String(action).toLowerCase() === 'login')
+      ? String(action).toLowerCase()
+      : undefined;
+    const { intent: detectedAction } = detectFormIntent(targetForm);
+
     progress('submitting');
     const verifyRes = await fetch(`${cleanBase}/api/gateway/verify`, {
       method: 'POST',
@@ -450,9 +579,12 @@
       body: JSON.stringify({
         ...signals,
         siteKey: siteKey || undefined,
+        action: explicitAction,
+        detected_action: detectedAction,
         csrf_nonce: ctx.nonce,
         pow_solution: powSolution,
-        device_token: ctx.deviceToken
+        device_token: ctx.deviceToken,
+        behavior: getBehaviorSummary()
       })
     });
 
@@ -786,6 +918,37 @@
   }
 
   if (typeof document !== 'undefined') {
+    const bindProtectedForm = (form) => {
+      if (!form || form.dataset.asterlythFormBound) return;
+      form.dataset.asterlythFormBound = '1';
+      form.addEventListener('submit', async (e) => {
+        if (form.dataset.asterlythBypass === '1') return;
+        e.preventDefault();
+        if (form.dataset.asterlythPending === '1') return;
+        form.dataset.asterlythPending = '1';
+        try {
+          const siteKey = form.getAttribute('data-site-key') || form.getAttribute('data-sitekey') || null;
+          const action = form.getAttribute('data-asterlyth-action') || form.getAttribute('data-action') || null;
+          const baseUrl = form.getAttribute('data-base-url') || '';
+          const res = await verify({ baseUrl, siteKey, action, targetForm: form });
+          let hidden = form.querySelector('input[type="hidden"][name="asterlyth_token"]');
+          if (!hidden) {
+            hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = 'asterlyth_token';
+            form.appendChild(hidden);
+          }
+          hidden.value = res?.verificationToken || '';
+          form.dataset.asterlythBypass = '1';
+          form.submit();
+        } catch (_err) {
+          form.dataset.asterlythPending = '';
+        } finally {
+          form.dataset.asterlythPending = '';
+        }
+      });
+    };
+
     const autoMount = () => {
       document.querySelectorAll('.asterlyth-widget[data-sitekey]').forEach(el => {
         if (!el.dataset.asterlythMounted) {
@@ -793,6 +956,7 @@
           render(el);
         }
       });
+      document.querySelectorAll('form[data-asterlyth-protect]').forEach(bindProtectedForm);
     };
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', autoMount);

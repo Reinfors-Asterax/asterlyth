@@ -7,6 +7,7 @@ const { createApiKeysRepo } = require('./repositories/apiKeysRepo');
 const { createSessionsRepo } = require('./repositories/sessionsRepo');
 const { createVerificationsRepo } = require('./repositories/verificationsRepo');
 const { createAdminRepo } = require('./repositories/adminRepo');
+const { createWebhookDeliveriesRepo } = require('./repositories/webhookDeliveriesRepo');
 
 function createDatabase(configOrPath = {}) {
   const opts = typeof configOrPath === 'string'
@@ -58,6 +59,7 @@ function createDatabase(configOrPath = {}) {
     findDeveloperById: developersRepo.findDeveloperById,
     findApiKeyById: apiKeysRepo.findApiKeyById
   });
+  const webhookDeliveriesRepo = createWebhookDeliveriesRepo(db);
 
   async function close() {
     await readyPromise.catch(() => {});
@@ -73,6 +75,7 @@ function createDatabase(configOrPath = {}) {
     ...verificationsRepo,
     ...rateLimitsRepo,
     ...adminRepo,
+    ...webhookDeliveriesRepo,
     close
   };
 }

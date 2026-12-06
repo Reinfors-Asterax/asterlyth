@@ -37,10 +37,17 @@ function isOriginAllowed(originHeader, allowedOrigins) {
 function createGatewayRouter({ db, verificationService }) {
   const router = express.Router();
 
-  // Allow cross-origin SDK calls from client websites when using headless/embedded SDK
+  // Allow cross-origin SDK calls from client websites without credentialed reflection on arbitrary origins
   router.use((req, res, next) => {
     const origin = req.headers.origin;
+    const reqHost = String(req.get('host') || '').split(',')[0].trim().toLowerCase();
+    let isSameOrigin = false;
     if (origin) {
+      try {
+        isSameOrigin = new URL(origin).host.toLowerCase() === reqHost;
+      } catch {}
+    }
+    if (origin && isSameOrigin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
@@ -65,10 +72,11 @@ function createGatewayRouter({ db, verificationService }) {
   }
 
   function setDeviceCookie(req, res, signedToken) {
+    const isProd = String(process.env.NODE_ENV || '').toLowerCase() === 'production';
     res.cookie(DEVICE_COOKIE_NAME, signedToken, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: Boolean(req.secure),
+      secure: isProd || Boolean(req.secure),
       path: '/',
       maxAge: 30 * 24 * 60 * 60 * 1000
     });
@@ -96,6 +104,9 @@ function createGatewayRouter({ db, verificationService }) {
         });
       }
       apiKeyRecord = await db.findApiKeyById(session.apiKeyId);
+      if (apiKeyRecord && !isOriginAllowed(req.headers.origin, apiKeyRecord.settings?.allowedOrigins)) {
+        return res.status(403).json({ success: false, code: 'ORIGIN_NOT_ALLOWED', error: 'Origin is not in this project allowlist.' });
+      }
     } else if (siteKey) {
       apiKeyRecord = await db.findApiKeyBySiteKey(siteKey);
       if (!apiKeyRecord) {

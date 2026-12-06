@@ -209,11 +209,15 @@ function createVerificationsRepo(db) {
   async function addWhitelistEntry({ siteId, type, value, note = '' }) {
     const cleanType = String(type || '').toLowerCase();
     if (!['ip', 'device', 'user'].includes(cleanType)) {
-      throw new Error('Whitelist type must be ip, device, or user.');
+      const err = new Error('Whitelist type must be ip, device, or user.');
+      err.code = 'VALIDATION_ERROR';
+      throw err;
     }
     const cleanValue = String(value || '').trim().slice(0, 255);
     if (!cleanValue) {
-      throw new Error('Whitelist value is required.');
+      const err = new Error('Whitelist value is required.');
+      err.code = 'VALIDATION_ERROR';
+      throw err;
     }
     const existing = await db.queryOne(
       'SELECT * FROM whitelists WHERE site_id = ? AND type = ? AND value = ?',
@@ -315,8 +319,28 @@ function createVerificationsRepo(db) {
     return { subnetUsers, asnUsers };
   }
 
+  async function getLatestPassedVerificationByUser(projectId, userId) {
+    if (!projectId || !userId || String(userId).startsWith('anon_')) return null;
+    const row = await db.queryOne(
+      `SELECT country_code, asn, hardware_hash, verified_at
+       FROM verifications
+       WHERE site_id = ? AND user_id = ? AND status = 'passed' AND country_code IS NOT NULL AND country_code != ''
+       ORDER BY verified_at DESC
+       LIMIT 1`,
+      [projectId, userId]
+    );
+    if (!row) return null;
+    return {
+      countryCode: row.country_code,
+      asn: row.asn || null,
+      hardwareHash: row.hardware_hash || null,
+      createdAt: row.verified_at
+    };
+  }
+
   return {
     findCandidateRecords,
+    getLatestPassedVerificationByUser,
     getSubnetAsnVelocity,
     resolveMatchedUserRoot,
     backfillMatchedUserRoots,

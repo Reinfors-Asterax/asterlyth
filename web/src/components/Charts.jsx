@@ -69,7 +69,8 @@ export const GreenLineChart = memo(function GreenLineChart({
   heightClass = 'h-48'
 }) {
   const gradId = useId();
-  const max = Math.max(10, ...data);
+  const numericValues = data.filter(v => v !== null && v !== undefined && Number.isFinite(Number(v)));
+  const max = Math.max(10, ...numericValues);
   const w = 320;
   const h = 136;
   const padX = 6;
@@ -79,14 +80,26 @@ export const GreenLineChart = memo(function GreenLineChart({
 
   const points = data.map((val, idx) => {
     const x = padX + (data.length > 1 ? (idx / (data.length - 1)) * usableW : usableW / 2);
-    const y = padY + usableH - (val / max) * usableH;
-    return { x, y, val, label: labels[idx] || '' };
+    if (val === null || val === undefined || !Number.isFinite(Number(val))) {
+      return { x, y: null, val: null, label: labels[idx] || '' };
+    }
+    const y = padY + usableH - (Number(val) / max) * usableH;
+    return { x, y, val: Number(val), label: labels[idx] || '' };
   });
 
-  const polyline = points.map(p => `${p.x},${p.y}`).join(' ');
-  const areaPath = points.length > 1
-    ? `M ${points[0].x},${padY + usableH} L ${points.map(p => `${p.x},${p.y}`).join(' L ')} L ${points[points.length - 1].x},${padY + usableH} Z`
-    : '';
+  const segments = [];
+  let current = [];
+  for (const p of points) {
+    if (p.y !== null) {
+      current.push(p);
+    } else if (current.length > 0) {
+      segments.push(current);
+      current = [];
+    }
+  }
+  if (current.length > 0) segments.push(current);
+
+  const validPoints = points.filter(p => p.y !== null);
   const steps = [max, Math.round(max / 2), 0];
   const strokeColor = tone === 'amber' ? '#b45309' : '#156946';
 
@@ -116,17 +129,22 @@ export const GreenLineChart = memo(function GreenLineChart({
               <line x1="0" y1={padY} x2={w} y2={padY} className="stroke-[#1c1814]/10 dark:stroke-[#f3ede2]/10" strokeDasharray="3 3" />
               <line x1="0" y1={padY + usableH / 2} x2={w} y2={padY + usableH / 2} className="stroke-[#1c1814]/10 dark:stroke-[#f3ede2]/10" strokeDasharray="3 3" />
               <line x1="0" y1={padY + usableH} x2={w} y2={padY + usableH} className="stroke-[#1c1814]/14 dark:stroke-[#f3ede2]/14" />
-              {areaPath && <path d={areaPath} fill={`url(#${gradId})`} />}
-              {points.length > 1 && (
-                <polyline
-                  fill="none"
-                  stroke={strokeColor}
-                  strokeWidth="2"
-                  points={polyline}
-                  vectorEffect="non-scaling-stroke"
-                />
-              )}
-              {points.map((p, i) => (
+              {segments.map((seg, si) => seg.length > 1 && (
+                <React.Fragment key={si}>
+                  <path
+                    d={`M ${seg[0].x},${padY + usableH} L ${seg.map(p => `${p.x},${p.y}`).join(' L ')} L ${seg[seg.length - 1].x},${padY + usableH} Z`}
+                    fill={`url(#${gradId})`}
+                  />
+                  <polyline
+                    fill="none"
+                    stroke={strokeColor}
+                    strokeWidth="2"
+                    points={seg.map(p => `${p.x},${p.y}`).join(' ')}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </React.Fragment>
+              ))}
+              {validPoints.map((p, i) => (
                 <circle
                   key={i}
                   cx={p.x}
