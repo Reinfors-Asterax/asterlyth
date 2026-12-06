@@ -419,7 +419,7 @@ function createVerificationService({
     const vpnResult = typeof checkVpn.inspect === 'function'
       ? await checkVpn.inspect(ipAddress, { webrtcIp, proxycheckMode: siteSettings.allowExternalIpLookup ? 'network' : 'cache-only', offlineOnly: !siteSettings.allowExternalIpLookup })
       : await checkVpn(ipAddress, { webrtcIp, proxycheckMode: siteSettings.allowExternalIpLookup ? 'network' : 'cache-only', offlineOnly: !siteSettings.allowExternalIpLookup });
-    const isVpn = Boolean(typeof vpnResult === 'object' ? vpnResult?.blocked : vpnResult);
+    const isVpn = Boolean(typeof vpnResult === 'object' ? (vpnResult?.blocked ?? vpnResult?.isVpn ?? vpnResult?.vpn) : vpnResult);
 
     const legacyIdentifiers = {
       deviceFingerprint: rawDeviceFingerprint,
