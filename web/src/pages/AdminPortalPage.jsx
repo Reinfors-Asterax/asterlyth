@@ -62,6 +62,7 @@ function formatDate(iso) {
 export default function AdminPortalPage() {
   const { theme, toggleTheme } = useColorScheme();
   const { t } = useLanguage();
+  const aq = t.admin?.abuseQueue || {};
   const searchInputId = useId();
   const reasonInputId = useId();
   const deleteReasonInputId = useId();
@@ -171,14 +172,14 @@ export default function AdminPortalPage() {
         method: 'POST',
         body: JSON.stringify({ action })
       });
-      showNotice('success', t('admin.abuseQueue.resolvedSuccess'));
+      showNotice('success', aq.resolvedSuccess || 'Abuse flag updated.');
       await Promise.all([loadAbuseFlags(), loadOverview(), loadDevelopers()]);
     } catch (err) {
       showNotice('error', err.message);
     } finally {
       setActionLoading(false);
     }
-  }, [loadAbuseFlags, loadOverview, loadDevelopers, showNotice, t]);
+  }, [aq.resolvedSuccess, loadAbuseFlags, loadOverview, loadDevelopers, showNotice]);
 
   const loadDeveloperDetails = useCallback(async (devId) => {
     if (!devId) return;
@@ -532,7 +533,7 @@ export default function AdminPortalPage() {
             }`}
           >
             <ShieldAlert className="w-3.5 h-3.5" strokeWidth={1.5} />
-            {t('admin.abuseQueue.tab')}
+            {aq.tab || 'Abuse Queue'}
             {openAbuseCount > 0 && (
               <span className="ml-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/25">
                 {openAbuseCount}
@@ -557,16 +558,16 @@ export default function AdminPortalPage() {
           <div className="bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 rounded-[14px] overflow-hidden">
             <div className="p-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold">{t('admin.abuseQueue.title')}</h2>
-                <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5">{t('admin.abuseQueue.subtitle')}</p>
+                <h2 className="text-sm font-semibold">{aq.title || 'Platform Abuse Review Queue'}</h2>
+                <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5">{aq.subtitle || 'Auto-detected suspicious tenant behavior. Accounts are never auto-suspended; admin review is required.'}</p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
-                  { id: 'open', label: t('admin.abuseQueue.statusOpen') },
-                  { id: 'dismissed', label: t('admin.abuseQueue.statusDismissed') },
-                  { id: 'throttled', label: t('admin.abuseQueue.statusThrottled') },
-                  { id: 'suspended', label: t('admin.abuseQueue.statusSuspended') },
-                  { id: 'all', label: t('admin.abuseQueue.statusAll') }
+                  { id: 'open', label: aq.statusOpen || 'Open' },
+                  { id: 'dismissed', label: aq.statusDismissed || 'Dismissed' },
+                  { id: 'throttled', label: aq.statusThrottled || 'Throttled' },
+                  { id: 'suspended', label: aq.statusSuspended || 'Suspended' },
+                  { id: 'all', label: aq.statusAll || 'All' }
                 ].map((opt) => (
                   <button
                     key={opt.id}
@@ -584,20 +585,20 @@ export default function AdminPortalPage() {
               </div>
             </div>
             {loadingAbuse ? (
-              <div className="p-8 text-center text-xs text-[#635b50] dark:text-[#948b7e]">{t('admin.abuseQueue.loading')}</div>
+              <div className="p-8 text-center text-xs text-[#635b50] dark:text-[#948b7e]">{aq.loading || 'Loading abuse flags…'}</div>
             ) : abuseFlags.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#635b50] dark:text-[#948b7e]">{t('admin.abuseQueue.empty')}</div>
+              <div className="p-8 text-center text-xs text-[#635b50] dark:text-[#948b7e]">{aq.empty || 'No abuse flags matching this filter.'}</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-[#f3ede2]/50 dark:bg-[#141210] text-[11px] text-[#635b50] dark:text-[#948b7e]">
                     <tr>
-                      <th className="px-4 py-2.5 font-medium">{t('admin.abuseQueue.developer')}</th>
-                      <th className="px-4 py-2.5 font-medium">{t('admin.abuseQueue.project')}</th>
-                      <th className="px-4 py-2.5 font-medium">{t('admin.abuseQueue.flagType')}</th>
-                      <th className="px-4 py-2.5 font-medium">{t('admin.abuseQueue.metrics')}</th>
-                      <th className="px-4 py-2.5 font-medium">{t('admin.abuseQueue.status')}</th>
-                      <th className="px-4 py-2.5 font-medium text-right">{t('admin.abuseQueue.actions')}</th>
+                      <th className="px-4 py-2.5 font-medium">{aq.developer || 'Developer'}</th>
+                      <th className="px-4 py-2.5 font-medium">{aq.project || 'Project'}</th>
+                      <th className="px-4 py-2.5 font-medium">{aq.flagType || 'Flag'}</th>
+                      <th className="px-4 py-2.5 font-medium">{aq.metrics || 'Evidence & Metrics'}</th>
+                      <th className="px-4 py-2.5 font-medium">{aq.status || 'Status'}</th>
+                      <th className="px-4 py-2.5 font-medium text-right">{aq.actions || 'Actions'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
@@ -633,7 +634,7 @@ export default function AdminPortalPage() {
                                 onClick={() => handleResolveAbuseFlag(flag.id, 'dismiss')}
                                 className="px-2 py-1 rounded border border-[#1c1814]/20 dark:border-[#f3ede2]/20 text-[11px] hover:bg-[#1c1814]/5 cursor-pointer disabled:opacity-50"
                               >
-                                {t('admin.abuseQueue.dismiss')}
+                                {aq.dismiss || 'Dismiss'}
                               </button>
                               <button
                                 type="button"
@@ -641,7 +642,7 @@ export default function AdminPortalPage() {
                                 onClick={() => handleResolveAbuseFlag(flag.id, 'throttle')}
                                 className="px-2 py-1 rounded border border-amber-500/40 text-amber-700 dark:text-amber-300 text-[11px] hover:bg-amber-500/10 cursor-pointer disabled:opacity-50"
                               >
-                                {t('admin.abuseQueue.throttle')}
+                                {aq.throttle || 'Throttle'}
                               </button>
                               <button
                                 type="button"
@@ -649,7 +650,7 @@ export default function AdminPortalPage() {
                                 onClick={() => handleResolveAbuseFlag(flag.id, 'suspend')}
                                 className="px-2 py-1 rounded bg-red-600 text-white text-[11px] hover:bg-red-700 cursor-pointer disabled:opacity-50"
                               >
-                                {t('admin.abuseQueue.suspend')}
+                                {aq.suspend || 'Suspend'}
                               </button>
                             </div>
                           ) : (
