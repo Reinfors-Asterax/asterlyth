@@ -381,7 +381,7 @@ export function AuditLogModal({
       style={{ '--dialog-max-w': '44rem' }}
     >
       {selectedLog && (
-        <div className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[16px] border border-[#1c1814]/15 dark:border-[#f3ede2]/12 shadow-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 text-[#1c1814] dark:text-[#f3ede2]">
+        <div className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-2xl border border-[#1c1814]/15 dark:border-[#f3ede2]/12 shadow-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 text-[#1c1814] dark:text-[#f3ede2]">
           {/* Header */}
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
@@ -410,14 +410,14 @@ export function AuditLogModal({
               autoFocus
               onClick={() => closeDialogWithAnimation(dialogRef.current)}
               aria-label={isId ? 'Tutup detail audit' : 'Close audit details'}
-              className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-[8px] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] transition-colors cursor-pointer shrink-0"
+              className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-lg hover:bg-[#f3ede3] dark:hover:bg-[#26221e] text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
 
           {/* Verdict Banner */}
-          <div className={`p-4 rounded-[12px] border text-xs space-y-1.5 ${statusTone.bg}`}>
+          <div className={`p-4 rounded-xl border text-xs space-y-1.5 ${statusTone.bg}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className={`inline-flex items-center gap-2 text-sm font-medium ${statusTone.text}`}>
                 <span className={`w-2 h-2 rounded-full ${statusTone.dot}`} aria-hidden="true" />
@@ -440,7 +440,7 @@ export function AuditLogModal({
 
           {/* Alt-Ring Cluster */}
           {(clusterLoading || clusterAccounts.length > 0) && (
-            <div className="p-3 rounded-[8px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#faf7f2] dark:bg-[#191613] space-y-2">
+            <div className="p-3 rounded-lg border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#faf7f2] dark:bg-[#191613] space-y-2">
               <div className="text-xs font-mono text-[#635b50] dark:text-[#948b7e]">
                 {isId ? 'Klaster Alt-Ring Terkait' : 'Alt-Ring Cluster'} ({clusterAccounts.length})
               </div>
@@ -572,12 +572,12 @@ export function AuditLogModal({
               <button
                 type="button"
                 onClick={() => onInspectIp(selectedLog.ip_address)}
-                className="min-h-8 px-3 py-1.5 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
+                className="min-h-8 px-3 py-1.5 rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
               >
                 {isId ? 'Cek IP' : 'Inspect IP'}
               </button>
 
-              <div className="inline-flex items-center rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] divide-x divide-[#1c1814]/12 dark:divide-[#f3ede2]/12 overflow-hidden">
+              <div className="inline-flex items-center rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] divide-x divide-[#1c1814]/12 dark:divide-[#f3ede2]/12 overflow-hidden">
                 <span className="px-2.5 py-1.5 text-xs font-mono text-[#635b50] dark:text-[#948b7e]">
                   {isId ? 'Izinkan:' : 'Allow:'}
                 </span>
@@ -608,7 +608,7 @@ export function AuditLogModal({
             <button
               type="button"
               onClick={() => onEraseUser(selectedLog.user_id)}
-              className="min-h-8 px-3 py-1.5 rounded-[8px] border border-[#b91c1c]/30 dark:border-[#e5484d]/30 text-xs font-medium text-[#b91c1c] dark:text-[#e5484d] hover:bg-[#b91c1c]/8 dark:hover:bg-[#e5484d]/12 transition-colors cursor-pointer"
+              className="min-h-8 px-3 py-1.5 rounded-lg border border-[#b91c1c]/30 dark:border-[#e5484d]/30 text-xs font-medium text-[#b91c1c] dark:text-[#e5484d] hover:bg-[#b91c1c]/8 dark:hover:bg-[#e5484d]/12 transition-colors cursor-pointer"
             >
               {isId ? 'Hapus Data User' : 'Erase User Data'}
             </button>

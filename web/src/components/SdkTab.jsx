@@ -224,7 +224,7 @@ Body:
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* Left 5/12: Credentials + Response Reference */}
       <div className="lg:col-span-5 space-y-5">
-        <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-4">
+        <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">API Credentials</h2>
@@ -478,26 +478,26 @@ Body:
           </details>
         </section>
 
-        <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-3">
+        <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-3">
           <h3 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
             {isId ? 'Respons SiteVerify' : 'SiteVerify Response'}
           </h3>
           <div className="grid grid-cols-3 gap-2 text-xs">
-            <div className="p-2.5 rounded-[8px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2] dark:bg-[#211e1a]">
+            <div className="p-2.5 rounded-lg border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2] dark:bg-[#211e1a]">
               <div className="inline-flex items-center gap-1.5 font-mono font-medium text-[#1c1814] dark:text-[#f3ede2]">
                 <span className="w-2 h-2 rounded-full bg-[#156946] dark:bg-[#4cc38a]" />
                 passed
               </div>
               <div className="text-[#635b50] dark:text-[#948b7e] mt-0.5">{isId ? 'Izinkan' : 'Allow request'}</div>
             </div>
-            <div className="p-2.5 rounded-[8px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2] dark:bg-[#211e1a]">
+            <div className="p-2.5 rounded-lg border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2] dark:bg-[#211e1a]">
               <div className="inline-flex items-center gap-1.5 font-mono font-medium text-[#1c1814] dark:text-[#f3ede2]">
                 <span className="w-2 h-2 rounded-full bg-[#b45309] dark:bg-[#e0a458]" />
                 review
               </div>
               <div className="text-[#635b50] dark:text-[#948b7e] mt-0.5">{isId ? 'Minta 2FA' : 'Require 2FA'}</div>
             </div>
-            <div className="p-2.5 rounded-[8px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2] dark:bg-[#211e1a]">
+            <div className="p-2.5 rounded-lg border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2] dark:bg-[#211e1a]">
               <div className="inline-flex items-center gap-1.5 font-mono font-medium text-[#1c1814] dark:text-[#f3ede2]">
                 <span className="w-2 h-2 rounded-full bg-[#b91c1c] dark:bg-[#e5484d]" />
                 blocked
@@ -505,7 +505,7 @@ Body:
               <div className="text-[#635b50] dark:text-[#948b7e] mt-0.5">{isId ? 'Tolak' : 'Reject request'}</div>
             </div>
           </div>
-          <pre className="p-3.5 rounded-[8px] bg-[#141210] border border-[#f3ede2]/10 text-[#e7dfd3] text-xs font-mono overflow-x-auto leading-relaxed">
+          <pre className="p-3.5 rounded-lg bg-[#141210] border border-[#f3ede2]/10 text-[#e7dfd3] text-xs font-mono overflow-x-auto leading-relaxed">
 {`{
   "success": true,
   "valid": true,
@@ -521,13 +521,13 @@ Body:
       </div>
 
       {/* Right 7/12: Tabbed SDK Integration */}
-      <section className="lg:col-span-7 bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-4">
+      <section className="lg:col-span-7 bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
             {isId ? 'Integrasi SDK' : 'SDK Integration'}
           </h2>
 
-          <div className="inline-flex flex-wrap rounded-[8px] bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-0.5 text-xs">
+          <div className="inline-flex flex-wrap rounded-lg bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-0.5 text-xs">
             {[
               { id: 'vibecoder', label: 'AI Prompt' },
               { id: 'enterprise', label: isId ? '2 Langkah (Form)' : '2-Step (Form)' },
@@ -539,7 +539,7 @@ Body:
                 type="button"
                 aria-pressed={docTab === item.id}
                 onClick={() => setDocTab(item.id)}
-                className={`inline-flex items-center gap-1 min-h-8 px-2.5 py-1 rounded-[6px] font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1 min-h-8 px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
                   docTab === item.id
                     ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] shadow-[0_1px_2px_rgba(28,24,20,0.06)]'
                     : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
@@ -573,14 +573,14 @@ Body:
                 <button
                   type="button"
                   onClick={() => { navigator.clipboard?.writeText(aiPrompt); notify(isId ? 'Prompt integrasi disalin' : 'AI integration prompt copied'); }}
-                  className="inline-flex items-center gap-1.5 min-h-8 px-3 py-1 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-8 px-3 py-1 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
                   {isId ? 'Salin Prompt' : 'Copy Prompt'}
                 </button>
               </div>
             </div>
-            <pre className="p-4 rounded-[8px] bg-[#141210] border border-[#f3ede2]/10 text-[#e7dfd3] text-xs font-mono overflow-x-auto leading-relaxed whitespace-pre-wrap">
+            <pre className="p-4 rounded-lg bg-[#141210] border border-[#f3ede2]/10 text-[#e7dfd3] text-xs font-mono overflow-x-auto leading-relaxed whitespace-pre-wrap">
               {aiPrompt}
             </pre>
           </div>

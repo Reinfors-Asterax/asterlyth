@@ -163,7 +163,7 @@ export function CustomDatePicker({
         aria-expanded={open}
         aria-label={ariaLabel}
         onClick={() => !disabled && setOpen((o) => !o)}
-        className="w-full h-[38px] px-3 py-1.5 inline-flex items-center justify-between gap-2 text-left text-xs bg-[#faf7f2] dark:bg-[#141312] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px] hover:border-[#1c1814]/35 dark:hover:border-[#f3ede2]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+        className="w-full h-9.5 px-3 py-1.5 inline-flex items-center justify-between gap-2 text-left text-xs bg-[#faf7f2] dark:bg-[#141312] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-lg hover:border-[#1c1814]/35 dark:hover:border-[#f3ede2]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
       >
         <span className="inline-flex items-center gap-2 min-w-0 truncate tabular-nums">
           <Calendar className="w-3.5 h-3.5 shrink-0 text-[#635b50] dark:text-[#948b7e]" aria-hidden="true" />
@@ -195,28 +195,28 @@ export function CustomDatePicker({
           role="dialog"
           aria-label="Choose date"
           style={{ position: 'fixed', top: `${coords.top}px`, left: `${coords.left}px`, zIndex: 9999 }}
-          className="w-[260px] p-2.5 rounded-[10px] bg-[#fffdf9] dark:bg-[#1c1b19] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 shadow-[0_12px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]"
+          className="w-65 p-2.5 rounded-[10px] bg-[#fffdf9] dark:bg-[#1c1b19] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 shadow-[0_12px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]"
         >
           {/* Presets */}
           <div className="flex items-center gap-1.5 pb-2.5 mb-2.5 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
             <button
               type="button"
               onClick={() => applyPresetDays(1)}
-              className="flex-1 py-1 px-2 rounded-[6px] text-[11px] font-medium bg-[#f3ede3] dark:bg-[#2a2723] text-[#1c1814] dark:text-[#e7dfd3] hover:bg-[#e8dfd1] dark:hover:bg-[#35312c] transition-colors cursor-pointer"
+              className="flex-1 py-1 px-2 rounded-md text-[11px] font-medium bg-[#f3ede3] dark:bg-[#2a2723] text-[#1c1814] dark:text-[#e7dfd3] hover:bg-[#e8dfd1] dark:hover:bg-[#35312c] transition-colors cursor-pointer"
             >
               24h
             </button>
             <button
               type="button"
               onClick={() => applyPresetDays(7)}
-              className="flex-1 py-1 px-2 rounded-[6px] text-[11px] font-medium bg-[#f3ede3] dark:bg-[#2a2723] text-[#1c1814] dark:text-[#e7dfd3] hover:bg-[#e8dfd1] dark:hover:bg-[#35312c] transition-colors cursor-pointer"
+              className="flex-1 py-1 px-2 rounded-md text-[11px] font-medium bg-[#f3ede3] dark:bg-[#2a2723] text-[#1c1814] dark:text-[#e7dfd3] hover:bg-[#e8dfd1] dark:hover:bg-[#35312c] transition-colors cursor-pointer"
             >
               7d
             </button>
             <button
               type="button"
               onClick={() => applyPresetDays(30)}
-              className="flex-1 py-1 px-2 rounded-[6px] text-[11px] font-medium bg-[#f3ede3] dark:bg-[#2a2723] text-[#1c1814] dark:text-[#e7dfd3] hover:bg-[#e8dfd1] dark:hover:bg-[#35312c] transition-colors cursor-pointer"
+              className="flex-1 py-1 px-2 rounded-md text-[11px] font-medium bg-[#f3ede3] dark:bg-[#2a2723] text-[#1c1814] dark:text-[#e7dfd3] hover:bg-[#e8dfd1] dark:hover:bg-[#35312c] transition-colors cursor-pointer"
             >
               30d
             </button>
@@ -228,7 +228,7 @@ export function CustomDatePicker({
               type="button"
               onClick={prevMonth}
               aria-label={isId ? 'Bulan sebelumnya' : 'Previous month'}
-              className="p-1.5 rounded-[6px] text-[#635b50] dark:text-[#948b7e] hover:bg-[#f3ede3] dark:hover:bg-[#2a2723] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
+              className="p-1.5 rounded-md text-[#635b50] dark:text-[#948b7e] hover:bg-[#f3ede3] dark:hover:bg-[#2a2723] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -239,7 +239,7 @@ export function CustomDatePicker({
               type="button"
               onClick={nextMonth}
               aria-label={isId ? 'Bulan berikutnya' : 'Next month'}
-              className="p-1.5 rounded-[6px] text-[#635b50] dark:text-[#948b7e] hover:bg-[#f3ede3] dark:hover:bg-[#2a2723] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
+              className="p-1.5 rounded-md text-[#635b50] dark:text-[#948b7e] hover:bg-[#f3ede3] dark:hover:bg-[#2a2723] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -268,7 +268,7 @@ export function CustomDatePicker({
                   key={iso}
                   type="button"
                   onClick={() => selectDate(iso)}
-                  className={`h-8 w-full rounded-[6px] text-xs tabular-nums transition-colors cursor-pointer ${
+                  className={`h-8 w-full rounded-md text-xs tabular-nums transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[#156946] dark:bg-[#4cc38a] text-white dark:text-[#141312] font-semibold'
                       : isToday
@@ -287,14 +287,14 @@ export function CustomDatePicker({
             <button
               type="button"
               onClick={() => selectDate(todayIso)}
-              className="px-2 py-1 rounded-[6px] text-[11px] font-medium text-[#156946] dark:text-[#4cc38a] hover:bg-[#156946]/10 dark:hover:bg-[#4cc38a]/10 cursor-pointer"
+              className="px-2 py-1 rounded-md text-[11px] font-medium text-[#156946] dark:text-[#4cc38a] hover:bg-[#156946]/10 dark:hover:bg-[#4cc38a]/10 cursor-pointer"
             >
               {isId ? 'Hari Ini' : 'Today'}
             </button>
             <button
               type="button"
               onClick={() => selectDate('')}
-              className="px-2 py-1 rounded-[6px] text-[11px] text-[#635b50] dark:text-[#948b7e] hover:bg-[#f3ede3] dark:hover:bg-[#2a2723] cursor-pointer"
+              className="px-2 py-1 rounded-md text-[11px] text-[#635b50] dark:text-[#948b7e] hover:bg-[#f3ede3] dark:hover:bg-[#2a2723] cursor-pointer"
             >
               {isId ? 'Hapus' : 'Clear'}
             </button>

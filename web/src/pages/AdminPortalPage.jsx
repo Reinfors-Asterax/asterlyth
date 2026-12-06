@@ -399,7 +399,7 @@ export default function AdminPortalPage() {
   if (!authenticated) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] p-4">
-        <div className="w-full max-w-sm bg-[#fffdf9] dark:bg-[#1c1916] rounded-[16px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-7">
+        <div className="w-full max-w-sm bg-[#fffdf9] dark:bg-[#1c1916] rounded-2xl border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-7">
           <div className="flex items-center justify-between gap-3 mb-6">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-[10px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] flex items-center justify-center">
@@ -416,7 +416,7 @@ export default function AdminPortalPage() {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-[#574f45] dark:text-[#e7dfd3] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
+              className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-[#574f45] dark:text-[#e7dfd3] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4 text-[#e0a458]" strokeWidth={1.5} /> : <Moon className="w-4 h-4" strokeWidth={1.5} />}
             </button>
@@ -441,7 +441,7 @@ export default function AdminPortalPage() {
       <header className="sticky top-0 z-20 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2]/92 dark:bg-[#141210]/92 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] flex items-center justify-center shrink-0">
               <ShieldAlert className="w-4 h-4" strokeWidth={1.75} />
             </div>
             <div className="min-w-0">
@@ -457,7 +457,7 @@ export default function AdminPortalPage() {
               type="button"
               onClick={refreshAll}
               aria-label="Refresh data"
-              className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
+              className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
               <span className="hidden sm:inline">Refresh</span>
@@ -466,14 +466,14 @@ export default function AdminPortalPage() {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="h-8 w-8 inline-flex items-center justify-center rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-[#574f45] dark:text-[#e7dfd3] cursor-pointer"
+              className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-[#574f45] dark:text-[#e7dfd3] cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4 text-[#e0a458]" strokeWidth={1.5} /> : <Moon className="w-4 h-4" strokeWidth={1.5} />}
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs font-medium text-[#b42318] dark:text-[#f87171] hover:bg-[#b42318]/8 cursor-pointer"
+              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs font-medium text-[#b42318] dark:text-[#f87171] hover:bg-[#b42318]/8 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
               <span>Lock</span>
@@ -486,7 +486,7 @@ export default function AdminPortalPage() {
         {feedback && (
           <div
             role="status"
-            className={`flex items-center justify-between gap-3 px-4 py-3 rounded-[12px] border text-xs ${
+            className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs ${
               feedback.type === 'error'
                 ? 'bg-[#b42318]/8 dark:bg-[#f87171]/10 border-[#b42318]/20 dark:border-[#f87171]/25 text-[#b42318] dark:text-[#f87171]'
                 : 'bg-[#1b6b45]/8 dark:bg-[#4ade80]/10 border-[#1b6b45]/20 dark:border-[#4ade80]/25 text-[#1b6b45] dark:text-[#4ade80]'
@@ -707,7 +707,7 @@ export default function AdminPortalPage() {
                 </div>
               </div>
 
-              <div className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8 max-h-[640px] overflow-y-auto">
+              <div className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8 max-h-160 overflow-y-auto">
                 {loadingList ? (
                   <div className="p-8 text-center text-xs font-mono text-[#635b50] dark:text-[#948b7e]">Loading accounts...</div>
                 ) : developers.length === 0 ? (
@@ -802,7 +802,7 @@ export default function AdminPortalPage() {
                   </div>
 
                   {/* Suspension Controls */}
-                  <div className="rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#faf7f2] dark:bg-[#141210] p-4 space-y-3">
+                  <div className="rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#faf7f2] dark:bg-[#141210] p-4 space-y-3">
                     {selectedDetails.developer.status === 'suspended' ? (
                       <>
                         <div className="flex items-start gap-2 text-xs text-[#b42318] dark:text-[#f87171]">
@@ -827,7 +827,7 @@ export default function AdminPortalPage() {
                             value={suspendReason}
                             onChange={e => setSuspendReason(e.target.value)}
                             placeholder="e.g., Compliance review cleared"
-                            className="w-full h-9 px-3 rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs"
+                            className="w-full h-9 px-3 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs"
                           />
                         </div>
                         <button
@@ -858,7 +858,7 @@ export default function AdminPortalPage() {
                             value={suspendReason}
                             onChange={e => setSuspendReason(e.target.value)}
                             placeholder="Optional detail note (appended to policy reason)"
-                            className="w-full h-9 px-3 rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs"
+                            className="w-full h-9 px-3 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs"
                           />
                           <p className="text-[11px] text-[#635b50] dark:text-[#948b7e]">
                             Policy link:{' '}
@@ -889,7 +889,7 @@ export default function AdminPortalPage() {
                   </div>
 
                   {/* Scheduled Permanent Deletion (7 Days) */}
-                  <div className="rounded-[12px] border border-[#b42318]/25 dark:border-[#f87171]/25 bg-[#b42318]/5 dark:bg-[#f87171]/8 p-4 space-y-3">
+                  <div className="rounded-xl border border-[#b42318]/25 dark:border-[#f87171]/25 bg-[#b42318]/5 dark:bg-[#f87171]/8 p-4 space-y-3">
                     {selectedDetails.developer.deleteScheduledAt ? (
                       <>
                         <div className="flex items-start gap-2 text-xs text-[#b42318] dark:text-[#f87171]">
@@ -936,7 +936,7 @@ export default function AdminPortalPage() {
                             value={deleteReason}
                             onChange={e => setDeleteReason(e.target.value)}
                             placeholder="Optional detail note (appended to policy reason)"
-                            className="w-full h-9 px-3 rounded-[8px] border border-[#b42318]/25 dark:border-[#f87171]/25 bg-[#fffdf9] dark:bg-[#1c1916] text-xs"
+                            className="w-full h-9 px-3 rounded-lg border border-[#b42318]/25 dark:border-[#f87171]/25 bg-[#fffdf9] dark:bg-[#1c1916] text-xs"
                           />
                           <p className="text-[11px] text-[#635b50] dark:text-[#948b7e]">
                             Policy link:{' '}
@@ -987,7 +987,7 @@ export default function AdminPortalPage() {
                             type="button"
                             disabled={actionLoading}
                             onClick={() => { setShowInstantDelete(true); setInstantConfirmEmail(''); }}
-                            className="w-full h-[38px] inline-flex items-center justify-center gap-1.5 rounded-[8px] border border-[#b42318]/40 dark:border-[#f87171]/40 text-[11px] font-medium text-[#b42318] dark:text-[#f87171] hover:bg-[#b42318]/10 disabled:opacity-50 cursor-pointer"
+                            className="w-full h-9.5 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#b42318]/40 dark:border-[#f87171]/40 text-[11px] font-medium text-[#b42318] dark:text-[#f87171] hover:bg-[#b42318]/10 disabled:opacity-50 cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
                             Instant Permanent Delete...
@@ -1008,14 +1008,14 @@ export default function AdminPortalPage() {
                                 value={instantConfirmEmail}
                                 onChange={e => setInstantConfirmEmail(e.target.value)}
                                 placeholder={selectedDetails.developer.email}
-                                className="w-full h-[38px] px-3 rounded-[8px] border border-[#b42318]/40 dark:border-[#f87171]/40 bg-[#ffffff] dark:bg-[#141312] text-xs font-mono"
+                                className="w-full h-9.5 px-3 rounded-lg border border-[#b42318]/40 dark:border-[#f87171]/40 bg-[#ffffff] dark:bg-[#141312] text-xs font-mono"
                               />
                             </div>
                             <div className="flex gap-2">
                               <button
                                 type="button"
                                 onClick={() => { setShowInstantDelete(false); setInstantConfirmEmail(''); }}
-                                className="flex-1 h-[38px] rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/20 bg-[#ffffff] dark:bg-[#141312] text-xs font-medium cursor-pointer"
+                                className="flex-1 h-9.5 rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/20 bg-[#ffffff] dark:bg-[#141312] text-xs font-medium cursor-pointer"
                               >
                                 Cancel
                               </button>
@@ -1025,7 +1025,7 @@ export default function AdminPortalPage() {
                                   actionLoading ||
                                   instantConfirmEmail.trim().toLowerCase() !== selectedDetails.developer.email.toLowerCase()
                                 }
-                                className="flex-1 h-[38px] rounded-[8px] bg-[#b42318] text-white text-xs font-semibold hover:opacity-92 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                className="flex-1 h-9.5 rounded-lg bg-[#b42318] text-white text-xs font-semibold hover:opacity-92 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                               >
                                 {actionLoading ? 'Deleting...' : 'Delete Permanently'}
                               </button>

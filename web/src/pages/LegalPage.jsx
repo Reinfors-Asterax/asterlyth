@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowLeft, Moon, Sun } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, ChevronDown, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useColorScheme } from '../lib/theme';
 import { useLanguage } from '../lib/i18n';
 import { SiteFooter } from '../components/SiteFooter';
@@ -10,6 +10,35 @@ export default function LegalPage({ doc = 'privacy' }) {
   const { theme, toggleTheme } = useColorScheme();
   const { lang, setLang, t } = useLanguage();
   const content = doc === 'terms' ? t.legal.terms : t.legal.privacy;
+  const firstId = content.sections[0]?.id || 'section-1';
+  const [activeId, setActiveId] = useState(firstId);
+  const [mobileTocOpen, setMobileTocOpen] = useState(false);
+
+  useEffect(() => {
+    setActiveId(content.sections[0]?.id || 'section-1');
+    setMobileTocOpen(false);
+  }, [doc, content.sections]);
+
+  useEffect(() => {
+    const ids = content.sections.map((s, idx) => s.id || `section-${idx + 1}`);
+    const elements = ids.map(id => document.getElementById(id)).filter(Boolean);
+    if (!elements.length || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver(
+      entries => {
+        const visible = entries
+          .filter(e => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]?.target?.id) {
+          setActiveId(visible[0].target.id);
+        }
+      },
+      { rootMargin: '-96px 0px -65% 0px', threshold: 0 }
+    );
+
+    for (const el of elements) observer.observe(el);
+    return () => observer.disconnect();
+  }, [content.sections]);
 
   return (
     <div className="min-h-screen bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] flex flex-col">
@@ -17,7 +46,7 @@ export default function LegalPage({ doc = 'privacy' }) {
         <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
           <a
             href="/"
-            className="inline-flex items-center gap-2.5 text-[#1c1814] dark:text-[#f3ede2] font-medium tracking-tight rounded-[6px]"
+            className="inline-flex items-center gap-2.5 text-[#1c1814] dark:text-[#f3ede2] font-medium tracking-tight rounded-md"
           >
             <BrandLogo size="sm" />
             <span className="text-base font-medium">Asterlyth</span>
@@ -26,7 +55,7 @@ export default function LegalPage({ doc = 'privacy' }) {
           <div className="flex items-center gap-2">
             <a
               href="/"
-              className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-[8px] text-xs font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#211e1a] transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-lg text-xs font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#211e1a] transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
               <span>{t.nav.backHome}</span>
@@ -43,7 +72,7 @@ export default function LegalPage({ doc = 'privacy' }) {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] text-[#574f45] dark:text-[#e7dfd3] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
+              className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] text-[#574f45] dark:text-[#e7dfd3] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4 text-[#e0a458]" strokeWidth={1.5} /> : <Moon className="w-4 h-4" strokeWidth={1.5} />}
             </button>
@@ -52,9 +81,9 @@ export default function LegalPage({ doc = 'privacy' }) {
       </header>
 
       <main className="flex-1 max-w-5xl mx-auto w-full px-6 py-12 sm:py-16">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-12 items-start">
           {/* Left Sticky Navigation: Document Switcher + Table of Contents */}
-          <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-6">
+          <aside className="lg:sticky lg:top-24 space-y-6">
             <div>
               <div className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] mb-2">
                 {t.legal.documentsLabel}
@@ -63,7 +92,7 @@ export default function LegalPage({ doc = 'privacy' }) {
                 <a
                   href="/privacy"
                   aria-current={doc === 'privacy' ? 'page' : undefined}
-                  className={`min-h-9 px-3 py-2 rounded-[8px] text-sm font-medium transition-colors ${
+                  className={`min-h-9 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                     doc === 'privacy'
                       ? 'bg-[#fffdf9] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_1px_2px_rgba(28,24,20,0.04)]'
                       : 'text-[#574f45] dark:text-[#b8afa2] border border-transparent hover:bg-[#f3ede3]/70 dark:hover:bg-[#1a1714] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
@@ -74,7 +103,7 @@ export default function LegalPage({ doc = 'privacy' }) {
                 <a
                   href="/terms"
                   aria-current={doc === 'terms' ? 'page' : undefined}
-                  className={`min-h-9 px-3 py-2 rounded-[8px] text-sm font-medium transition-colors ${
+                  className={`min-h-9 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                     doc === 'terms'
                       ? 'bg-[#fffdf9] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_1px_2px_rgba(28,24,20,0.04)]'
                       : 'text-[#574f45] dark:text-[#b8afa2] border border-transparent hover:bg-[#f3ede3]/70 dark:hover:bg-[#1a1714] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
@@ -89,14 +118,20 @@ export default function LegalPage({ doc = 'privacy' }) {
               <div className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] mb-2.5">
                 {t.legal.tocLabel}
               </div>
-              <ol className="space-y-1.5">
+              <ol className="space-y-1">
                 {content.sections.map((section, idx) => {
                   const anchor = section.id || `section-${idx + 1}`;
+                  const isActive = activeId === anchor;
                   return (
                     <li key={anchor}>
                       <a
                         href={`#${anchor}`}
-                        className="block py-1 text-xs text-[#574f45] dark:text-[#b8afa2] hover:text-[#156946] dark:hover:text-[#4cc38a] transition-colors leading-snug"
+                        aria-current={isActive ? 'location' : undefined}
+                        className={`block py-1 pl-2.5 border-l-2 text-xs transition-colors leading-snug ${
+                          isActive
+                            ? 'border-[#156946] dark:border-[#4cc38a] text-[#156946] dark:text-[#4cc38a] font-medium'
+                            : 'border-transparent text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+                        }`}
                       >
                         {section.heading}
                       </a>
@@ -106,7 +141,7 @@ export default function LegalPage({ doc = 'privacy' }) {
               </ol>
             </nav>
 
-            <div className="p-4 rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 bg-[#fffdf9] dark:bg-[#1c1916] space-y-2 text-xs">
+            <div className="p-4 rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 bg-[#fffdf9] dark:bg-[#1c1916] space-y-2 text-xs">
               <div className="font-mono text-[#635b50] dark:text-[#948b7e]">{t.legal.contactHeading}</div>
               <div className="font-medium text-[#1c1814] dark:text-[#f3ede2]">{t.legal.contactOperator}</div>
               <p className="text-[#574f45] dark:text-[#b8afa2] leading-relaxed">{t.legal.contactNote}</p>
@@ -138,32 +173,106 @@ export default function LegalPage({ doc = 'privacy' }) {
           </aside>
 
           {/* Right Reading Column */}
-          <article className="lg:col-span-8 space-y-8">
+          <article className="min-w-0 space-y-8">
             <header className="space-y-3 pb-7 border-b border-[#1c1814]/12 dark:border-[#f3ede2]/12">
               <p className="text-xs font-mono text-[#635b50] dark:text-[#948b7e]">{t.legal.lastUpdated}</p>
               <h1 className="landing-section-title font-serif font-normal text-[#1c1814] dark:text-[#f3ede2]">
                 {content.title}
               </h1>
-              <p className="landing-prose text-sm sm:text-base text-[#574f45] dark:text-[#b8afa2] max-w-[65ch] pt-1">
+              <p className="text-sm sm:text-base leading-7 text-[#574f45] dark:text-[#b8afa2] max-w-[65ch] pt-1">
                 {content.intro}
               </p>
             </header>
 
-            <div className="divide-y divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
+            {/* Mobile Collapsible TOC */}
+            <div className="lg:hidden rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#fffdf9] dark:bg-[#1c1916]">
+              <button
+                type="button"
+                aria-expanded={mobileTocOpen}
+                onClick={() => setMobileTocOpen(v => !v)}
+                className="w-full px-4 py-3 flex items-center justify-between text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] cursor-pointer"
+              >
+                <span className="font-mono text-[#635b50] dark:text-[#948b7e]">{t.legal.tocLabel}</span>
+                <ChevronDown
+                  className={`w-4 h-4 text-[#635b50] dark:text-[#948b7e] transition-transform ${mobileTocOpen ? 'rotate-180' : ''}`}
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+              </button>
+              {mobileTocOpen && (
+                <ol className="px-4 pb-3 pt-1 space-y-1.5 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10">
+                  {content.sections.map((section, idx) => {
+                    const anchor = section.id || `section-${idx + 1}`;
+                    return (
+                      <li key={anchor}>
+                        <a
+                          href={`#${anchor}`}
+                          onClick={() => setMobileTocOpen(false)}
+                          className="block py-1 text-xs text-[#574f45] dark:text-[#b8afa2] hover:text-[#156946] dark:hover:text-[#4cc38a]"
+                        >
+                          {section.heading}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
+
+            {/* At a Glance Summary Card */}
+            {Array.isArray(content.summaryItems) && content.summaryItems.length > 0 && (
+              <section
+                aria-label={content.summaryTitle}
+                className="max-w-[65ch] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#fffdf9] dark:bg-[#1c1916] p-5 space-y-3"
+              >
+                <div className="flex items-center gap-2 text-xs font-mono text-[#156946] dark:text-[#4cc38a]">
+                  <ShieldCheck className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{content.summaryTitle}</span>
+                </div>
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {content.summaryItems.map((item, idx) => (
+                    <div key={idx} className="space-y-0.5">
+                      <dt className="text-xs font-semibold text-[#1c1814] dark:text-[#f3ede2]">{item.label}</dt>
+                      <dd className="text-xs leading-5 text-[#574f45] dark:text-[#b8afa2]">{item.detail}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+
+            <div className="max-w-[65ch]">
               {content.sections.map((section, idx) => {
                 const anchor = section.id || `section-${idx + 1}`;
                 return (
                   <section
                     key={anchor}
                     id={anchor}
-                    className="py-7 first:pt-0 last:pb-0 space-y-2.5 scroll-mt-24"
+                    className={`py-8 ${idx === 0 ? 'pt-0' : 'border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10'} last:pb-0 space-y-3 scroll-mt-24`}
                   >
                     <h2 className="font-serif font-normal text-xl sm:text-2xl leading-[1.2] text-[#1c1814] dark:text-[#f3ede2]">
                       {section.heading}
                     </h2>
-                    <p className="landing-prose text-sm sm:text-base text-[#574f45] dark:text-[#b8afa2] max-w-[65ch]">
+                    <p className="text-sm sm:text-base leading-7 text-[#574f45] dark:text-[#b8afa2]">
                       {section.body}
                     </p>
+                    {Array.isArray(section.bullets) && section.bullets.length > 0 && (
+                      <ul className="space-y-2.5 pt-1 pl-5 list-disc marker:text-[#156946] dark:marker:text-[#4cc38a]">
+                        {section.bullets.map((bullet, bIdx) => (
+                          <li key={bIdx} className="text-sm sm:text-base leading-7 text-[#574f45] dark:text-[#b8afa2]">
+                            {typeof bullet === 'string' ? (
+                              bullet
+                            ) : (
+                              <>
+                                <strong className="font-medium text-[#1c1814] dark:text-[#f3ede2]">
+                                  {bullet.label || bullet.lead}:
+                                </strong>{' '}
+                                {bullet.text}
+                              </>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </section>
                 );
               })}

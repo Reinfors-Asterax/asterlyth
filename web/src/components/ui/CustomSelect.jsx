@@ -151,7 +151,7 @@ export function CustomSelect({
         aria-labelledby={ariaLabelledBy}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={handleKeyDown}
-        className="w-full h-[38px] px-3 py-1.5 inline-flex items-center justify-between gap-2 text-left text-xs bg-[#faf7f2] dark:bg-[#141312] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px] hover:border-[#1c1814]/35 dark:hover:border-[#f3ede2]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+        className="w-full h-9.5 px-3 py-1.5 inline-flex items-center justify-between gap-2 text-left text-xs bg-[#faf7f2] dark:bg-[#141312] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-lg hover:border-[#1c1814]/35 dark:hover:border-[#f3ede2]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
       >
         <span className="truncate">
           {selectedOption ? selectedOption.label : <span className="text-[#635b50] dark:text-[#948b7e]">{resolvedPlaceholder}</span>}

@@ -103,7 +103,7 @@ export function AuthScreen({
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] p-4">
-      <div className="asterlyth-animate-in w-full max-w-md bg-[#ffffff] dark:bg-[#141312] rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-7">
+      <div className="asterlyth-animate-in w-full max-w-md bg-[#ffffff] dark:bg-[#141312] rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-7">
         <div className="flex items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-3 min-w-0">
             <a
@@ -135,7 +135,7 @@ export function AuthScreen({
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-[#574f45] dark:text-[#e7dfd3] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
+              className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-[#574f45] dark:text-[#e7dfd3] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4 text-[#e0a458]" strokeWidth={1.5} /> : <Moon className="w-4 h-4" strokeWidth={1.5} />}
             </button>
@@ -148,7 +148,7 @@ export function AuthScreen({
               type="button"
               aria-pressed={authMode === 'login'}
               onClick={() => switchMode('login')}
-              className={`min-h-9 py-2 text-xs font-medium rounded-[8px] transition-colors cursor-pointer ${
+              className={`min-h-9 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                 authMode === 'login'
                   ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] shadow-[0_1px_2px_rgba(28,24,20,0.06)]'
                   : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
@@ -160,7 +160,7 @@ export function AuthScreen({
               type="button"
               aria-pressed={authMode === 'register'}
               onClick={() => switchMode('register')}
-              className={`min-h-9 py-2 text-xs font-medium rounded-[8px] transition-colors cursor-pointer ${
+              className={`min-h-9 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                 authMode === 'register'
                   ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] shadow-[0_1px_2px_rgba(28,24,20,0.06)]'
                   : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
@@ -193,13 +193,13 @@ export function AuthScreen({
         )}
 
         {authError && (
-          <div role="alert" className="mb-4 px-3.5 py-2.5 rounded-[8px] bg-[#b91c1c]/8 dark:bg-[#e5484d]/12 border border-[#b91c1c]/25 dark:border-[#e5484d]/30 text-xs text-[#991b1b] dark:text-[#fca5a5]">
+          <div role="alert" className="mb-4 px-3.5 py-2.5 rounded-lg bg-[#b91c1c]/8 dark:bg-[#e5484d]/12 border border-[#b91c1c]/25 dark:border-[#e5484d]/30 text-xs text-[#991b1b] dark:text-[#fca5a5]">
             {authError}
           </div>
         )}
 
         {authNotice && (
-          <div role="status" className="mb-4 px-3.5 py-2.5 rounded-[8px] bg-[#156946]/8 dark:bg-[#4cc38a]/12 border border-[#156946]/25 dark:border-[#4cc38a]/30 text-xs text-[#156946] dark:text-[#86efac]">
+          <div role="status" className="mb-4 px-3.5 py-2.5 rounded-lg bg-[#156946]/8 dark:bg-[#4cc38a]/12 border border-[#156946]/25 dark:border-[#4cc38a]/30 text-xs text-[#156946] dark:text-[#86efac]">
             {authNotice}
           </div>
         )}
@@ -220,7 +220,7 @@ export function AuthScreen({
                 value={authForm.name}
                 onChange={e => setAuthForm({ ...authForm, name: e.target.value })}
                 placeholder="Asterax Studio"
-                className="w-full h-[38px] px-3 text-sm rounded-[8px] border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
+                className="w-full h-9.5 px-3 text-sm rounded-lg border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
               />
             </div>
           )}
@@ -241,7 +241,7 @@ export function AuthScreen({
                 value={authForm.email}
                 onChange={e => setAuthForm({ ...authForm, email: e.target.value })}
                 placeholder="dev@example.com"
-                className="w-full h-[38px] px-3 text-sm rounded-[8px] border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
+                className="w-full h-9.5 px-3 text-sm rounded-lg border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
               />
             </div>
           )}
@@ -276,14 +276,14 @@ export function AuthScreen({
                   value={authForm.password}
                   onChange={e => setAuthForm({ ...authForm, password: e.target.value })}
                   placeholder={isId ? 'Minimal 6 karakter' : 'Minimum 6 characters'}
-                  className="w-full h-[38px] pl-3 pr-10 text-sm rounded-[8px] border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
+                  className="w-full h-9.5 pl-3 pr-10 text-sm rounded-lg border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(v => !v)}
                   aria-label={showPassword ? (isId ? 'Sembunyikan kata sandi' : 'Hide password') : (isId ? 'Tampilkan kata sandi' : 'Show password')}
                   aria-pressed={showPassword}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-[6px] text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" strokeWidth={1.5} /> : <Eye className="w-4 h-4" strokeWidth={1.5} />}
                 </button>
@@ -303,7 +303,7 @@ export function AuthScreen({
                 type="button"
                 onClick={runWidgetVerification}
                 disabled={widgetState === 'checking' || widgetState === 'verified'}
-                className={`w-full min-h-[38px] px-3 rounded-[8px] border text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
+                className={`w-full min-h-9.5 px-3 rounded-lg border text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
                   widgetState === 'verified'
                     ? 'border-[#156946]/35 bg-[#156946]/10 text-[#156946] dark:text-[#4cc38a] cursor-default'
                     : widgetState === 'error'
@@ -331,7 +331,7 @@ export function AuthScreen({
             type="submit"
             disabled={authLoading}
             aria-busy={authLoading}
-            className="w-full h-[38px] rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-55 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer"
+            className="w-full h-9.5 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-55 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer"
           >
             {authMode === 'login' && (authLoading ? (isId ? 'Masuk...' : 'Signing In...') : (isId ? 'Masuk' : 'Sign In'))}
             {authMode === 'register' && (authLoading ? (isId ? 'Membuat Akun...' : 'Creating Account...') : (isId ? 'Buat Akun Developer' : 'Create Developer Account'))}

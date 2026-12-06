@@ -145,7 +145,7 @@ function MiniSwitch({ checked, onChange, label }) {
       <span
         aria-hidden="true"
         className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#fffdf9] shadow-sm transition-transform duration-150 ${
-          checked ? 'translate-x-[18px]' : 'translate-x-[3px]'
+          checked ? 'translate-x-4.5' : 'translate-x-0.75'
         }`}
       />
     </button>
@@ -317,14 +317,14 @@ export function ScoringTab({
               type="button"
               onClick={handleSimulateChanges}
               disabled={simulatingRules || !activeProjectId}
-              className="min-h-8 px-3 py-1 rounded-[6px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] font-medium transition-colors cursor-pointer disabled:opacity-50"
+              className="min-h-8 px-3 py-1 rounded-md border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] font-medium transition-colors cursor-pointer disabled:opacity-50"
             >
               {simulatingRules ? 'Simulating...' : 'Simulate Changes'}
             </button>
             <button
               type="button"
               onClick={onDiscardPolicy}
-              className="min-h-8 px-3 py-1 rounded-[6px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] font-medium transition-colors cursor-pointer"
+              className="min-h-8 px-3 py-1 rounded-md border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] font-medium transition-colors cursor-pointer"
             >
               {c.discard}
             </button>
@@ -332,7 +332,7 @@ export function ScoringTab({
               type="button"
               disabled={invalidThresholds}
               onClick={onSavePolicy}
-              className="min-h-8 px-3.5 py-1 rounded-[6px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="min-h-8 px-3.5 py-1 rounded-md bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {c.saveChanges}
             </button>
@@ -372,12 +372,12 @@ export function ScoringTab({
       )}
 
       {/* Compact Top Bar: Profile Presets + On-demand Simulator Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-[12px] bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/12 dark:border-[#f3ede2]/10">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/12 dark:border-[#f3ede2]/10">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] mr-1">
             {c.presetsTitle}
           </span>
-          <div className="inline-flex rounded-[8px] bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-0.5">
+          <div className="inline-flex rounded-lg bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-0.5">
             {[
               { id: 'low-friction', label: c.presetLow },
               { id: 'balanced', label: c.presetBalanced },
@@ -388,7 +388,7 @@ export function ScoringTab({
                 type="button"
                 aria-pressed={activePreset === item.id}
                 onClick={() => applyPreset(item.id)}
-                className={`min-h-8 px-3 py-1 rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
+                className={`min-h-8 px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   activePreset === item.id
                     ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] shadow-[0_1px_2px_rgba(28,24,20,0.06)]'
                     : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
@@ -405,7 +405,7 @@ export function ScoringTab({
             type="button"
             aria-expanded={showSimulator}
             onClick={() => setShowSimulator(v => !v)}
-            className={`inline-flex items-center gap-1.5 min-h-8 px-3 py-1.5 rounded-[8px] border text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 min-h-8 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
               showSimulator
                 ? 'border-[#156946]/40 dark:border-[#4cc38a]/40 bg-[#156946]/8 dark:bg-[#4cc38a]/10 text-[#156946] dark:text-[#4cc38a]'
                 : 'border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621]'
@@ -417,7 +417,7 @@ export function ScoringTab({
           <button
             type="button"
             onClick={onSavePolicy}
-            className="min-h-8 px-3.5 py-1.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer"
+            className="min-h-8 px-3.5 py-1.5 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer"
           >
             {c.saveChanges}
           </button>
@@ -440,7 +440,7 @@ export function ScoringTab({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left 5/12: Core Policies & Thresholds */}
-        <section className="lg:col-span-5 bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-5">
+        <section className="lg:col-span-5 bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-5">
           <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">{c.accessTitle}</h2>
 
           <div>
@@ -540,7 +540,7 @@ export function ScoringTab({
               </div>
 
               {invalidThresholds && (
-                <p role="alert" className="text-xs text-[#b91c1c] dark:text-[#f87171] bg-[#b91c1c]/8 dark:bg-[#e5484d]/10 border border-[#b91c1c]/20 dark:border-[#e5484d]/25 rounded-[6px] px-2.5 py-1.5">
+                <p role="alert" className="text-xs text-[#b91c1c] dark:text-[#f87171] bg-[#b91c1c]/8 dark:bg-[#e5484d]/10 border border-[#b91c1c]/20 dark:border-[#e5484d]/25 rounded-md px-2.5 py-1.5">
                   {isId
                     ? 'Ambang batas Blokir harus lebih tinggi dari ambang batas Tinjau.'
                     : 'Block threshold must be higher than Review threshold.'}
@@ -561,7 +561,7 @@ export function ScoringTab({
                         key={opt.id}
                         type="button"
                         onClick={() => setPolicyForm({ ...policyForm, reviewPolicy: opt.id })}
-                        className={`py-1.5 px-2 text-xs rounded-[8px] border transition-colors cursor-pointer ${
+                        className={`py-1.5 px-2 text-xs rounded-lg border transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#1c1814] text-[#faf7f2] border-[#1c1814] dark:bg-[#f3ede2] dark:text-[#1c1814] dark:border-[#f3ede2]'
                             : 'bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] border-[#1c1814]/20 dark:border-[#f3ede2]/15 hover:bg-[#f3ede3] dark:hover:bg-[#26221e]'
@@ -589,7 +589,7 @@ export function ScoringTab({
                         key={opt.id}
                         type="button"
                         onClick={() => setPolicyForm({ ...policyForm, aiAgentPolicy: opt.id })}
-                        className={`py-1.5 px-2 text-xs rounded-[8px] border transition-colors cursor-pointer ${
+                        className={`py-1.5 px-2 text-xs rounded-lg border transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#1c1814] text-[#faf7f2] border-[#1c1814] dark:bg-[#f3ede2] dark:text-[#1c1414] dark:border-[#f3ede2]'
                             : 'bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] border-[#1c1814]/20 dark:border-[#f3ede2]/15 hover:bg-[#f3ede3] dark:hover:bg-[#26221e]'
@@ -622,7 +622,7 @@ export function ScoringTab({
                     allowedOrigins: e.target.value.split('\n').map(v => v.trim()).filter(Boolean)
                   })}
                   placeholder={'myapp.com\n*.myapp.com'}
-                  className="w-full px-3 py-2 text-xs font-mono bg-[#faf7f2] dark:bg-[#141210] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 rounded-[8px] resize-y"
+                  className="w-full px-3 py-2 text-xs font-mono bg-[#faf7f2] dark:bg-[#141210] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 rounded-lg resize-y"
                 />
               </div>
             </details>
@@ -668,7 +668,7 @@ export function ScoringTab({
                       value={policyForm.alertWebhookUrl || ''}
                       onChange={e => setPolicyForm({ ...policyForm, alertWebhookUrl: e.target.value })}
                       placeholder="https://discord.com/api/webhooks/..."
-                      className="sm:col-span-2 px-2.5 py-1.5 rounded-[6px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-transparent text-xs text-[#1c1814] dark:text-[#f3ede2]"
+                      className="sm:col-span-2 px-2.5 py-1.5 rounded-md border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-transparent text-xs text-[#1c1814] dark:text-[#f3ede2]"
                     />
                     <input
                       type="number"
@@ -677,7 +677,7 @@ export function ScoringTab({
                       value={policyForm.spikeAlertThresholdPercent ?? 30}
                       onChange={e => setPolicyForm({ ...policyForm, spikeAlertThresholdPercent: Number(e.target.value) })}
                       placeholder="30%"
-                      className="px-2.5 py-1.5 rounded-[6px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-transparent text-xs text-[#1c1814] dark:text-[#f3ede2]"
+                      className="px-2.5 py-1.5 rounded-md border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-transparent text-xs text-[#1c1814] dark:text-[#f3ede2]"
                     />
                   </div>
                 </div>
@@ -696,7 +696,7 @@ export function ScoringTab({
                           key={days}
                           type="button"
                           onClick={() => setPolicyForm({ ...policyForm, retentionDays: days })}
-                          className={`py-1.5 text-xs font-mono rounded-[8px] border transition-colors cursor-pointer ${
+                          className={`py-1.5 text-xs font-mono rounded-lg border transition-colors cursor-pointer ${
                             active
                               ? 'bg-[#1c1814] text-[#faf7f2] border-[#1c1814] dark:bg-[#f3ede2] dark:text-[#1c1814] dark:border-[#f3ede2]'
                               : 'bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] border-[#1c1814]/20 dark:border-[#f3ede2]/15 hover:bg-[#f3ede3] dark:hover:bg-[#26221e]'
@@ -711,7 +711,7 @@ export function ScoringTab({
                 <button
                   type="button"
                   onClick={onPurgeExpired}
-                  className="w-full min-h-9 py-1.5 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] transition-colors cursor-pointer"
+                  className="w-full min-h-9 py-1.5 rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] transition-colors cursor-pointer"
                 >
                   {c.purgeBtn(policyForm.retentionDays ?? 30)}
                 </button>
@@ -721,7 +721,7 @@ export function ScoringTab({
         </section>
 
         {/* Right 7/12: Compact Expand-on-Click Detection Rules */}
-        <section className="lg:col-span-7 bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden">
+        <section className="lg:col-span-7 bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden">
           <div className="px-5 py-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -735,7 +735,7 @@ export function ScoringTab({
             <button
               type="button"
               onClick={() => applyPreset('balanced')}
-              className="inline-flex items-center gap-1.5 min-h-8 px-2.5 py-1 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-8 px-2.5 py-1 rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
               {c.resetDefaults}
@@ -854,7 +854,7 @@ export function ScoringTab({
                                         key={level.pts}
                                         type="button"
                                         onClick={() => setWeight(key, level.pts)}
-                                        className={`min-h-7 px-2.5 py-0.5 rounded-[6px] text-xs font-medium border transition-colors cursor-pointer ${
+                                        className={`min-h-7 px-2.5 py-0.5 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
                                           val === level.pts
                                             ? 'bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] border-[#1c1814] dark:border-[#f3ede2]'
                                             : 'bg-[#fffdf9] dark:bg-[#211e1a] text-[#574f45] dark:text-[#b8afa2] border-[#1c1814]/20 dark:border-[#f3ede2]/15 hover:text-[#1c1814] dark:hover:text-[#f3ede2]'

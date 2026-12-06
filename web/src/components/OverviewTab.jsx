@@ -39,7 +39,7 @@ export function OverviewTab({
   return (
     <div className="space-y-6">
       {activeProject && setupDone < 3 && (
-        <section aria-labelledby="project-setup-title" className="rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] p-5">
+        <section aria-labelledby="project-setup-title" className="rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 id="project-setup-title" className="text-base font-medium text-[#1c1814] dark:text-[#f3ede2]">{isId ? 'Selesaikan penyiapan proyek' : 'Finish setting up this project'}</h2>
@@ -49,20 +49,20 @@ export function OverviewTab({
           </div>
           <ol className="mt-4 grid gap-2 md:grid-cols-3">
             <li>
-              <button type="button" onClick={() => onSelectTab('scoring')} className="w-full text-left rounded-[8px] p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">
+              <button type="button" onClick={() => onSelectTab('scoring')} className="w-full text-left rounded-lg p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">
                 <span className="block text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">{hasOrigin ? '✓ ' : ''}{isId ? 'Izinkan domain situs' : 'Allow your website domain'}</span>
                 <span className="block mt-1 text-xs text-[#635b50] dark:text-[#948b7e]">{hasOrigin ? (isId ? 'Domain sudah dikonfigurasi' : 'Allowed origins are configured') : (isId ? 'Atur di aturan proteksi' : 'Configure in protection rules')}</span>
               </button>
             </li>
             <li>
-              <button type="button" onClick={() => onSelectTab('sdk')} className="w-full text-left rounded-[8px] p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">
+              <button type="button" onClick={() => onSelectTab('sdk')} className="w-full text-left rounded-lg p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">
                 <span className="block text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">{widgetInstalled ? '✓ ' : ''}{isId ? 'Pasang widget Asterlyth' : 'Install the Asterlyth widget'}</span>
                 <span className="block mt-1 text-xs text-[#635b50] dark:text-[#948b7e]">{widgetInstalled ? (isId ? 'Ditandai selesai' : 'Marked as installed') : (isId ? 'Buka SDK untuk menyalin snippet' : 'Open SDK to copy the install snippet')}</span>
               </button>
               {!widgetInstalled && <label className="ml-3 inline-flex items-center gap-2 text-xs text-[#635b50] dark:text-[#b8afa2]"><input type="checkbox" checked={widgetInstalled} onChange={e => { setWidgetInstalled(e.target.checked); window.localStorage.setItem(setupKey, e.target.checked ? '1' : '0'); }} />{isId ? 'Saya sudah memasang widget' : 'I have installed the widget'}</label>}
             </li>
             <li>
-              <button type="button" onClick={onLaunchTest} className="w-full text-left rounded-[8px] p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">
+              <button type="button" onClick={onLaunchTest} className="w-full text-left rounded-lg p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">
                 <span className="block text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">{hasVerification ? '✓ ' : ''}{isId ? 'Kirim verifikasi pertama' : 'Send the first verification'}</span>
                 <span className="block mt-1 text-xs text-[#635b50] dark:text-[#948b7e]">{hasVerification ? (isId ? 'Verifikasi berhasil diterima' : 'A verification has been received') : (isId ? 'Jalankan halaman uji proyek' : 'Open the project test page')}</span>
               </button>
@@ -71,7 +71,7 @@ export function OverviewTab({
         </section>
       )}
       {/* Unified 4-column KPI strip */}
-      <dl className="grid grid-cols-2 lg:grid-cols-4 rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] divide-y lg:divide-y-0 lg:divide-x divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
+      <dl className="grid grid-cols-2 lg:grid-cols-4 rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] divide-y lg:divide-y-0 lg:divide-x divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
         <div className="p-5">
           <dt className="text-xs font-medium text-[#635b50] dark:text-[#948b7e]">
             {isId ? 'Total Verifikasi' : 'Total Verifications'}
@@ -129,14 +129,14 @@ export function OverviewTab({
           <span className="text-xs font-mono text-[#635b50] dark:text-[#948b7e]">
             {`${t('dailyActivity')} (${analyticsDays} ${t('days')})`}
           </span>
-          <div className="inline-flex rounded-[8px] bg-[#f3ede3] dark:bg-[#211e1a] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-0.5 text-xs">
+          <div className="inline-flex rounded-lg bg-[#f3ede3] dark:bg-[#211e1a] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-0.5 text-xs">
             {[7, 30].map(days => (
               <button
                 key={days}
                 type="button"
                 aria-pressed={analyticsDays === days}
                 onClick={() => setAnalyticsDays(days)}
-                className={`min-h-7 px-3 py-1 rounded-[6px] font-mono cursor-pointer tabular-nums transition-colors ${
+                className={`min-h-7 px-3 py-1 rounded-md font-mono cursor-pointer tabular-nums transition-colors ${
                   analyticsDays === days
                     ? 'bg-[#fffdf9] dark:bg-[#2a2621] text-[#1c1814] dark:text-[#f3ede2] font-medium shadow-[0_1px_2px_rgba(28,24,20,0.06)]'
                     : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
@@ -161,7 +161,7 @@ export function OverviewTab({
 
       {/* Bottom Grid: 2/3 Projects Table + 1/3 Recent Events */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <section className="lg:col-span-2 bg-[#ffffff] dark:bg-[#141312] rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 overflow-hidden">
+        <section className="lg:col-span-2 bg-[#ffffff] dark:bg-[#141312] rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 overflow-hidden">
           <div className="px-5 py-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
@@ -247,7 +247,7 @@ export function OverviewTab({
         </section>
 
         {/* Right 1/3: Clickable Recent Events */}
-        <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden flex flex-col">
+        <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden flex flex-col">
           <div className="px-5 py-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
             <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
               {isId ? 'Aktivitas Terbaru' : 'Recent Events'}
@@ -260,7 +260,7 @@ export function OverviewTab({
           {projectLoading ? (
             <div className="p-5 space-y-3" aria-busy="true">
               {[1, 2, 3, 4].map(n => (
-                <div key={n} className="h-9 rounded-[6px] bg-[#f3ede3] dark:bg-[#26221e] animate-pulse" />
+                <div key={n} className="h-9 rounded-md bg-[#f3ede3] dark:bg-[#26221e] animate-pulse" />
               ))}
             </div>
           ) : logs.length === 0 ? (
@@ -275,7 +275,7 @@ export function OverviewTab({
                 <button
                   type="button"
                   onClick={() => onSelectTab('sdk')}
-                  className="mt-1 inline-flex min-h-8 items-center px-3 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] transition-colors cursor-pointer"
+                  className="mt-1 inline-flex min-h-8 items-center px-3 rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] transition-colors cursor-pointer"
                 >
                   {isId ? 'Buka Integrasi SDK' : 'Open SDK Integration'}
                 </button>

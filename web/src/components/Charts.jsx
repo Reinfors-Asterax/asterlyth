@@ -30,7 +30,7 @@ function ChartTooltip({ day, label, t }) {
   const avgRisk = day && total > 0 ? `${Math.round(Number(day.avgRiskScore || 0))}/100` : (t?.noData || 'No checks');
 
   return (
-    <div className="pointer-events-none z-20 min-w-[148px] rounded-[8px] border border-[#f3ede2]/15 bg-[#1c1814] px-3 py-2 text-[11px] text-[#faf7f2] shadow-lg dark:bg-[#2a2621]">
+    <div className="pointer-events-none z-20 min-w-37 rounded-lg border border-[#f3ede2]/15 bg-[#1c1814] px-3 py-2 text-[11px] text-[#faf7f2] shadow-lg dark:bg-[#2a2621]">
       <div className="font-mono font-medium text-[#faf7f2] whitespace-nowrap">{dateText}</div>
       <div className="mt-1.5 space-y-1 tabular-nums">
         <div className="flex items-center justify-between gap-3">
@@ -72,7 +72,7 @@ export const GreenBarChart = memo(function GreenBarChart({
     : 50;
 
   return (
-    <section className={`bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 flex flex-col justify-between ${className}`}>
+    <section className={`bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 flex flex-col justify-between ${className}`}>
       <div className="flex items-baseline justify-between gap-2">
         <div>
           <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">{title}</h2>
@@ -106,7 +106,7 @@ export const GreenBarChart = memo(function GreenBarChart({
                   {val > 0 && (
                     <div
                       style={{ height: `${pct}%` }}
-                      className={`relative z-10 w-full max-w-[28px] rounded-t-[4px] transition-colors duration-150 ${
+                      className={`relative z-10 w-full max-w-7 rounded-t-sm transition-colors duration-150 ${
                         isHovered
                           ? 'bg-[#156946] dark:bg-[#4cc38a]'
                           : 'bg-[#156946]/85 dark:bg-[#4cc38a]/80'
@@ -193,7 +193,7 @@ export const GreenLineChart = memo(function GreenLineChart({
   const tooltipLeftPct = hoveredPoint ? (hoveredPoint.x / w) * 100 : 50;
 
   return (
-    <section className={`bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 flex flex-col justify-between ${className}`}>
+    <section className={`bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 flex flex-col justify-between ${className}`}>
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">{title}</h2>
@@ -256,7 +256,7 @@ export const GreenLineChart = memo(function GreenLineChart({
                   left: `${(p.x / w) * 100}%`,
                   top: `${(p.y / h) * 100}%`
                 }}
-                className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-[5px] h-[5px] rounded-full ring-1 ring-[#fffdf9] dark:ring-[#1c1916] transition-transform duration-150 ${dotBgClass} ${
+                className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-1.25 h-1.25 rounded-full ring-1 ring-[#fffdf9] dark:ring-[#1c1916] transition-transform duration-150 ${dotBgClass} ${
                   hoveredIdx === p.idx ? 'scale-150' : ''
                 }`}
               />
@@ -358,7 +358,7 @@ export const StackedActivityChart = memo(function StackedActivityChart({
   const placeRight = hoveredIdx !== null && hoveredIdx < series.length / 2;
 
   return (
-    <section className={`bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 flex flex-col justify-between ${className}`}>
+    <section className={`bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 flex flex-col justify-between ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">{title}</h2>
@@ -420,7 +420,7 @@ export const StackedActivityChart = memo(function StackedActivityChart({
                   {total > 0 && (
                     <div
                       style={{ height: `${totalPct}%` }}
-                      className={`relative z-10 w-full max-w-[30px] flex flex-col-reverse overflow-hidden rounded-t-[4px] transition-opacity duration-150 ${
+                      className={`relative z-10 w-full max-w-7.5 flex flex-col-reverse overflow-hidden rounded-t-sm transition-opacity duration-150 ${
                         hoveredIdx !== null && !isHovered ? 'opacity-65' : 'opacity-100'
                       }`}
                     >
@@ -451,7 +451,7 @@ export const StackedActivityChart = memo(function StackedActivityChart({
             {hoveredDay && (
               <div
                 style={{ zIndex: 50 }}
-                className={`pointer-events-none absolute top-2 ${placeRight ? 'right-2' : 'left-2'} min-w-[184px] rounded-[8px] border border-[#f3ede2]/15 bg-[#1c1814] px-3 py-2.5 text-[11px] text-[#faf7f2] shadow-lg dark:bg-[#2a2621]`}
+                className={`pointer-events-none absolute top-2 ${placeRight ? 'right-2' : 'left-2'} min-w-46 rounded-lg border border-[#f3ede2]/15 bg-[#1c1814] px-3 py-2.5 text-[11px] text-[#faf7f2] shadow-lg dark:bg-[#2a2621]`}
               >
                 <div className="font-mono font-medium text-[#faf7f2] whitespace-nowrap">
                   {formatFullDate(hoveredDay, hoveredDay.label, lang)}
