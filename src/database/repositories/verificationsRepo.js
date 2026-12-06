@@ -157,8 +157,8 @@ function createVerificationsRepo(db) {
     }
     if (search) {
       const like = `%${String(search).trim()}%`;
-      conditions.push('(user_id LIKE ? OR ip_address LIKE ? OR device_fingerprint LIKE ?)');
-      params.push(like, like, like);
+      conditions.push('(user_id LIKE ? OR matched_user_id LIKE ? OR ip_address LIKE ? OR device_fingerprint LIKE ?)');
+      params.push(like, like, like, like);
     }
     if (status && ['passed', 'review', 'blocked'].includes(String(status))) {
       conditions.push('status = ?');
