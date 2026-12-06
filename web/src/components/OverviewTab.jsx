@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GreenBarChart, GreenLineChart } from './Charts';
+import { StackedActivityChart } from './Charts';
 import { TRANSLATIONS } from '../lib/i18n';
 
 export function OverviewTab({
@@ -23,7 +23,6 @@ export function OverviewTab({
   onSelectTab,
   onLaunchTest
 }) {
-  const [secondaryMetric, setSecondaryMetric] = useState('risk'); // risk | threats
   const isId = lang === 'id';
   const chartI18n = TRANSLATIONS[lang]?.overview?.charts || TRANSLATIONS.en.overview.charts;
   const t = (key, fallback = '') => chartI18n[key] ?? fallback;
@@ -149,65 +148,15 @@ export function OverviewTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <GreenBarChart
-            className="lg:col-span-2"
-            title={t('verificationVolume')}
-            subtitle={`${t('checksPerDay')} (${analyticsDays}${t('daysShort')})`}
-            data={barSeries}
-            labels={riskLabels}
-            analytics={analytics}
-            maxTicks={5}
-            t={chartI18n}
-          />
-          <GreenLineChart
-            title={
-              secondaryMetric === 'risk'
-                ? t('averageRiskScore')
-                : t('flaggedAndBlocked')
-            }
-            subtitle={
-              secondaryMetric === 'risk'
-                ? `${t('overallAvg')} ${stats.avgRiskScore || 0}/100`
-                : t('dailyThreatCount')
-            }
-            data={secondaryMetric === 'risk' ? riskSeries : threatSeries}
-            labels={riskLabels}
-            analytics={analytics}
-            tone={secondaryMetric === 'risk' ? 'emerald' : 'amber'}
-            yMax={secondaryMetric === 'risk' ? 100 : null}
-            maxTicks={4}
-            t={chartI18n}
-            headerRight={
-              <div className="inline-flex rounded-[6px] bg-[#f3ede3] dark:bg-[#211e1a] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-0.5 text-xs shrink-0">
-                <button
-                  type="button"
-                  aria-pressed={secondaryMetric === 'risk'}
-                  onClick={() => setSecondaryMetric('risk')}
-                  className={`px-2 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
-                    secondaryMetric === 'risk'
-                      ? 'bg-[#fffdf9] dark:bg-[#2a2621] text-[#1c1814] dark:text-[#f3ede2]'
-                      : 'text-[#635b50] dark:text-[#948b7e]'
-                  }`}
-                >
-                  {t('riskTab')}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={secondaryMetric === 'threats'}
-                  onClick={() => setSecondaryMetric('threats')}
-                  className={`px-2 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
-                    secondaryMetric === 'threats'
-                      ? 'bg-[#fffdf9] dark:bg-[#2a2621] text-[#1c1814] dark:text-[#f3ede2]'
-                      : 'text-[#635b50] dark:text-[#948b7e]'
-                  }`}
-                >
-                  {t('threatsTab')}
-                </button>
-              </div>
-            }
-          />
-        </div>
+        <StackedActivityChart
+          title={t('verificationActivity')}
+          subtitle={`${t('checksPerDay')} (${analyticsDays}${t('daysShort')})`}
+          analytics={analytics}
+          labels={riskLabels}
+          avgRiskScore={stats.avgRiskScore || 0}
+          lang={lang}
+          t={chartI18n}
+        />
       </div>
 
       {/* Bottom Grid: 2/3 Projects Table + 1/3 Recent Events */}

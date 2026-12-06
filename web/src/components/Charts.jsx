@@ -300,3 +300,204 @@ export const GreenLineChart = memo(function GreenLineChart({
     </section>
   );
 });
+
+function formatAxisDate(day, fallbackLabel, lang) {
+  if (day?.date) {
+    const dt = new Date(`${day.date}T00:00:00Z`);
+    if (!Number.isNaN(dt.getTime())) {
+      return dt.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC'
+      });
+    }
+  }
+  return formatCompactDate(fallbackLabel);
+}
+
+function formatFullDate(day, fallbackLabel, lang) {
+  if (day?.date) {
+    const dt = new Date(`${day.date}T00:00:00Z`);
+    if (!Number.isNaN(dt.getTime())) {
+      return dt.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'UTC'
+      });
+    }
+  }
+  return formatCompactDate(fallbackLabel);
+}
+
+export const StackedActivityChart = memo(function StackedActivityChart({
+  title,
+  subtitle,
+  analytics = [],
+  labels = [],
+  avgRiskScore = 0,
+  lang = 'en',
+  t,
+  className = '',
+  heightClass = 'h-56'
+}) {
+  const [hoveredIdx, setHoveredIdx] = useState(null);
+  const series = analytics.length > 0
+    ? analytics
+    : labels.map(lbl => ({ date: '', label: lbl, total: 0, passed: 0, review: 0, blocked: 0, avgRiskScore: 0 }));
+
+  const rawMax = Math.max(0, ...series.map(d => Number(d.total || 0)));
+  const max = rawMax <= 10
+    ? Math.max(10, Math.ceil(rawMax / 2) * 2)
+    : Math.ceil(rawMax / 10) * 10;
+  const steps = [max, Math.round(max / 2), 0];
+  const visibleTicks = getTickIndices(series.length, series.length > 10 ? 7 : series.length);
+
+  const hoveredDay = hoveredIdx !== null ? series[hoveredIdx] : null;
+  const placeRight = hoveredIdx !== null && hoveredIdx < series.length / 2;
+
+  return (
+    <section className={`bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 flex flex-col justify-between ${className}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">{title}</h2>
+          <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5">{subtitle}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <div className="inline-flex items-center gap-3 text-[#635b50] dark:text-[#b8afa2]">
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="w-2 h-2 rounded-full bg-[#156946] dark:bg-[#4cc38a]" aria-hidden="true" />
+              {t?.passed || 'Passed'}
+            </span>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="w-2 h-2 rounded-full bg-[#b45309] dark:bg-[#e0a458]" aria-hidden="true" />
+              {t?.review || 'Review'}
+            </span>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="w-2 h-2 rounded-full bg-[#b91c1c] dark:bg-[#e5484d]" aria-hidden="true" />
+              {t?.blocked || 'Blocked'}
+            </span>
+          </div>
+
+          <span className="inline-flex items-center rounded-full border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#f3ede3]/70 dark:bg-[#211e1a] px-2.5 py-0.5 font-mono text-[11px] text-[#1c1814] dark:text-[#f3ede2] tabular-nums whitespace-nowrap">
+            {t?.overallAvgRisk || 'Overall avg risk'}: {avgRiskScore}/100
+          </span>
+        </div>
+      </div>
+
+      <div className={`mt-5 flex gap-3 items-end ${heightClass}`}>
+        <div className="flex flex-col justify-between h-full text-xs font-mono text-[#635b50] dark:text-[#948b7e] pr-1 pb-6 tabular-nums select-none">
+          {steps.map((s, i) => <span key={i}>{s}</span>)}
+        </div>
+
+        <div
+          className="flex-1 flex flex-col h-full relative"
+          onMouseLeave={() => setHoveredIdx(null)}
+        >
+          <div className="relative flex-1 flex items-end justify-between gap-1.5 border-b border-[#1c1814]/12 dark:border-[#f3ede2]/12 px-1">
+            <div className="absolute inset-x-0 top-0 border-t border-dashed border-[#1c1814]/10 dark:border-[#f3ede2]/10 pointer-events-none" />
+            <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-[#1c1814]/10 dark:border-[#f3ede2]/10 pointer-events-none" />
+
+            {series.map((day, idx) => {
+              const total = Number(day.total || 0);
+              const passed = Number(day.passed || 0);
+              const review = Number(day.review || 0);
+              const blocked = Number(day.blocked || 0);
+              const totalPct = total > 0 ? Math.max(4, Math.min(100, (total / max) * 100)) : 0;
+              const isHovered = hoveredIdx === idx;
+
+              return (
+                <div
+                  key={day.date || idx}
+                  onMouseEnter={() => setHoveredIdx(idx)}
+                  className="flex-1 flex flex-col items-center justify-end h-full relative cursor-pointer"
+                >
+                  {isHovered && (
+                    <div className="absolute inset-y-0 w-px bg-[#1c1814]/18 dark:bg-[#f3ede2]/18 pointer-events-none" />
+                  )}
+                  {total > 0 && (
+                    <div
+                      style={{ height: `${totalPct}%` }}
+                      className={`relative z-10 w-full max-w-[30px] flex flex-col-reverse overflow-hidden rounded-t-[4px] transition-opacity duration-150 ${
+                        hoveredIdx !== null && !isHovered ? 'opacity-65' : 'opacity-100'
+                      }`}
+                    >
+                      {passed > 0 && (
+                        <div
+                          style={{ height: `${(passed / total) * 100}%` }}
+                          className="w-full bg-[#156946] dark:bg-[#4cc38a]"
+                        />
+                      )}
+                      {review > 0 && (
+                        <div
+                          style={{ height: `${(review / total) * 100}%` }}
+                          className="w-full bg-[#b45309] dark:bg-[#e0a458]"
+                        />
+                      )}
+                      {blocked > 0 && (
+                        <div
+                          style={{ height: `${(blocked / total) * 100}%` }}
+                          className="w-full bg-[#b91c1c] dark:bg-[#e5484d]"
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {hoveredDay && (
+              <div
+                style={{ zIndex: 50 }}
+                className={`pointer-events-none absolute top-2 ${placeRight ? 'right-2' : 'left-2'} min-w-[184px] rounded-[8px] border border-[#f3ede2]/15 bg-[#1c1814] px-3 py-2.5 text-[11px] text-[#faf7f2] shadow-lg dark:bg-[#2a2621]`}
+              >
+                <div className="font-mono font-medium text-[#faf7f2] whitespace-nowrap">
+                  {formatFullDate(hoveredDay, hoveredDay.label, lang)}
+                </div>
+                <div className="mt-1.5 space-y-1 tabular-nums">
+                  <div className="flex items-center justify-between gap-4 border-b border-[#f3ede2]/10 pb-1">
+                    <span className="text-[#b8afa2]">{t?.verifications || 'Verifications'}</span>
+                    <span className="font-mono font-medium text-[#faf7f2]">{hoveredDay.total || 0}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-[#4cc38a]">{t?.passed || 'Passed'}</span>
+                    <span className="font-mono text-[#faf7f2]">{hoveredDay.passed || 0}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-[#e0a458]">{t?.review || 'Review'}</span>
+                    <span className="font-mono text-[#faf7f2]">{hoveredDay.review || 0}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-[#e5484d]">{t?.blocked || 'Blocked'}</span>
+                    <span className="font-mono text-[#faf7f2]">{hoveredDay.blocked || 0}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 border-t border-[#f3ede2]/10 pt-1">
+                    <span className="text-[#b8afa2]">{t?.avgRisk || 'Avg Risk Score'}</span>
+                    <span className="font-mono font-medium text-[#faf7f2]">
+                      {Number(hoveredDay.total || 0) > 0
+                        ? `${Math.round(Number(hoveredDay.avgRiskScore || 0))}/100`
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-between gap-1.5 px-1 pt-2">
+            {series.map((day, idx) => (
+              <span
+                key={day.date || idx}
+                className="flex-1 text-center text-xs font-mono text-[#635b50] dark:text-[#948b7e] whitespace-nowrap"
+              >
+                {visibleTicks.has(idx) ? formatAxisDate(day, day.label, lang) : ''}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+});
