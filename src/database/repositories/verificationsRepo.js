@@ -1,0 +1,301 @@
+const crypto = require('node:crypto');
+
+function createVerificationsRepo(db) {
+  async function findCandidateRecords(siteId, excludeUserId, {
+    deviceFingerprint,
+    serverDeviceId,
+    ipAddress,
+    gpuHash,
+    cpuHash,
+    environmentHash,
+    mediaCapabilitiesHash,
+    webglCaps,
+    legacyIdentifiers = {}
+  }) {
+    const clauses = [];
+    const params = [siteId, excludeUserId];
+
+    const addIdentifierMatch = (column, value, legacyValue) => {
+      const values = [...new Set([value, legacyValue].filter(Boolean))];
+      if (!values.length) return;
+      clauses.push(`${column} IN (${values.map(() => '?').join(', ')})`);
+      params.push(...values);
+    };
+
+    addIdentifierMatch('server_device_id', serverDeviceId, legacyIdentifiers.serverDeviceId);
+    addIdentifierMatch('device_fingerprint', deviceFingerprint, legacyIdentifiers.deviceFingerprint);
+    if (ipAddress) { clauses.push('ip_address = ?'); params.push(ipAddress); }
+    addIdentifierMatch('gpu_hash', gpuHash, legacyIdentifiers.gpuHash);
+    addIdentifierMatch('cpu_hash', cpuHash, legacyIdentifiers.cpuHash);
+    addIdentifierMatch('environment_hash', environmentHash, legacyIdentifiers.environmentHash);
+    addIdentifierMatch('media_capabilities_hash', mediaCapabilitiesHash, legacyIdentifiers.mediaCapabilitiesHash);
+    addIdentifierMatch('webgl_caps', webglCaps, legacyIdentifiers.webglCaps);
+
+    if (clauses.length === 0) return [];
+
+    return db.queryAll(`
+      SELECT *
+      FROM verifications
+      WHERE site_id = ?
+        AND user_id != ?
+        AND (${clauses.join(' OR ')})
+      ORDER BY id DESC
+      LIMIT 100
+    `, params);
+  }
+
+  async function resolveMatchedUserRoot(siteId, userId) {
+    let rootUserId = String(userId || '');
+    const visited = new Set([rootUserId]);
+
+    while (rootUserId && visited.size < 100) {
+      const row = await db.queryOne(`
+        SELECT matched_user_id
+        FROM verifications
+        WHERE site_id = ? AND user_id = ? AND matched_user_id IS NOT NULL
+        ORDER BY id ASC
+        LIMIT 1
+      `, [siteId, rootUserId]);
+      const nextUserId = String(row?.matched_user_id || '');
+      if (!nextUserId || visited.has(nextUserId)) break;
+      rootUserId = nextUserId;
+      visited.add(rootUserId);
+    }
+
+    return rootUserId || null;
+  }
+
+  async function backfillMatchedUserRoots() {
+    const rows = await db.queryAll(`
+      SELECT id, site_id, user_id, matched_user_id
+      FROM verifications
+      WHERE is_alt = 1 AND matched_user_id IS NOT NULL
+      ORDER BY id ASC
+    `);
+    const links = new Map();
+    for (const row of rows) {
+      const key = `${row.site_id}\u0000${row.user_id}`;
+      if (!links.has(key)) links.set(key, String(row.matched_user_id));
+    }
+
+    let updated = 0;
+    for (const row of rows) {
+      const directMatch = String(row.matched_user_id);
+      let rootUserId = directMatch;
+      const visited = new Set([String(row.user_id)]);
+      while (rootUserId && visited.size < 100) {
+        if (visited.has(rootUserId)) break;
+        visited.add(rootUserId);
+        const nextUserId = links.get(`${row.site_id}\u0000${rootUserId}`);
+        if (!nextUserId || visited.has(nextUserId)) break;
+        rootUserId = nextUserId;
+      }
+      if (rootUserId && rootUserId !== directMatch) {
+        await db.execute(`
+          UPDATE verifications
+          SET matched_user_id = ?
+          WHERE id = ? AND site_id = ?
+        `, [rootUserId, row.id, row.site_id]);
+        updated += 1;
+      }
+    }
+
+    return { scanned: rows.length, updated };
+  }
+
+  async function recordVerification(entry) {
+    const verifiedAt = new Date().toISOString();
+    const info = await db.execute(`
+      INSERT INTO verifications (
+        site_id, user_id, ip_address, device_fingerprint,
+        gpu_model, gpu_hash, cpu_hash, screen_res, cpu_cores, platform,
+        audio_hash, webgl_caps, environment_hash, media_capabilities_hash,
+        server_device_id, browser_signals_json, is_vpn, is_alt, is_mobile,
+        matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [
+      entry.siteId,
+      entry.userId,
+      entry.ipAddress,
+      entry.deviceFingerprint,
+      entry.gpuModel || null,
+      entry.gpuHash || null,
+      entry.cpuHash || null,
+      entry.screenRes || null,
+      entry.cpuCores || 0,
+      entry.platform || null,
+      entry.audioHash || null,
+      entry.webglCaps || null,
+      entry.environmentHash || null,
+      entry.mediaCapabilitiesHash || null,
+      entry.serverDeviceId || null,
+      entry.browserSignals ? JSON.stringify(entry.browserSignals) : null,
+      entry.isVpn ? 1 : 0,
+      entry.isAlt ? 1 : 0,
+      entry.isMobile ? 1 : 0,
+      entry.matchedUserId || null,
+      entry.riskScore || 0,
+      entry.riskSignals ? JSON.stringify(entry.riskSignals) : null,
+      entry.status,
+      entry.outcomeReason || null,
+      verifiedAt
+    ]);
+
+    return { id: info.insertId, verifiedAt };
+  }
+
+  async function listVerifications(siteId, { userId = null, search = null, status = null, minRiskScore = null, flag = null, from = null, to = null, limit = 50, offset = 0, beforeId = null } = {}) {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+    const safeOffset = Math.max(0, Number(offset) || 0);
+    const cols = `id, site_id, user_id, ip_address, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at`;
+    const conditions = ['site_id = ?'];
+    const params = [siteId];
+
+    if (userId) {
+      conditions.push('user_id = ?');
+      params.push(String(userId));
+    }
+    if (search) {
+      const like = `%${String(search).trim()}%`;
+      conditions.push('(user_id LIKE ? OR ip_address LIKE ? OR device_fingerprint LIKE ?)');
+      params.push(like, like, like);
+    }
+    if (status && ['passed', 'review', 'blocked'].includes(String(status))) {
+      conditions.push('status = ?');
+      params.push(String(status));
+    }
+    if (minRiskScore !== null && Number.isFinite(Number(minRiskScore))) {
+      conditions.push('risk_score >= ?');
+      params.push(Number(minRiskScore));
+    }
+    if (flag === 'vpn') conditions.push('is_vpn = 1');
+    if (flag === 'alt') conditions.push('is_alt = 1');
+    if (from) {
+      conditions.push('verified_at >= ?');
+      params.push(`${from}T00:00:00.000Z`);
+    }
+    if (to) {
+      conditions.push('verified_at < ?');
+      params.push(`${to}T00:00:00.000Z`);
+    }
+
+    if (beforeId !== null && Number.isSafeInteger(Number(beforeId)) && Number(beforeId) > 0) {
+      conditions.push('id < ?');
+      params.push(Number(beforeId));
+    }
+
+    params.push(safeLimit, beforeId ? 0 : safeOffset);
+    return db.queryAll(`
+      SELECT ${cols}
+      FROM verifications
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY id DESC
+      LIMIT ? OFFSET ?
+    `, params);
+  }
+
+  async function addWhitelistEntry({ siteId, type, value, note = '' }) {
+    const cleanType = String(type || '').toLowerCase();
+    if (!['ip', 'device', 'user'].includes(cleanType)) {
+      throw new Error('Whitelist type must be ip, device, or user.');
+    }
+    const cleanValue = String(value || '').trim().slice(0, 255);
+    if (!cleanValue) {
+      throw new Error('Whitelist value is required.');
+    }
+    const existing = await db.queryOne(
+      'SELECT * FROM whitelists WHERE site_id = ? AND type = ? AND value = ?',
+      [siteId, cleanType, cleanValue]
+    );
+    if (existing) return existing;
+
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    await db.execute(
+      'INSERT INTO whitelists (id, site_id, type, value, note, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, siteId, cleanType, cleanValue, note ? String(note).trim().slice(0, 255) : null, createdAt]
+    );
+    return { id, site_id: siteId, type: cleanType, value: cleanValue, note: note || null, created_at: createdAt };
+  }
+
+  async function listWhitelistEntries(siteId) {
+    return db.queryAll('SELECT * FROM whitelists WHERE site_id = ? ORDER BY created_at DESC', [siteId]);
+  }
+
+  async function removeWhitelistEntry(siteId, id) {
+    const res = await db.execute('DELETE FROM whitelists WHERE id = ? AND site_id = ?', [id, siteId]);
+    return res.affectedRows > 0;
+  }
+
+  async function findMatchingWhitelist(siteId, { ipAddress, deviceFingerprint, legacyDeviceFingerprint = null, userId }) {
+    const checks = [];
+    const params = [siteId];
+    if (ipAddress) { checks.push("(type = 'ip' AND value = ?)"); params.push(ipAddress); }
+    const deviceValues = [...new Set([deviceFingerprint, legacyDeviceFingerprint].filter(value => value && value !== 'unknown'))];
+    if (deviceValues.length) {
+      checks.push(`(type = 'device' AND value IN (${deviceValues.map(() => '?').join(', ')}))`);
+      params.push(...deviceValues);
+    }
+    if (userId) { checks.push("(type = 'user' AND value = ?)"); params.push(userId); }
+    if (!checks.length) return null;
+    return db.queryOne(`SELECT * FROM whitelists WHERE site_id = ? AND (${checks.join(' OR ')}) LIMIT 1`, params);
+  }
+
+  async function updateVerificationUserId(verificationId, userId) {
+    if (!verificationId || !userId) return;
+    await db.execute('UPDATE verifications SET user_id = ? WHERE id = ?', [String(userId), verificationId]);
+  }
+
+  async function deleteVerificationsByUser(siteId, userId, legacyUserId = null) {
+    const userIds = [...new Set([String(userId || '').trim(), String(legacyUserId || '').trim()].filter(Boolean))];
+    if (!userIds.length) return 0;
+    const placeholders = userIds.map(() => '?').join(', ');
+    const res = await db.execute(`DELETE FROM verifications WHERE site_id = ? AND user_id IN (${placeholders})`, [siteId, ...userIds]);
+    await db.execute(`UPDATE verifications SET matched_user_id = NULL WHERE site_id = ? AND matched_user_id IN (${placeholders})`, [siteId, ...userIds]);
+    await db.execute(`DELETE FROM whitelists WHERE site_id = ? AND type = 'user' AND value IN (${placeholders})`, [siteId, ...userIds]);
+    await db.execute(`DELETE FROM verification_sessions WHERE api_key_id = ? AND external_user_id IN (${placeholders})`, [siteId, ...userIds]);
+    return res.affectedRows;
+  }
+
+  async function purgeOldVerifications(siteId, retentionDays = 30) {
+    const days = Math.max(1, Math.min(365, Number(retentionDays) || 30));
+    const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
+    const res = await db.execute('DELETE FROM verifications WHERE site_id = ? AND verified_at < ?', [siteId, cutoff]);
+    return res.affectedRows;
+  }
+
+  async function purgeAllExpiredVerifications() {
+    const sites = await db.queryAll('SELECT id, settings_json FROM api_keys');
+    let totalPurged = 0;
+    for (const site of sites) {
+      let retentionDays = 30;
+      try {
+        const parsed = JSON.parse(site.settings_json || '{}');
+        if (parsed.retentionDays) retentionDays = Number(parsed.retentionDays);
+      } catch {}
+      totalPurged += await purgeOldVerifications(site.id, retentionDays);
+    }
+    const expiredSessions = await db.execute('DELETE FROM verification_sessions WHERE expires_at < ?', [Date.now() - 24 * 60 * 60 * 1000]);
+    return { verifications: totalPurged, sessions: expiredSessions.affectedRows };
+  }
+
+  return {
+    findCandidateRecords,
+    resolveMatchedUserRoot,
+    backfillMatchedUserRoots,
+    recordVerification,
+    listVerifications,
+    addWhitelistEntry,
+    listWhitelistEntries,
+    removeWhitelistEntry,
+    findMatchingWhitelist,
+    updateVerificationUserId,
+    deleteVerificationsByUser,
+    purgeOldVerifications,
+    purgeAllExpiredVerifications
+  };
+}
+
+module.exports = {
+  createVerificationsRepo
+};

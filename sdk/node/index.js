@@ -113,13 +113,22 @@ class AsterlythClient {
 
   /**
    * Verify an incoming ASTERLYTH webhook signature (HMAC-SHA256).
-   * @param {{ payload: string | Buffer, signature: string, secret: string }} params
+   * @param {{ payload: string | Buffer, signature: string, secret: string, timestamp?: string | number, maxAgeSeconds?: number }} params
    * @returns {boolean}
    */
-  static verifyWebhookSignature({ payload, signature, secret }) {
+  static verifyWebhookSignature({ payload, signature, secret, timestamp, maxAgeSeconds = 300 }) {
     if (!payload || !signature || !secret) return false;
     const raw = typeof payload === 'string' ? payload : payload.toString('utf8');
-    const expected = `sha256=${crypto.createHmac('sha256', secret).update(raw).digest('hex')}`;
+    let signedContent = raw;
+    if (timestamp !== undefined && timestamp !== null && timestamp !== '') {
+      const ts = Number(timestamp);
+      if (!Number.isFinite(ts)) return false;
+      if (maxAgeSeconds > 0 && Math.abs(Date.now() - ts) > maxAgeSeconds * 1000) {
+        return false;
+      }
+      signedContent = `${String(timestamp)}.${raw}`;
+    }
+    const expected = `sha256=${crypto.createHmac('sha256', secret).update(signedContent).digest('hex')}`;
     const left = Buffer.from(String(signature));
     const right = Buffer.from(expected);
     return left.length === right.length && crypto.timingSafeEqual(left, right);

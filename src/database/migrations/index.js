@@ -1,0 +1,29 @@
+const initialSchema = require('./001_initial_schema');
+
+const MIGRATIONS = [initialSchema];
+
+async function runMigrations(adapter) {
+  await adapter.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version ${adapter.dialect === 'mysql' ? 'INT' : 'INTEGER'} PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      applied_at VARCHAR(40) NOT NULL
+    )
+  `);
+
+  const rows = await adapter.queryAll('SELECT version FROM schema_migrations');
+  const applied = new Set(rows.map(r => Number(r.version)));
+
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.version)) continue;
+    await migration.up(adapter);
+    await adapter.execute(
+      'INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)',
+      [migration.version, migration.name, new Date().toISOString()]
+    );
+  }
+}
+
+module.exports = {
+  runMigrations
+};
