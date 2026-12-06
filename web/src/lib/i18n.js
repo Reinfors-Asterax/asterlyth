@@ -334,6 +334,25 @@ export const TRANSLATIONS = {
       privacyNever: 'Passwords, personal files, browsing history on other sites, contacts, or ad IDs.',
       privacyRetentionLabel: 'Retention and rights:',
       privacyRetention: 'Logs are kept according to the site owner policy and can be deleted upon request through the site administrator. External IP lookups are optional.'
+    },
+    overview: {
+      charts: {
+        dailyActivity: 'Daily activity',
+        days: 'days',
+        daysShort: 'd',
+        verificationVolume: 'Verification Volume',
+        checksPerDay: 'Checks per day',
+        averageRiskScore: 'Average Risk Score',
+        overallAvg: 'Overall avg',
+        flaggedAndBlocked: 'Flagged & Blocked',
+        dailyThreatCount: 'Daily review + blocked count',
+        riskTab: 'Risk',
+        threatsTab: 'Threats',
+        verifications: 'Verifications',
+        flaggedBlocked: 'Flagged / Blocked',
+        avgRisk: 'Avg Risk',
+        noData: 'No checks'
+      }
     }
   },
   id: {
@@ -597,6 +616,25 @@ export const TRANSLATIONS = {
       privacyNever: 'Kata sandi, file pribadi, riwayat situs lain, kontak, atau ID iklan.',
       privacyRetentionLabel: 'Masa simpan dan hak:',
       privacyRetention: 'Log disimpan sesuai kebijakan pemilik situs dan dapat dihapus atas permintaan melalui pengelola situs. Pencarian IP eksternal bersifat opsional.'
+    },
+    overview: {
+      charts: {
+        dailyActivity: 'Aktivitas harian',
+        days: 'hari',
+        daysShort: 'h',
+        verificationVolume: 'Volume Verifikasi',
+        checksPerDay: 'Jumlah cek per hari',
+        averageRiskScore: 'Rata-rata Skor Risiko',
+        overallAvg: 'Rata-rata total',
+        flaggedAndBlocked: 'Ditinjau & Diblokir',
+        dailyThreatCount: 'Jumlah tinjau + blokir harian',
+        riskTab: 'Skor',
+        threatsTab: 'Blokir',
+        verifications: 'Verifikasi',
+        flaggedBlocked: 'Tinjau / Blokir',
+        avgRisk: 'Rata-rata Risiko',
+        noData: 'Belum ada cek'
+      }
     }
   }
 };
