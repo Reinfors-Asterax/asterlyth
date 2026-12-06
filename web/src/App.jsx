@@ -29,11 +29,10 @@ export default function App() {
 
   const { barSeries, riskSeries, riskLabels, threatSeries } = useMemo(() => {
     if (d.analytics.length > 0) {
-      const step = d.analytics.length > 10 ? 5 : 1;
       return {
         barSeries: d.analytics.map(day => day.total),
         riskSeries: d.analytics.map(day => (day.total > 0 ? day.avgRiskScore : null)),
-        riskLabels: d.analytics.map((day, i) => (i % step === 0 || i === d.analytics.length - 1 ? day.label : '')),
+        riskLabels: d.analytics.map(day => day.label),
         threatSeries: d.analytics.map(day => day.blocked + day.review)
       };
     }
@@ -251,6 +250,7 @@ export default function App() {
                   riskSeries={riskSeries}
                   riskLabels={riskLabels}
                   threatSeries={threatSeries}
+                  analytics={d.analytics}
                   analyticsDays={d.analyticsDays}
                   setAnalyticsDays={d.setAnalyticsDays}
                   projectLoading={d.projectLoading}

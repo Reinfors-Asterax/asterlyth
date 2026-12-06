@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { GreenBarChart, GreenLineChart } from './Charts';
+import { TRANSLATIONS } from '../lib/i18n';
 
 export function OverviewTab({
   lang = 'en',
@@ -14,6 +15,7 @@ export function OverviewTab({
   riskSeries,
   riskLabels,
   threatSeries,
+  analytics = [],
   analyticsDays,
   setAnalyticsDays,
   projectLoading,
@@ -23,6 +25,8 @@ export function OverviewTab({
 }) {
   const [secondaryMetric, setSecondaryMetric] = useState('risk'); // risk | threats
   const isId = lang === 'id';
+  const chartI18n = TRANSLATIONS[lang]?.overview?.charts || TRANSLATIONS.en.overview.charts;
+  const t = (key, fallback = '') => chartI18n[key] ?? fallback;
   const setupKey = `asterlyth:setup:${activeProject?.id}:widget`;
   const [widgetInstalled, setWidgetInstalled] = useState(() => window.localStorage.getItem(setupKey) === '1');
   const hasOrigin = Boolean(activeProject?.settings?.allowedOrigins?.length);
@@ -124,7 +128,7 @@ export function OverviewTab({
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs font-mono text-[#635b50] dark:text-[#948b7e]">
-            {isId ? `Aktivitas harian (${analyticsDays} hari)` : `Daily activity (${analyticsDays} days)`}
+            {`${t('dailyActivity')} (${analyticsDays} ${t('days')})`}
           </span>
           <div className="inline-flex rounded-[8px] bg-[#f3ede3] dark:bg-[#211e1a] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-0.5 text-xs">
             {[7, 30].map(days => (
@@ -148,25 +152,32 @@ export function OverviewTab({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <GreenBarChart
             className="lg:col-span-2"
-            title={isId ? 'Volume Verifikasi' : 'Verification Volume'}
-            subtitle={isId ? `Jumlah cek per hari (${analyticsDays}h)` : `Checks per day (${analyticsDays}d)`}
+            title={t('verificationVolume')}
+            subtitle={`${t('checksPerDay')} (${analyticsDays}${t('daysShort')})`}
             data={barSeries}
             labels={riskLabels}
+            analytics={analytics}
+            maxTicks={5}
+            t={chartI18n}
           />
           <GreenLineChart
             title={
               secondaryMetric === 'risk'
-                ? (isId ? 'Rata-rata Skor Risiko' : 'Average Risk Score')
-                : (isId ? 'Ditinjau & Diblokir' : 'Flagged & Blocked')
+                ? t('averageRiskScore')
+                : t('flaggedAndBlocked')
             }
             subtitle={
               secondaryMetric === 'risk'
-                ? (isId ? `Rata-rata total ${stats.avgRiskScore || 0}/100` : `Overall avg ${stats.avgRiskScore || 0}/100`)
-                : (isId ? 'Jumlah tinjau + blokir harian' : 'Daily review + blocked count')
+                ? `${t('overallAvg')} ${stats.avgRiskScore || 0}/100`
+                : t('dailyThreatCount')
             }
             data={secondaryMetric === 'risk' ? riskSeries : threatSeries}
             labels={riskLabels}
+            analytics={analytics}
             tone={secondaryMetric === 'risk' ? 'emerald' : 'amber'}
+            yMax={secondaryMetric === 'risk' ? 100 : null}
+            maxTicks={4}
+            t={chartI18n}
             headerRight={
               <div className="inline-flex rounded-[6px] bg-[#f3ede3] dark:bg-[#211e1a] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-0.5 text-xs shrink-0">
                 <button
@@ -179,7 +190,7 @@ export function OverviewTab({
                       : 'text-[#635b50] dark:text-[#948b7e]'
                   }`}
                 >
-                  {isId ? 'Skor' : 'Risk'}
+                  {t('riskTab')}
                 </button>
                 <button
                   type="button"
@@ -191,7 +202,7 @@ export function OverviewTab({
                       : 'text-[#635b50] dark:text-[#948b7e]'
                   }`}
                 >
-                  {isId ? 'Blokir' : 'Threats'}
+                  {t('threatsTab')}
                 </button>
               </div>
             }
