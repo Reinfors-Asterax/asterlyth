@@ -314,51 +314,60 @@ function createAdminRepo(db, { findDeveloperById, findApiKeyById, invalidateApiK
     const where = [];
     const params = [];
     if (cleanStatus && cleanStatus !== 'all') {
-      where.push('f.status = ?');
+      where.push('status = ?');
       params.push(cleanStatus);
     }
     const whereClause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     const rows = await db.queryAll(
-      `SELECT f.id, f.developer_id, f.site_id, f.flag_type, f.severity, f.evidence_json,
-              f.status, f.resolved_by, f.created_at, f.resolved_at,
-              d.email AS developer_email, d.name AS developer_name, d.status AS developer_status,
-              k.site_name AS project_name, k.status AS project_status
-       FROM admin_abuse_flags f
-       LEFT JOIN developers d ON d.id = f.developer_id
-       LEFT JOIN api_keys k ON k.id = f.site_id
+      `SELECT id, developer_id, site_id, flag_type, severity, evidence_json,
+              status, resolved_by, created_at, resolved_at
+       FROM admin_abuse_flags
        ${whereClause}
-       ORDER BY f.created_at DESC
+       ORDER BY created_at DESC
        LIMIT ?`,
       [...params, safeLimit]
     );
     const openRow = await db.queryOne(`SELECT COUNT(*) AS cnt FROM admin_abuse_flags WHERE status = 'open'`);
+
+    const devCache = new Map();
+    const siteCache = new Map();
+    const flags = await Promise.all(rows.map(async (row) => {
+      if (row.developer_id && !devCache.has(row.developer_id)) {
+        devCache.set(row.developer_id, await findDeveloperById(row.developer_id).catch(() => null));
+      }
+      if (row.site_id && !siteCache.has(row.site_id)) {
+        siteCache.set(row.site_id, await findApiKeyById(row.site_id).catch(() => null));
+      }
+      const dev = devCache.get(row.developer_id) || null;
+      const site = siteCache.get(row.site_id) || null;
+      let evidence = {};
+      try {
+        evidence = row.evidence_json ? JSON.parse(row.evidence_json) : {};
+      } catch {
+        evidence = {};
+      }
+      return {
+        id: row.id,
+        developerId: row.developer_id,
+        developerEmail: dev?.email || null,
+        developerName: dev?.name || null,
+        developerStatus: dev?.status || 'active',
+        siteId: row.site_id || null,
+        projectName: site?.siteName || site?.site_name || null,
+        projectStatus: site?.status || null,
+        flagType: row.flag_type,
+        severity: row.severity,
+        evidence,
+        status: row.status,
+        resolvedBy: row.resolved_by || null,
+        createdAt: row.created_at,
+        resolvedAt: row.resolved_at || null
+      };
+    }));
+
     return {
       openCount: Number(openRow?.cnt || 0),
-      flags: rows.map(row => {
-        let evidence = {};
-        try {
-          evidence = row.evidence_json ? JSON.parse(row.evidence_json) : {};
-        } catch {
-          evidence = {};
-        }
-        return {
-          id: row.id,
-          developerId: row.developer_id,
-          developerEmail: row.developer_email || null,
-          developerName: row.developer_name || null,
-          developerStatus: row.developer_status || 'active',
-          siteId: row.site_id || null,
-          projectName: row.project_name || null,
-          projectStatus: row.project_status || null,
-          flagType: row.flag_type,
-          severity: row.severity,
-          evidence,
-          status: row.status,
-          resolvedBy: row.resolved_by || null,
-          createdAt: row.created_at,
-          resolvedAt: row.resolved_at || null
-        };
-      })
+      flags
     };
   }
 
