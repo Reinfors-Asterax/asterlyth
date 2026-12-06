@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useId } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, Check } from 'lucide-react';
 
 export function CustomSelect({
@@ -14,7 +15,7 @@ export function CustomSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [placement, setPlacement] = useState({ vertical: 'bottom', horizontal: 'left' });
+  const [coords, setCoords] = useState({ top: 0, left: 0, minWidth: 160 });
 
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
@@ -28,10 +29,11 @@ export function CustomSelect({
     const rect = triggerRef.current.getBoundingClientRect();
     const spaceBelow = window.innerHeight - rect.bottom;
     const spaceAbove = rect.top;
-    const estimatedHeight = Math.min(options.length * 40 + 16, 260);
-    const vertical = spaceBelow < estimatedHeight && spaceAbove > spaceBelow ? 'top' : 'bottom';
-    const horizontal = rect.left + 220 > window.innerWidth && rect.right > 220 ? 'right' : 'left';
-    setPlacement({ vertical, horizontal });
+    const estimatedHeight = Math.min(options.length * 40 + 16, 240);
+    const openUp = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+    const top = openUp ? Math.max(8, rect.top - estimatedHeight - 6) : rect.bottom + 6;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 200) - 8));
+    setCoords({ top, left, minWidth: rect.width });
   }, [options.length]);
 
   useEffect(() => {
@@ -39,7 +41,10 @@ export function CustomSelect({
     computePlacement();
 
     const handlePointerDown = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      if (
+        containerRef.current && !containerRef.current.contains(e.target) &&
+        (!listRef.current || !listRef.current.contains(e.target))
+      ) {
         setOpen(false);
       }
     };
@@ -127,9 +132,6 @@ export function CustomSelect({
     }
   }, [open, activeIndex]);
 
-  const verticalClass = placement.vertical === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5';
-  const horizontalClass = placement.horizontal === 'right' ? 'right-0' : 'left-0';
-
   return (
     <div ref={containerRef} className={`relative inline-block ${className}`}>
       <button
@@ -145,7 +147,7 @@ export function CustomSelect({
         aria-labelledby={ariaLabelledBy}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={handleKeyDown}
-        className="w-full min-h-10 px-3 py-1.5 inline-flex items-center justify-between gap-2 text-left text-xs bg-[#faf7f2] dark:bg-[#141312] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px] hover:border-[#1c1814]/35 dark:hover:border-[#f3ede2]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+        className="w-full h-[38px] px-3 py-1.5 inline-flex items-center justify-between gap-2 text-left text-xs bg-[#faf7f2] dark:bg-[#141312] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-[8px] hover:border-[#1c1814]/35 dark:hover:border-[#f3ede2]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
       >
         <span className="truncate">
           {selectedOption ? selectedOption.label : <span className="text-[#635b50] dark:text-[#948b7e]">{placeholder}</span>}
@@ -156,13 +158,14 @@ export function CustomSelect({
         />
       </button>
 
-      {open && (
+      {open && typeof document !== 'undefined' && createPortal(
         <ul
           ref={listRef}
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className={`absolute z-50 ${verticalClass} ${horizontalClass} min-w-full w-max max-w-[min(320px,calc(100vw-2rem))] max-h-60 overflow-y-auto p-1 rounded-[10px] bg-[#fffdf9] dark:bg-[#1c1b19] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 shadow-[0_12px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]`}
+          style={{ position: 'fixed', top: `${coords.top}px`, left: `${coords.left}px`, minWidth: `${coords.minWidth}px`, zIndex: 9999 }}
+          className="w-max max-w-[min(320px,calc(100vw-2rem))] max-h-60 overflow-y-auto p-1 rounded-[10px] bg-[#fffdf9] dark:bg-[#1c1b19] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 shadow-[0_12px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]"
         >
           {options.map((opt, idx) => {
             const isSelected = opt.value === value;
@@ -196,7 +199,8 @@ export function CustomSelect({
               </li>
             );
           })}
-        </ul>
+        </ul>,
+        document.body
       )}
     </div>
   );
