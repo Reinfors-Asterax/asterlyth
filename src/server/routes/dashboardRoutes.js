@@ -24,14 +24,20 @@ function sanitizeAllowedOrigins(raw) {
   return cleaned;
 }
 
+function finiteNum(val, fallback) {
+  if (val === undefined || val === null || val === '') return fallback;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 function sanitizeSettings(input = {}) {
-  const reviewThreshold = Math.max(0, Math.min(100, Number(input.reviewThreshold ?? 40)));
-  const blockThreshold = Math.max(reviewThreshold, Math.min(100, Number(input.blockThreshold ?? 70)));
-  const powDifficulty = Math.max(1, Math.min(5, Math.round(Number(input.powDifficulty ?? 4))));
-  const retentionDays = Math.max(1, Math.min(365, Math.round(Number(input.retentionDays ?? 30))));
+  const reviewThreshold = Math.max(0, Math.min(100, finiteNum(input.reviewThreshold, 40)));
+  const blockThreshold = Math.max(reviewThreshold, Math.min(100, finiteNum(input.blockThreshold, 70)));
+  const powDifficulty = Math.max(1, Math.min(5, Math.round(finiteNum(input.powDifficulty, 4))));
+  const retentionDays = Math.max(1, Math.min(365, Math.round(finiteNum(input.retentionDays, 30))));
   const defaultHwCap = Math.max(0, Math.min(45, blockThreshold - 5));
   const hardwareOnlyCap = input.hardwareOnlyCap !== undefined
-    ? Math.max(0, Math.min(blockThreshold - 5, Math.round(Number(input.hardwareOnlyCap))))
+    ? Math.max(0, Math.min(blockThreshold - 5, Math.round(finiteNum(input.hardwareOnlyCap, defaultHwCap))))
     : defaultHwCap;
 
   return {
@@ -178,7 +184,13 @@ function createDashboardRouter({
 
   function verifySessionCookie(raw) {
     if (!raw || typeof raw !== 'string') return null;
-    const [payload, sig] = decodeURIComponent(raw).split('.');
+    let decoded = raw;
+    try {
+      decoded = decodeURIComponent(raw);
+    } catch {
+      return null;
+    }
+    const [payload, sig] = decoded.split('.');
     if (!payload || !sig) return null;
     const expected = crypto.createHmac('sha256', sessionKey).update(payload).digest('base64url');
     const left = Buffer.from(sig);
@@ -197,7 +209,7 @@ function createDashboardRouter({
     res.cookie(SESSION_COOKIE_NAME, signSession(developer), {
       httpOnly: true,
       sameSite: 'lax',
-      secure: Boolean(req.secure),
+      secure: isProduction || Boolean(req.secure),
       path: '/',
       maxAge: SESSION_TTL_MS
     });
@@ -276,8 +288,12 @@ function createDashboardRouter({
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ success: false, error: 'Valid email address is required.' });
     }
-    if (cleanPassword.length < 6) {
-      return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
+    if (cleanPassword.length < 6 || cleanPassword.length > 128) {
+      return res.status(400).json({ success: false, error: 'Password must be between 6 and 128 characters.' });
+    }
+    const cleanSuperadmin = String(superadminEmail || '').trim().toLowerCase();
+    if (cleanSuperadmin && cleanEmail === cleanSuperadmin) {
+      return res.status(403).json({ success: false, error: 'This email is reserved and cannot be self-registered.' });
     }
 
     try {
@@ -349,8 +365,8 @@ function createDashboardRouter({
     if (!token) {
       return res.status(400).json({ success: false, error: 'Reset token is required.' });
     }
-    if (password.length < 6) {
-      return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
+    if (password.length < 6 || password.length > 128) {
+      return res.status(400).json({ success: false, error: 'Password must be between 6 and 128 characters.' });
     }
 
     const developer = await db.consumePasswordResetToken(token, password);
@@ -389,15 +405,22 @@ function createDashboardRouter({
   });
 
   router.post('/auth/admin-session', requireDeveloper, (req, res) => {
-    const isSuperadmin = Boolean(String(adminSecret || '').trim())
+    const cleanAdmin = String(adminSecret || '').trim();
+    const isSuperadmin = Boolean(cleanAdmin)
       && String(req.developer.email || '').trim().toLowerCase() === String(superadminEmail || '').trim().toLowerCase();
     if (!isSuperadmin) {
       return res.status(403).json({ success: false, error: 'Superadministrator access required.' });
     }
-    res.cookie(ADMIN_COOKIE_NAME, signAdminSession(masterSecret, String(adminSecret).trim()), {
+    const provided = String(req.body?.adminSecret || '');
+    const left = Buffer.from(provided);
+    const right = Buffer.from(cleanAdmin);
+    if (!provided || left.length !== right.length || !crypto.timingSafeEqual(left, right)) {
+      return res.status(401).json({ success: false, error: 'Valid administrator secret is required.' });
+    }
+    res.cookie(ADMIN_COOKIE_NAME, signAdminSession(masterSecret, cleanAdmin), {
       httpOnly: true,
       sameSite: 'strict',
-      secure: Boolean(req.secure),
+      secure: isProduction || Boolean(req.secure),
       path: adminPortalPath || '/',
       maxAge: ADMIN_SESSION_TTL_MS
     });
@@ -416,8 +439,8 @@ function createDashboardRouter({
   router.post('/auth/change-password', requireDeveloper, async (req, res) => {
     const currentPassword = String(req.body?.currentPassword || '');
     const newPassword = String(req.body?.newPassword || '');
-    if (newPassword.length < 6) {
-      return res.status(400).json({ success: false, error: 'New password must be at least 6 characters.' });
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      return res.status(400).json({ success: false, error: 'New password must be between 6 and 128 characters.' });
     }
     const updated = await db.changeDeveloperPassword(req.developer.id, currentPassword, newPassword);
     if (!updated) {
@@ -645,19 +668,140 @@ function createDashboardRouter({
         body,
         signal: AbortSignal.timeout(8000)
       }, { resolvedIp: check.resolvedIp, family: check.family });
+      const latencyMs = Date.now() - started;
+      if (typeof db.recordWebhookDelivery === 'function') {
+        await db.recordWebhookDelivery({
+          apiKeyId: owned.id,
+          event: 'verification.test',
+          webhookUrl: owned.webhookUrl,
+          statusCode: response.status,
+          latencyMs,
+          success: response.ok,
+          errorMessage: response.ok ? null : `HTTP ${response.status}`,
+          payloadJson: body
+        }).catch(() => {});
+      }
       return res.json({
         success: true,
         delivered: response.ok,
         status: response.status,
-        latencyMs: Date.now() - started
+        latencyMs
       });
     } catch (err) {
+      const latencyMs = Date.now() - started;
+      if (typeof db.recordWebhookDelivery === 'function') {
+        await db.recordWebhookDelivery({
+          apiKeyId: owned.id,
+          event: 'verification.test',
+          webhookUrl: owned.webhookUrl,
+          statusCode: 0,
+          latencyMs,
+          success: false,
+          errorMessage: err.message,
+          payloadJson: body
+        }).catch(() => {});
+      }
       return res.json({
         success: true,
         delivered: false,
         status: 0,
-        latencyMs: Date.now() - started,
+        latencyMs,
         error: err.message
+      });
+    }
+  });
+
+  router.get('/projects/:id/webhook-deliveries', requireDeveloper, async (req, res) => {
+    const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);
+    if (!owned) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+    const deliveries = typeof db.listWebhookDeliveries === 'function'
+      ? await db.listWebhookDeliveries(owned.id, { limit: 50 })
+      : [];
+    return res.json({ success: true, deliveries });
+  });
+
+  router.post('/projects/:id/webhook-deliveries/:deliveryId/retry', requireDeveloper, async (req, res) => {
+    const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);
+    if (!owned) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+    const delivery = typeof db.findWebhookDeliveryById === 'function'
+      ? await db.findWebhookDeliveryById(req.params.deliveryId, owned.id)
+      : null;
+    if (!delivery) {
+      return res.status(404).json({ success: false, error: 'Webhook delivery not found.' });
+    }
+    const targetUrl = owned.webhookUrl || delivery.webhookUrl;
+    if (!targetUrl) {
+      return res.status(400).json({ success: false, error: 'No webhook URL configured.' });
+    }
+    const check = await assertPublicWebhookDestination(targetUrl);
+    if (!check.ok) {
+      return res.status(400).json({ success: false, error: check.error });
+    }
+    const secretRecord = await db.findApiKeyById(owned.id, { includeSecrets: true });
+    const rawWebhookSecret = secretRecord?.webhookSecret || null;
+    const body = delivery.payloadJson || '{}';
+    const started = Date.now();
+    const sig = rawWebhookSecret
+      ? `sha256=${crypto.createHmac('sha256', rawWebhookSecret).update(`${started}.${body}`).digest('hex')}`
+      : '';
+    try {
+      const response = await pinnedFetch(check.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'ASTERLYTH-Webhook-Dispatcher/1.0',
+          'X-ASTERLYTH-Event': delivery.event || 'verification.completed',
+          'X-ASTERLYTH-Timestamp': String(started),
+          ...(sig ? { 'X-ASTERLYTH-Signature': sig } : {})
+        },
+        body,
+        signal: AbortSignal.timeout(8000)
+      }, { resolvedIp: check.resolvedIp, family: check.family });
+      const latencyMs = Date.now() - started;
+      const recorded = typeof db.recordWebhookDelivery === 'function'
+        ? await db.recordWebhookDelivery({
+            apiKeyId: owned.id,
+            event: delivery.event,
+            webhookUrl: targetUrl,
+            statusCode: response.status,
+            latencyMs,
+            success: response.ok,
+            errorMessage: response.ok ? null : `HTTP ${response.status}`,
+            payloadJson: body
+          })
+        : null;
+      return res.json({
+        success: true,
+        delivered: response.ok,
+        status: response.status,
+        latencyMs,
+        delivery: recorded
+      });
+    } catch (err) {
+      const latencyMs = Date.now() - started;
+      const recorded = typeof db.recordWebhookDelivery === 'function'
+        ? await db.recordWebhookDelivery({
+            apiKeyId: owned.id,
+            event: delivery.event,
+            webhookUrl: targetUrl,
+            statusCode: 0,
+            latencyMs,
+            success: false,
+            errorMessage: err.message,
+            payloadJson: body
+          })
+        : null;
+      return res.json({
+        success: true,
+        delivered: false,
+        status: 0,
+        latencyMs,
+        error: err.message,
+        delivery: recorded
       });
     }
   });
@@ -725,9 +869,9 @@ function createDashboardRouter({
     if (!owned) {
       return res.status(404).json({ success: false, error: 'Project not found.' });
     }
-    const ip = String(req.body?.ip || '').trim();
-    if (!ip) {
-      return res.status(400).json({ success: false, error: 'IP address is required.' });
+    const ip = String(req.body?.ip || '').trim().replace(/^::ffff:/i, '');
+    if (!ip || !require('node:net').isIP(ip)) {
+      return res.status(400).json({ success: false, error: 'A valid IPv4 or IPv6 address is required.' });
     }
     const inspection = typeof checkVpn.inspect === 'function'
       ? await checkVpn.inspect(ip)
@@ -759,7 +903,10 @@ function createDashboardRouter({
       const entry = await db.addWhitelistEntry({ siteId: owned.id, type, value: safeValue, note });
       return res.status(201).json({ success: true, entry });
     } catch (err) {
-      return res.status(400).json({ success: false, error: err.message });
+      if (err.code === 'VALIDATION_ERROR') {
+        return res.status(400).json({ success: false, error: err.message });
+      }
+      return res.status(500).json({ success: false, error: 'Failed to add whitelist entry.' });
     }
   });
 

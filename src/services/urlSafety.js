@@ -28,6 +28,8 @@ function isBlockedIp(ip) {
     return (
       clean === '::' ||
       clean === '::1' ||
+      clean.startsWith('64:ff9b:') ||
+      clean.startsWith('100::') ||
       clean.startsWith('fc') ||
       clean.startsWith('fd') ||
       clean.startsWith('fe8') ||

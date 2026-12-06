@@ -28,6 +28,10 @@ export function OverviewTab({
   const hasOrigin = Boolean(activeProject?.settings?.allowedOrigins?.length);
   const hasVerification = Number(stats.total || 0) > 0;
   const setupDone = Number(hasOrigin) + Number(widgetInstalled) + Number(hasVerification);
+  const reviewLogs = logs.filter(r => r.status === 'review');
+  const reviewAvgRisk = reviewLogs.length > 0
+    ? Math.round(reviewLogs.reduce((s, r) => s + Number(r.risk_score || 0), 0) / reviewLogs.length)
+    : null;
 
   return (
     <div className="space-y-6">
@@ -96,7 +100,9 @@ export function OverviewTab({
           <dd className="mt-2 flex items-baseline gap-2.5">
             <span className="font-serif font-normal text-3xl leading-none text-[#1c1814] dark:text-[#f3ede2] tabular-nums">{stats.review || 0}</span>
             <span className="text-xs font-mono text-[#b45309] dark:text-[#e0a458] tabular-nums">
-              {isId ? 'rata-rata' : 'avg'} {stats.avgRiskScore || 0}/100
+              {reviewAvgRisk !== null
+                ? `${isId ? 'rata-rata' : 'avg'} ${reviewAvgRisk}/100`
+                : (isId ? 'tidak ada tinjauan' : 'none in review')}
             </span>
           </dd>
         </div>
@@ -108,7 +114,7 @@ export function OverviewTab({
           <dd className="mt-2 flex items-baseline gap-2.5">
             <span className="font-serif font-normal text-3xl leading-none text-[#1c1814] dark:text-[#f3ede2] tabular-nums">{stats.blocked || 0}</span>
             <span className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] tabular-nums">
-              {stats.vpnCount || 0} VPN · {stats.altCount || 0} {isId ? 'Ganda' : 'Alt'}
+              {stats.vpnCount || 0} VPN · {stats.altCount || 0} {isId ? 'Ganda' : 'Alt'} ({isId ? 'total' : 'all'})
             </span>
           </dd>
         </div>

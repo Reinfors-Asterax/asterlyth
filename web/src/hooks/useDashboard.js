@@ -297,8 +297,13 @@ export function useDashboard() {
   }
 
   async function openAdminConsole() {
+    const adminSecret = window.prompt('Enter administrator secret:');
+    if (!adminSecret) return;
     try {
-      const result = await api('/api/dashboard/auth/admin-session', { method: 'POST' });
+      const result = await api('/api/dashboard/auth/admin-session', {
+        method: 'POST',
+        body: JSON.stringify({ adminSecret })
+      });
       if (result.redirectTo) window.location.assign(result.redirectTo);
     } catch (err) {
       notify(err.message || 'Unable to open operations console.');

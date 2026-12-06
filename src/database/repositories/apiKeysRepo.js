@@ -30,6 +30,7 @@ function createApiKeysRepo(db) {
 
   async function findApiKey(rawKey) {
     if (!rawKey || typeof rawKey !== 'string') return null;
+    const cleanKey = rawKey.trim();
     const row = await db.queryOne(
       `SELECT k.*
        FROM api_keys k
@@ -37,8 +38,12 @@ function createApiKeysRepo(db) {
        WHERE k.api_key = ?
          AND k.status = 'active'
          AND (d.id IS NULL OR COALESCE(d.status, 'active') = 'active')`,
-      [rawKey.trim()]
+      [cleanKey]
     );
+    if (!row || !row.api_key) return null;
+    const left = Buffer.from(String(row.api_key));
+    const right = Buffer.from(cleanKey);
+    if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
     return formatApiKeyRow(row);
   }
 

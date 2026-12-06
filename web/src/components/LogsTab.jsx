@@ -63,10 +63,15 @@ export function LogsTab({
     () => logs.filter(r => deferredStatus === 'all' || r.status === deferredStatus),
     [logs, deferredStatus]
   );
-  const primaryUserIds = useMemo(
-    () => new Set(logs.filter(r => r.is_alt && r.matched_user_id).map(r => r.matched_user_id)),
-    [logs]
-  );
+  const altCountByUserId = useMemo(() => {
+    const counts = new Map();
+    for (const r of logs) {
+      if (r.is_alt && r.matched_user_id) {
+        counts.set(r.matched_user_id, (counts.get(r.matched_user_id) || 0) + 1);
+      }
+    }
+    return counts;
+  }, [logs]);
   const sortedLogs = useMemo(() => [...filteredLogs].sort((a, b) => {
     const left = sortState.key === 'risk_score' ? Number(a.risk_score || 0) : Date.parse(a.verified_at || '') || 0;
     const right = sortState.key === 'risk_score' ? Number(b.risk_score || 0) : Date.parse(b.verified_at || '') || 0;
@@ -247,7 +252,7 @@ export function LogsTab({
                 <th scope="col" className="py-2.5 px-3 font-medium">{isId ? 'Alamat IP' : 'IP address'}</th>
                 <th scope="col" className="py-2.5 px-3 font-medium">{isId ? 'Cocok Dengan' : 'Matched account'}</th>
                 <th scope="col" aria-sort={sortState.key === 'verified_at' ? sortState.direction : undefined} className="p-0 font-medium">{sortHeader('verified_at', isId ? 'Waktu' : 'Timestamp')}</th>
-                <th scope="col" className="py-2.5 px-4 font-medium text-right">{isId ? 'Detail' : 'Details'}</th>
+                <th scope="col" className="sticky right-0 z-10 bg-[#f3ede3] dark:bg-[#1c1916] py-2.5 px-4 font-medium text-right shadow-[-4px_0_8px_-4px_rgba(28,24,20,0.08)]">{isId ? 'Detail' : 'Details'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
@@ -286,11 +291,30 @@ export function LogsTab({
                         >
                           {copiedKey === `u-${row.id}` ? <Check className="w-3 h-3 text-[#156946] dark:text-[#4cc38a]" /> : <Copy className="w-3 h-3" />}
                         </button>
-                        {primaryUserIds.has(row.user_id) && (
-                          <span className="px-1.5 py-0.5 rounded-[4px] bg-[#156946]/12 text-[#156946] dark:text-[#4cc38a] font-sans text-[10px] font-medium">
-                            {isId ? 'Akun Utama' : 'Primary'}
-                          </span>
-                        )}
+                        {(() => {
+                          const altCount = altCountByUserId.get(row.user_id) || 0;
+                          if (!altCount) return null;
+                          if (userFilter && userFilter.trim()) {
+                            return (
+                              <span className="px-1.5 py-0.5 rounded-[4px] bg-[#156946]/12 text-[#156946] dark:text-[#4cc38a] font-sans text-[10px] font-medium">
+                                {isId ? 'Akun Utama' : 'Primary'}
+                              </span>
+                            );
+                          }
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUserFilter(row.user_id);
+                                onRefreshLogs(statusFilter, logFilters, row.user_id);
+                              }}
+                              title={isId ? 'Filter klaster akun ini' : 'Filter to this account cluster'}
+                              className="px-1.5 py-0.5 rounded-[4px] bg-[#156946]/12 text-[#156946] dark:text-[#4cc38a] hover:bg-[#156946]/20 font-sans text-[10px] font-medium cursor-pointer transition-colors"
+                            >
+                              {isId ? `${altCount} alt` : `${altCount} ${altCount === 1 ? 'alt' : 'alts'}`}
+                            </button>
+                          );
+                        })()}
                       </span>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
@@ -362,7 +386,7 @@ export function LogsTab({
                         </ul>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <td className="sticky right-0 z-10 bg-[#fffdf9] dark:bg-[#1c1916] py-3 px-4 text-right whitespace-nowrap shadow-[-4px_0_8px_-4px_rgba(28,24,20,0.08)]">
                       <button
                         type="button"
                         onClick={() => onSelectLog(row)}

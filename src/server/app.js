@@ -210,6 +210,8 @@ function createApp({
   app.use('/api/dashboard/auth/register', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'auth_register' }));
   app.use('/api/dashboard/auth/forgot-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'forgot_pw' }));
   app.use('/api/dashboard/auth/reset-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'reset_pw' }));
+  app.use('/api/dashboard/auth/change-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 15, prefix: 'change_pw' }));
+  app.use('/api/dashboard/auth/delete-account', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 15, prefix: 'delete_acct' }));
   app.use('/api/dashboard', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 180, prefix: 'dashboard' }));
 
   app.use('/api/gateway', createGatewayRouter({ db, verificationService }));

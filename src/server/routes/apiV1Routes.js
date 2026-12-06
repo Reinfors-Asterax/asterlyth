@@ -1,6 +1,8 @@
 const express = require('express');
 const crypto = require('node:crypto');
+const net = require('node:net');
 const { validateWebhookUrlSyntax } = require('../../services/urlSafety');
+const { sanitizeSettings } = require('./dashboardRoutes');
 
 function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret = '' }) {
   const router = express.Router();
@@ -69,7 +71,7 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
     const created = await db.createApiKey({
       siteName: String(siteName).trim().slice(0, 100),
       webhookUrl: webhookUrl ? String(webhookUrl).trim().slice(0, 500) : null,
-      settings: typeof settings === 'object' && settings !== null ? settings : {}
+      settings: sanitizeSettings(typeof settings === 'object' && settings !== null ? settings : {})
     });
 
     return res.status(201).json({
@@ -224,6 +226,7 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
       riskScore: outcome.result?.riskScore ?? 0,
       flags: outcome.result?.flags || {},
       reason: outcome.result?.reason || '',
+      reasons: outcome.result?.reasons || (outcome.result?.riskSignals ? [...new Set(outcome.result.riskSignals.map(s => s.code).filter(Boolean))] : []),
       userId: outcome.userId,
       result: outcome.result
     });
@@ -231,9 +234,9 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
 
   // Standalone IP / VPN / Proxy / Tor / ASN check
   router.post('/ip/check', requireApiKey, async (req, res) => {
-    const ip = String(req.body?.ip || '').trim();
-    if (!ip) {
-      return res.status(400).json({ success: false, error: 'Parameter "ip" is required.' });
+    const ip = String(req.body?.ip || '').trim().replace(/^::ffff:/i, '');
+    if (!ip || !net.isIP(ip)) {
+      return res.status(400).json({ success: false, error: 'Parameter "ip" must be a valid IPv4 or IPv6 address.' });
     }
 
     try {

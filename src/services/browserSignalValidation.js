@@ -241,6 +241,23 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
     addRisk(w.audioRandomized, 'audio_randomized', 'Audio output changed within the same session');
   }
 
+  if (params.behavior && typeof params.behavior === 'object') {
+    const b = params.behavior;
+    const pointerMoves = Number(b.pointerMoves) || 0;
+    const directionChanges = Number(b.directionChanges) || 0;
+    const keyCount = Number(b.keyCount) || 0;
+    const scrollCount = Number(b.scrollCount) || 0;
+    const touchCount = Number(b.touchCount) || 0;
+    const timeToVerifyMs = Number(b.timeToVerifyMs);
+    const totalInputs = pointerMoves + scrollCount + touchCount + keyCount;
+
+    if (Number.isFinite(timeToVerifyMs) && timeToVerifyMs >= 0 && timeToVerifyMs < 400 && totalInputs === 0) {
+      addRisk(w.syntheticInteraction || 35, 'zero_interaction_fast_submit', 'Verification submitted in <400ms with zero human input events');
+    } else if (pointerMoves >= 8 && directionChanges === 0) {
+      addRisk(w.syntheticInteraction || 30, 'synthetic_interaction', 'Perfectly linear pointer path with zero direction changes');
+    }
+  }
+
   return {
     valid: reasons.length === 0,
     reasons: [...new Set(reasons)],

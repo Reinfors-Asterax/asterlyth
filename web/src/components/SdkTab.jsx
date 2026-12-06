@@ -1,5 +1,5 @@
-import React, { useId, useState } from 'react';
-import { ChevronDown, Copy, Eye, EyeOff, Send } from 'lucide-react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
+import { ChevronDown, Copy, Eye, EyeOff, RefreshCw, Send } from 'lucide-react';
 
 export function SdkTab({
   lang = 'en',
@@ -20,6 +20,53 @@ export function SdkTab({
   const [showWebhookSecret, setShowWebhookSecret] = useState(false);
   const [docTab, setDocTab] = useState('vibecoder');
   const [stack, setStack] = useState('nextjs');
+  const [deliveries, setDeliveries] = useState([]);
+  const [deliveriesLoading, setDeliveriesLoading] = useState(false);
+  const [retryingId, setRetryingId] = useState(null);
+
+  const loadDeliveries = useCallback(async () => {
+    if (!activeProject?.id) return;
+    setDeliveriesLoading(true);
+    try {
+      const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/webhook-deliveries`, {
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.deliveries)) {
+        setDeliveries(data.deliveries);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setDeliveriesLoading(false);
+    }
+  }, [activeProject?.id]);
+
+  useEffect(() => {
+    loadDeliveries();
+  }, [loadDeliveries, webhookTestResult]);
+
+  const handleRetryDelivery = async (deliveryId) => {
+    if (!activeProject?.id || retryingId) return;
+    setRetryingId(deliveryId);
+    try {
+      const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/webhook-deliveries/${encodeURIComponent(deliveryId)}/retry`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (data.success) {
+        notify?.(data.delivered ? 'Webhook redelivered' : `Retry failed: ${data.error || `HTTP ${data.status}`}`);
+        await loadDeliveries();
+      } else {
+        notify?.(data.error || 'Retry failed');
+      }
+    } catch {
+      notify?.('Retry failed');
+    } finally {
+      setRetryingId(null);
+    }
+  };
 
   const siteKeyId = useId();
   const apiKeyId = useId();
@@ -32,6 +79,27 @@ export function SdkTab({
   const safeApiKey = isApiKeyMasked ? '<YOUR_API_KEY>' : activeProject.apiKey;
   const displayedApiKey = isApiKeyMasked ? '<YOUR_API_KEY>' : (showSecret ? activeProject.apiKey : 'asterlyth_live_••••••••••••••••••••••••');
 
+  const formGuardSnippet = `<script src="${origin}/sdk/asterlyth.js" defer></script>
+<!-- Zero-code Drop-In Form Guard: auto-intercepts submit & injects input[name="asterlyth_token"] -->
+<!-- Set data-asterlyth-action="register" | "login" | "generic" -->
+<form
+  action="/api/register"
+  method="POST"
+  data-asterlyth-protect
+  data-site-key="${siteKey}"
+  data-base-url="${origin}"
+  data-asterlyth-action="register">
+  <input type="email" name="email" required />
+  <button type="submit">Create Account</button>
+</form>`;
+
+  const programmaticSnippet = `// Programmatic JS SDK (e.g. React / Next.js / SPA)
+const { verificationToken } = await window.Asterlyth.verify({
+  baseUrl: '${origin}',
+  siteKey: '${siteKey}',
+  action: 'register' // 'register' | 'login' | 'generic'
+});`;
+
   const browserSnippet = `<script src="${origin}/sdk/asterlyth.js" defer></script>
 <!-- Drop inside your <form> (auto-fills input[name="asterlyth-token"]) -->
 <!-- Use data-mode="interactive" for click-to-verify consent-first mode -->
@@ -42,6 +110,21 @@ export function SdkTab({
   data-theme="auto"
   data-lang="auto">
 </div>`;
+
+  const webhookVerifySnippet = `const crypto = require('crypto');
+
+// Verify X-ASTERLYTH-Signature on raw JSON request body
+const timestamp = req.headers['x-asterlyth-timestamp'];
+const signature = req.headers['x-asterlyth-signature'];
+const expected = 'sha256=' + crypto
+  .createHmac('sha256', process.env.ASTERLYTH_WEBHOOK_SECRET)
+  .update(\`\${timestamp}.\${rawBody}\`)
+  .digest('hex');
+
+const isValid = signature && crypto.timingSafeEqual(
+  Buffer.from(signature),
+  Buffer.from(expected)
+);`;
 
   const nodeSnippet = `const { AsterlythClient } = require('./sdk/node');
 const asterlyth = new AsterlythClient({
@@ -61,9 +144,9 @@ await asterlyth.deleteUser(user.id);`;
 
   const realNodeSnippet = nodeSnippet.replace(displayedApiKey, safeApiKey);
 
-  const curlSnippet = `# 1. Check API key health
-curl -H "Authorization: Bearer ${displayedApiKey}" \\
-  ${origin}/api/v1/me
+const curlSnippet = `# 1. Check API key health
+curl -X GET ${origin}/api/v1/me \\
+  -H "Authorization: Bearer ${displayedApiKey}"
 
 # 2. Verify form token on submit
 curl -X POST ${origin}/api/v1/siteverify \\
@@ -89,12 +172,12 @@ const result = await asterlyth.getSession(session.sessionId);`;
 
   const stackGuide =
     stack === 'nextjs'
-      ? 'My app uses Next.js / React. Load the script with next/script (strategy="afterInteractive") or in a client component, render the <div class="asterlyth-widget"> inside my signup form, read the hidden input[name="asterlyth-token"], and verify it inside my API route or Server Action.'
+      ? 'My app uses Next.js / React. Load the script with next/script (strategy="afterInteractive") or in a client component, call window.Asterlyth.verify({ baseUrl, siteKey, action: "register" | "login" }) on submit (or use <form data-asterlyth-protect>), and verify the token inside my API route or Server Action.'
       : stack === 'express'
-        ? 'My app uses Express / Node.js. Add the <script> and <div class="asterlyth-widget"> to my signup HTML form, then verify req.body["asterlyth-token"] on POST before creating the account.'
-        : 'Add the <script> and <div class="asterlyth-widget"> to my signup form, then verify the submitted asterlyth-token field on my backend using standard HTTP POST.';
+        ? 'My app uses Express / Node.js. Add the <script> and <form data-asterlyth-protect data-site-key="..." data-asterlyth-action="register"> to my auth HTML form, then verify req.body.asterlyth_token on POST before creating the account.'
+        : 'Add the <script> and <form data-asterlyth-protect data-site-key="..." data-asterlyth-action="register"> to my auth form, then verify the submitted asterlyth_token field on my backend using standard HTTP POST.';
 
-  const aiPrompt = `Integrate ASTERLYTH anti-alt, bot, and VPN verification into my signup forms.
+  const aiPrompt = `Integrate ASTERLYTH anti-alt, bot, and VPN verification into my signup/login forms.
 
 ${stackGuide}
 
@@ -103,17 +186,24 @@ ASTERLYTH_BASE_URL=${origin}
 ASTERLYTH_SITE_KEY=${siteKey}
 ASTERLYTH_API_KEY=<paste my secret API key from ASTERLYTH dashboard>
 
-2. Frontend widget (renders a standalone verification box and auto-fills input[name="asterlyth-token"]):
+2. Frontend integration (choose one):
+Option A — Zero-Code Drop-In Form Guard (injects input[name="asterlyth_token"] on submit):
 <script src="${origin}/sdk/asterlyth.js" defer></script>
-<div class="asterlyth-widget"
-  data-sitekey="${siteKey}"
-  data-baseurl="${origin}"
-  data-mode="managed"
-  data-theme="auto"
-  data-lang="auto">
-</div>
+<form action="/api/register" method="POST"
+  data-asterlyth-protect
+  data-site-key="${siteKey}"
+  data-base-url="${origin}"
+  data-asterlyth-action="register">
+</form>
 
-3. Backend verification before completing signup form:
+Option B — Programmatic JS SDK (SPA / React / Next.js):
+const { verificationToken } = await window.Asterlyth.verify({
+  baseUrl: '${origin}',
+  siteKey: '${siteKey}',
+  action: 'register' // 'register' | 'login' | 'generic'
+});
+
+3. Backend verification before completing signup/login:
 Send POST ${origin}/api/v1/siteverify
 Headers:
   Authorization: Bearer \${process.env.ASTERLYTH_API_KEY}
@@ -121,10 +211,10 @@ Headers:
 Body:
   { "token": submittedToken, "userId": userIdOrEmailHash }
 
-4. Handle the JSON response:
+4. Handle the JSON response ({ success, valid, status, passed, riskScore, flags, reasons }):
 - If !res.ok or !data.valid or data.status === "blocked": reject with HTTP 403.
-- If data.status === "review": require extra verification (e.g. email OTP / 2FA) or log for review.
-- If data.status === "passed": allow signup form to proceed.`;
+- If data.status === "review": require extra verification (e.g. email OTP / 2FA) or log data.reasons for review.
+- If data.status === "passed": allow auth flow to proceed.`;
 
   const envBlock = `ASTERLYTH_BASE_URL=${origin}\nASTERLYTH_SITE_KEY=${siteKey}\nASTERLYTH_API_KEY=${safeApiKey}`;
 
@@ -317,6 +407,69 @@ Body:
                   )}
                 </div>
               )}
+
+              <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    {isId ? 'Log Pengiriman Webhook' : 'Webhook Delivery Log'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={loadDeliveries}
+                    disabled={deliveriesLoading}
+                    className="inline-flex items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${deliveriesLoading ? 'animate-spin' : ''}`} />
+                    {isId ? 'Muat ulang' : 'Refresh'}
+                  </button>
+                </div>
+                {deliveries.length === 0 ? (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {isId ? 'Belum ada pengiriman webhook.' : 'No webhook deliveries recorded yet.'}
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto max-h-60 overflow-y-auto rounded-md border border-zinc-200 dark:border-zinc-800">
+                    <table className="w-full text-left text-[11px]">
+                      <thead className="bg-zinc-50 dark:bg-zinc-900/60 text-zinc-500 dark:text-zinc-400">
+                        <tr>
+                          <th className="px-2.5 py-1.5 font-medium">Event</th>
+                          <th className="px-2.5 py-1.5 font-medium">Status</th>
+                          <th className="px-2.5 py-1.5 font-medium">Latency</th>
+                          <th className="px-2.5 py-1.5 font-medium text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                        {deliveries.map((d) => (
+                          <tr key={d.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-900/40">
+                            <td className="px-2.5 py-1.5 font-mono text-zinc-700 dark:text-zinc-300">{d.event}</td>
+                            <td className="px-2.5 py-1.5">
+                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[10px] ${
+                                d.success
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
+                              }`}>
+                                {d.statusCode ? `HTTP ${d.statusCode}` : (d.errorMessage || 'Failed')}
+                              </span>
+                            </td>
+                            <td className="px-2.5 py-1.5 font-mono tabular-nums text-zinc-500 dark:text-zinc-400">{d.latencyMs}ms</td>
+                            <td className="px-2.5 py-1.5 text-right">
+                              <button
+                                type="button"
+                                disabled={retryingId === d.id}
+                                onClick={() => handleRetryDelivery(d.id)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 text-[10px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
+                              >
+                                <RefreshCw className={`w-2.5 h-2.5 ${retryingId === d.id ? 'animate-spin' : ''}`} />
+                                {retryingId === d.id ? 'Retrying...' : 'Retry'}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           </details>
         </section>
@@ -353,8 +506,11 @@ Body:
   "success": true,
   "valid": true,
   "status": "passed",
+  "passed": true,
   "riskScore": 0,
-  "flags": { "isVpn": false, "isAlt": false, "isMobile": false }
+  "flags": { "isVpn": false, "isAlt": false, "isMobile": false },
+  "reasons": []
+  // e.g. ["impossible_travel", "synthetic_interaction", "alt_hardware_match"]
 }`}
           </pre>
         </section>
@@ -430,10 +586,42 @@ Body:
           <div className="space-y-4">
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">1. Frontend (Drop inside Login / Signup &lt;form&gt;)</p>
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">1. Zero-Code Drop-In Form Guard (Fastest)</p>
                 <button
                   type="button"
-                  onClick={() => { navigator.clipboard?.writeText(browserSnippet); notify('Frontend snippet copied'); }}
+                  onClick={() => { navigator.clipboard?.writeText(formGuardSnippet); notify('Form Guard snippet copied'); }}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" /> Copy
+                </button>
+              </div>
+              <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
+                {formGuardSnippet}
+              </pre>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">2. Programmatic JS SDK (SPA / React)</p>
+                <button
+                  type="button"
+                  onClick={() => { navigator.clipboard?.writeText(programmaticSnippet); notify('Programmatic SDK snippet copied'); }}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" /> Copy
+                </button>
+              </div>
+              <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
+                {programmaticSnippet}
+              </pre>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">3. Shadow DOM Widget (Optional)</p>
+                <button
+                  type="button"
+                  onClick={() => { navigator.clipboard?.writeText(browserSnippet); notify('Widget snippet copied'); }}
                   className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
                 >
                   <Copy className="w-3 h-3" /> Copy
@@ -446,7 +634,7 @@ Body:
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">2. Backend (Verify on Form Submit)</p>
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">4. Backend (Verify on Form Submit)</p>
                 <button
                   type="button"
                   onClick={() => { navigator.clipboard?.writeText(realNodeSnippet); notify('Backend snippet copied'); }}
@@ -457,6 +645,22 @@ Body:
               </div>
               <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
                 {nodeSnippet}
+              </pre>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">5. Webhook Signature Verification (HMAC-SHA256)</p>
+                <button
+                  type="button"
+                  onClick={() => { navigator.clipboard?.writeText(webhookVerifySnippet); notify('Webhook verification snippet copied'); }}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" /> Copy
+                </button>
+              </div>
+              <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
+                {webhookVerifySnippet}
               </pre>
             </div>
           </div>

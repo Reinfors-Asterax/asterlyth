@@ -241,7 +241,10 @@ function createVpnChecker({
 
   async function inspect(ip, { bypassCache = false, proxycheckMode = 'network', offlineOnly = false } = {}) {
     const cleanIp = normaliseIp(ip);
-    if (!cleanIp || cleanIp === '127.0.0.1' || cleanIp === '::1') {
+    if (!cleanIp || !net.isIP(cleanIp)) {
+      return buildInspectResult(cleanIp, { blocked: false, reason: 'invalid_ip', offline: { ok: false }, proxycheck: null });
+    }
+    if (isPrivateIp(cleanIp)) {
       return buildInspectResult(cleanIp, { blocked: false, reason: 'local_address', offline: { ok: false }, proxycheck: null });
     }
 
