@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const { formatDeveloperRow } = require('../utils');
 
-function createAdminRepo(db, { findDeveloperById, findApiKeyById }) {
+function createAdminRepo(db, { findDeveloperById, findApiKeyById, invalidateApiKeyCache }) {
   async function getAdminOverviewStats() {
     const [devRow, keyRow, verRow] = await Promise.all([
       db.queryOne(`
@@ -219,6 +219,7 @@ function createAdminRepo(db, { findDeveloperById, findApiKeyById }) {
     if (!existing) return null;
     const revokedBy = status === 'revoked' ? 'admin' : null;
     await db.execute('UPDATE api_keys SET status = ?, revoked_by = ? WHERE id = ?', [status, revokedBy, keyId]);
+    if (typeof invalidateApiKeyCache === 'function') invalidateApiKeyCache(keyId);
     return findApiKeyById(keyId);
   }
 

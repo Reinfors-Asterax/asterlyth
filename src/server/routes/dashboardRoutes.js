@@ -34,7 +34,8 @@ function sanitizeSettings(input = {}) {
   const reviewThreshold = Math.max(0, Math.min(100, finiteNum(input.reviewThreshold, 40)));
   const blockThreshold = Math.max(reviewThreshold, Math.min(100, finiteNum(input.blockThreshold, 70)));
   const powDifficulty = Math.max(1, Math.min(5, Math.round(finiteNum(input.powDifficulty, 4))));
-  const retentionDays = Math.max(1, Math.min(365, Math.round(finiteNum(input.retentionDays, 30))));
+  const rawRetention = Math.round(finiteNum(input.retentionDays, 30));
+  const retentionDays = [7, 14, 30, 90].includes(rawRetention) ? rawRetention : 30;
   const defaultHwCap = Math.max(0, Math.min(45, blockThreshold - 5));
   const hardwareOnlyCap = input.hardwareOnlyCap !== undefined
     ? Math.max(0, Math.min(blockThreshold - 5, Math.round(finiteNum(input.hardwareOnlyCap, defaultHwCap))))
@@ -49,12 +50,17 @@ function sanitizeSettings(input = {}) {
     powDifficulty,
     reviewThreshold,
     blockThreshold,
+    reviewPolicy: ['allow', 'step_up', 'block'].includes(input.reviewPolicy) ? input.reviewPolicy : 'allow',
+    aiAgentPolicy: ['allow', 'review', 'block'].includes(input.aiAgentPolicy) ? input.aiAgentPolicy : 'review',
     maskIpInLogs: input.maskIpInLogs !== undefined ? Boolean(input.maskIpInLogs) : true,
     storeDetailedSignals: Boolean(input.storeDetailedSignals),
     allowExternalIpLookup: input.allowExternalIpLookup !== undefined
       ? Boolean(input.allowExternalIpLookup)
       : Boolean(process.env.ASTERAX_IP_API_URL),
     retentionDays,
+    zeroRetention: input.zeroRetention !== undefined ? Boolean(input.zeroRetention) : false,
+    alertWebhookUrl: input.alertWebhookUrl ? String(input.alertWebhookUrl).trim().slice(0, 500) : null,
+    spikeAlertThresholdPercent: Math.max(1, Math.min(100, Math.round(finiteNum(input.spikeAlertThresholdPercent, 30)))),
     allowedOrigins: sanitizeAllowedOrigins(input.allowedOrigins),
     weights: resolveWeights(input.weights)
   };
@@ -549,6 +555,12 @@ function createDashboardRouter({
       const check = validateWebhookUrlSyntax(webhookUrl);
       if (!check.ok) return res.status(400).json({ success: false, error: check.error });
     }
+    if (settings?.alertWebhookUrl) {
+      const alertCheck = await assertPublicWebhookDestination(settings.alertWebhookUrl);
+      if (!alertCheck.ok) {
+        return res.status(400).json({ success: false, error: alertCheck.error || 'Invalid alert webhook URL.' });
+      }
+    }
 
     let updated;
     try {
@@ -919,6 +931,81 @@ function createDashboardRouter({
   });
 
   // --- GDPR Erasure & Data Retention ---
+
+  router.post('/projects/:id/simulate-rules', requireDeveloper, async (req, res) => {
+    const project = await db.findApiKeyById(req.params.id);
+    if (!project || project.developerId !== req.developer.id) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+
+    const reviewThreshold = Math.max(0, Math.min(100, finiteNum(req.body?.reviewThreshold, project.settings?.reviewThreshold ?? 40)));
+    const blockThreshold = Math.max(reviewThreshold, Math.min(100, finiteNum(req.body?.blockThreshold, project.settings?.blockThreshold ?? 70)));
+
+    const rows = await db.getRecentScoresForSimulation(project.id, 100);
+
+    const changes = {
+      passedToReview: 0,
+      passedToBlocked: 0,
+      reviewToBlocked: 0,
+      reviewToPassed: 0,
+      blockedToReview: 0,
+      blockedToPassed: 0
+    };
+    const sampleDiffs = [];
+
+    for (const row of rows) {
+      const score = Number(row.risk_score || 0);
+      const currentStatus = row.status || 'passed';
+      const proposedStatus = score >= blockThreshold ? 'blocked' : score >= reviewThreshold ? 'review' : 'passed';
+      if (currentStatus === proposedStatus) continue;
+
+      if (currentStatus === 'passed' && proposedStatus === 'review') changes.passedToReview += 1;
+      else if (currentStatus === 'passed' && proposedStatus === 'blocked') changes.passedToBlocked += 1;
+      else if (currentStatus === 'review' && proposedStatus === 'blocked') changes.reviewToBlocked += 1;
+      else if (currentStatus === 'review' && proposedStatus === 'passed') changes.reviewToPassed += 1;
+      else if (currentStatus === 'blocked' && proposedStatus === 'review') changes.blockedToReview += 1;
+      else if (currentStatus === 'blocked' && proposedStatus === 'passed') changes.blockedToPassed += 1;
+
+      if (sampleDiffs.length < 10) {
+        sampleDiffs.push({
+          id: row.id,
+          userId: row.user_id,
+          riskScore: score,
+          currentStatus,
+          proposedStatus,
+          verifiedAt: row.verified_at
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      total: rows.length,
+      reviewThreshold,
+      blockThreshold,
+      changes,
+      sampleDiffs
+    });
+  });
+
+  router.get('/projects/:id/cluster', requireDeveloper, async (req, res) => {
+    const project = await db.findApiKeyById(req.params.id);
+    if (!project || project.developerId !== req.developer.id) {
+      return res.status(404).json({ success: false, error: 'Project not found.' });
+    }
+
+    const userId = String(req.query.userId || '').trim();
+    if (!userId) {
+      return res.status(400).json({ success: false, error: 'userId is required.' });
+    }
+
+    const linkedAccounts = await db.getClusterForUser(project.id, userId);
+    return res.json({
+      success: true,
+      userId,
+      linkedAccounts
+    });
+  });
 
   router.delete('/projects/:id/verifications', requireDeveloper, async (req, res) => {
     const owned = (await db.listApiKeysByDeveloper(req.developer.id)).find(p => p.id === req.params.id);

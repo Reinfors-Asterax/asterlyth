@@ -593,8 +593,117 @@
       throw new Error(data.error || 'Verification request failed.');
     }
 
+    if (data.status === 'step_up' && data.stepUpChallenge && typeof document !== 'undefined') {
+      progress('step_up');
+      const stepUpPow = await showStepUpModal(data.stepUpChallenge);
+      const stepUpRes = await fetch(`${cleanBase}/api/gateway/verify`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...signals,
+          siteKey: siteKey || undefined,
+          action: explicitAction,
+          detected_action: detectedAction,
+          csrf_nonce: data.stepUpChallenge.nonce,
+          pow_solution: stepUpPow,
+          step_up_completed: true,
+          device_token: ctx.deviceToken,
+          behavior: getBehaviorSummary()
+        })
+      });
+      const stepUpData = await stepUpRes.json();
+      if (!stepUpRes.ok && !stepUpData.result) {
+        throw new Error(stepUpData.error || 'Step-up verification failed.');
+      }
+      progress('completed');
+      return stepUpData;
+    }
+
     progress('completed');
     return data;
+  }
+
+  function showStepUpModal(challenge) {
+    return new Promise((resolve, reject) => {
+      const overlay = document.createElement('div');
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(20,18,16,0.62);display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;padding:16px;';
+
+      const card = document.createElement('div');
+      card.style.cssText = 'background:#fffdf9;color:#1c1814;border:1px solid rgba(28,24,20,0.15);border-radius:12px;max-width:340px;width:100%;padding:20px;box-shadow:0 16px 40px rgba(0,0,0,0.22);text-align:center;';
+
+      const title = document.createElement('div');
+      title.textContent = 'Additional Verification';
+      title.style.cssText = 'font-size:15px;font-weight:600;margin-bottom:6px;';
+
+      const desc = document.createElement('div');
+      desc.textContent = 'Press and hold the button below for 1 second to confirm you are human.';
+      desc.style.cssText = 'font-size:12px;color:#574f45;margin-bottom:16px;line-height:1.45;';
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Hold to Verify';
+      btn.style.cssText = 'position:relative;overflow:hidden;width:100%;height:42px;border-radius:8px;border:1px solid #1c1814;background:#1c1814;color:#faf7f2;font-size:13px;font-weight:500;cursor:pointer;user-select:none;';
+
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.textContent = 'Cancel';
+      cancel.style.cssText = 'margin-top:10px;background:none;border:none;color:#635b50;font-size:12px;cursor:pointer;';
+
+      card.appendChild(title);
+      card.appendChild(desc);
+      card.appendChild(btn);
+      card.appendChild(cancel);
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+
+      let holdTimer = null;
+      let powPromise = solvePoW(challenge.powChallenge, challenge.powDifficulty || 5);
+      let done = false;
+
+      const cleanup = () => {
+        if (holdTimer) clearTimeout(holdTimer);
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+      };
+
+      const startHold = () => {
+        if (done) return;
+        btn.textContent = 'Verifying...';
+        holdTimer = setTimeout(async () => {
+          done = true;
+          try {
+            const sol = await powPromise;
+            cleanup();
+            resolve(sol);
+          } catch (err) {
+            cleanup();
+            reject(err);
+          }
+        }, 1000);
+      };
+
+      const cancelHold = () => {
+        if (done) return;
+        if (holdTimer) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        btn.textContent = 'Hold to Verify';
+      };
+
+      btn.addEventListener('mousedown', startHold);
+      btn.addEventListener('touchstart', startHold, { passive: true });
+      btn.addEventListener('mouseup', cancelHold);
+      btn.addEventListener('mouseleave', cancelHold);
+      btn.addEventListener('touchend', cancelHold);
+      cancel.addEventListener('click', () => {
+        done = true;
+        cleanup();
+        reject(new Error('Step-up verification cancelled.'));
+      });
+    });
   }
 
   const WIDGET_I18N = {

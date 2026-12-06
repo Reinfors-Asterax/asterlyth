@@ -251,6 +251,7 @@ export default function App() {
               {tab === 'scoring' && (
                 <ScoringTab
                   lang={lang}
+                  activeProjectId={d.activeProject?.id}
                   policyForm={d.policyForm}
                   setPolicyForm={d.setPolicyForm}
                   defaultWeights={d.defaultWeights}

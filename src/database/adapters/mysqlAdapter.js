@@ -14,6 +14,8 @@ function createMysqlAdapter(opts) {
       database: opts.dbName,
       waitForConnections: true,
       connectionLimit: isServerless ? Math.min(opts.dbConnectionLimit, 4) : opts.dbConnectionLimit,
+      maxIdle: isServerless ? 2 : 10,
+      idleTimeout: 60000,
       connectTimeout: 5000,
       enableKeepAlive: true,
       keepAliveInitialDelay: 10000,

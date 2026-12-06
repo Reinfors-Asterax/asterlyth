@@ -29,9 +29,12 @@ function createDatabase(configOrPath = {}) {
   const isMaria = opts.dbType === 'mariadb' || opts.dbType === 'mysql';
   const adapter = isMaria ? createMysqlAdapter(opts) : createSqliteAdapter(opts);
 
+  const autoMigrate = String(process.env.AUTO_MIGRATE ?? 'true').toLowerCase() !== 'false';
   const readyPromise = (async () => {
     await adapter.init();
-    await runMigrations(adapter);
+    if (autoMigrate) {
+      await runMigrations(adapter);
+    }
   })();
 
   const db = {
@@ -57,7 +60,8 @@ function createDatabase(configOrPath = {}) {
   const verificationsRepo = createVerificationsRepo(db);
   const adminRepo = createAdminRepo(db, {
     findDeveloperById: developersRepo.findDeveloperById,
-    findApiKeyById: apiKeysRepo.findApiKeyById
+    findApiKeyById: apiKeysRepo.findApiKeyById,
+    invalidateApiKeyCache: apiKeysRepo.invalidateApiKeyCache
   });
   const webhookDeliveriesRepo = createWebhookDeliveriesRepo(db);
 

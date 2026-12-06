@@ -35,9 +35,15 @@ const COPY = {
     thresholdsTitle: 'Score Thresholds',
     reviewThreshold: 'Review',
     blockThreshold: 'Block',
+    reviewPolicyLabel: 'Review Band Action',
+    reviewPolicyAllow: 'Allow (Flag)',
+    reviewPolicyStepUp: 'Step-Up',
+    reviewPolicyBlock: 'Block',
     corsTitle: 'Allowed Domains (CORS)',
     corsDesc: 'One domain per line (empty = allow all). Supports *.domain.com.',
-    retentionSection: 'Log Retention & IP Masking',
+    retentionSection: 'Data Privacy & Retention',
+    zeroRetentionTitle: 'Zero-Retention Mode',
+    zeroRetentionDesc: 'Store zero user verification logs in Asterlyth. Real-time checks, tokens, and webhooks still run, but historical alt-ring and geo-velocity matching are disabled.',
     maskIpTitle: 'Mask IPs in logs',
     maskIpDesc: 'Truncate the IP before it is saved; scoring still uses the request IP.',
     detailSignalsTitle: 'Retain detailed device signals',
@@ -89,9 +95,15 @@ const COPY = {
     thresholdsTitle: 'Ambang Skor',
     reviewThreshold: 'Tinjau',
     blockThreshold: 'Blokir',
+    reviewPolicyLabel: 'Aksi Zona Tinjau',
+    reviewPolicyAllow: 'Izinkan (Tandai)',
+    reviewPolicyStepUp: 'Step-Up',
+    reviewPolicyBlock: 'Blokir',
     corsTitle: 'Domain Diizinkan (CORS)',
     corsDesc: 'Satu domain per baris (kosong = izinkan semua). Mendukung *.domain.com.',
-    retentionSection: 'Retensi Log & Samarkan IP',
+    retentionSection: 'Privasi & Retensi Data',
+    zeroRetentionTitle: 'Mode Tanpa Retensi (Zero-Retention)',
+    zeroRetentionDesc: 'Tidak menyimpan log verifikasi pengguna di Asterlyth. Pemeriksaan real-time, token, dan webhook tetap berjalan, namun pencocokan alt-ring dan geo-velocity historis dinonaktifkan.',
     maskIpTitle: 'Samarkan IP di log',
     maskIpDesc: 'Potong alamat IP sebelum disimpan; penilaian tetap memakai IP permintaan.',
     detailSignalsTitle: 'Simpan rincian sinyal perangkat',
@@ -142,6 +154,7 @@ function MiniSwitch({ checked, onChange, label }) {
 
 export function ScoringTab({
   lang = 'en',
+  activeProjectId,
   policyForm,
   setPolicyForm,
   defaultWeights,
@@ -152,6 +165,33 @@ export function ScoringTab({
 }) {
   const [showSimulator, setShowSimulator] = useState(false);
   const [expandedRule, setExpandedRule] = useState(null);
+  const [simulatingRules, setSimulatingRules] = useState(false);
+  const [simDiff, setSimDiff] = useState(null);
+  const [simError, setSimError] = useState('');
+
+  async function handleSimulateChanges() {
+    if (!activeProjectId) return;
+    setSimulatingRules(true);
+    setSimError('');
+    try {
+      const res = await fetch(`/api/dashboard/projects/${activeProjectId}/simulate-rules`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          reviewThreshold: policyForm.reviewThreshold,
+          blockThreshold: policyForm.blockThreshold
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Simulation failed');
+      setSimDiff(data);
+    } catch (err) {
+      setSimError(err.message || 'Simulation failed');
+    } finally {
+      setSimulatingRules(false);
+    }
+  }
   const originsId = useId();
   const savedWeightsRef = useRef({});
   const c = COPY[lang] || COPY.en;
@@ -274,6 +314,14 @@ export function ScoringTab({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={handleSimulateChanges}
+              disabled={simulatingRules || !activeProjectId}
+              className="min-h-8 px-3 py-1 rounded-[6px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] font-medium transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {simulatingRules ? 'Simulating...' : 'Simulate Changes'}
+            </button>
+            <button
+              type="button"
               onClick={onDiscardPolicy}
               className="min-h-8 px-3 py-1 rounded-[6px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] font-medium transition-colors cursor-pointer"
             >
@@ -287,6 +335,37 @@ export function ScoringTab({
               {c.saveChanges}
             </button>
           </div>
+        </div>
+      )}
+
+      {(simDiff || simError) && (
+        <div className="px-4 py-3 rounded-[10px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs space-y-2">
+          {simError ? (
+            <div className="text-[#dc2626] dark:text-[#f87171]">{simError}</div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-[#1c1814] dark:text-[#f3ede2]">
+                  Rule Simulation Preview (last {simDiff.total} logs · Review {simDiff.reviewThreshold} / Block {simDiff.blockThreshold})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSimDiff(null)}
+                  className="text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2 font-mono text-[11px]">
+                <span className="px-2 py-0.5 rounded bg-[#f3ede3] dark:bg-[#2a2621]">Passed → Review: {simDiff.changes?.passedToReview || 0}</span>
+                <span className="px-2 py-0.5 rounded bg-[#f3ede3] dark:bg-[#2a2621]">Passed → Blocked: {simDiff.changes?.passedToBlocked || 0}</span>
+                <span className="px-2 py-0.5 rounded bg-[#f3ede3] dark:bg-[#2a2621]">Review → Blocked: {simDiff.changes?.reviewToBlocked || 0}</span>
+                <span className="px-2 py-0.5 rounded bg-[#f3ede3] dark:bg-[#2a2621]">Review → Passed: {simDiff.changes?.reviewToPassed || 0}</span>
+                <span className="px-2 py-0.5 rounded bg-[#f3ede3] dark:bg-[#2a2621]">Blocked → Review: {simDiff.changes?.blockedToReview || 0}</span>
+                <span className="px-2 py-0.5 rounded bg-[#f3ede3] dark:bg-[#2a2621]">Blocked → Passed: {simDiff.changes?.blockedToPassed || 0}</span>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -457,6 +536,61 @@ export function ScoringTab({
                   />
                 </div>
               </div>
+
+              <div className="pt-2">
+                <div className="text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] mb-1.5">{c.reviewPolicyLabel}</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'allow', label: c.reviewPolicyAllow },
+                    { id: 'step_up', label: c.reviewPolicyStepUp },
+                    { id: 'block', label: c.reviewPolicyBlock }
+                  ].map(opt => {
+                    const active = (policyForm.reviewPolicy || 'allow') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setPolicyForm({ ...policyForm, reviewPolicy: opt.id })}
+                        className={`py-1.5 px-2 text-xs rounded-[8px] border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#1c1814] text-[#faf7f2] border-[#1c1814] dark:bg-[#f3ede2] dark:text-[#1c1814] dark:border-[#f3ede2]'
+                            : 'bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] border-[#1c1814]/20 dark:border-[#f3ede2]/15 hover:bg-[#f3ede3] dark:hover:bg-[#26221e]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="pt-2">
+                <div className="text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] mb-1.5">
+                  {isId ? 'Kebijakan Agen AI' : 'Declared AI Agent Policy'}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'allow', label: isId ? 'Izinkan' : 'Allow' },
+                    { id: 'review', label: isId ? 'Tinjau' : 'Review' },
+                    { id: 'block', label: isId ? 'Blokir' : 'Block' }
+                  ].map(opt => {
+                    const active = (policyForm.aiAgentPolicy || 'review') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setPolicyForm({ ...policyForm, aiAgentPolicy: opt.id })}
+                        className={`py-1.5 px-2 text-xs rounded-[8px] border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#1c1814] text-[#faf7f2] border-[#1c1814] dark:bg-[#f3ede2] dark:text-[#1c1414] dark:border-[#f3ede2]'
+                            : 'bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] border-[#1c1814]/20 dark:border-[#f3ede2]/15 hover:bg-[#f3ede3] dark:hover:bg-[#26221e]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             <details className="asterlyth-disclosure pt-4 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10">
@@ -491,6 +625,12 @@ export function ScoringTab({
 
               <div className="mt-3 space-y-3">
                 <ToggleSwitch
+                  checked={Boolean(policyForm.zeroRetention)}
+                  onChange={val => setPolicyForm({ ...policyForm, zeroRetention: val })}
+                  title={c.zeroRetentionTitle}
+                  description={c.zeroRetentionDesc}
+                />
+                <ToggleSwitch
                   checked={policyForm.maskIpInLogs !== false}
                   onChange={val => setPolicyForm({ ...policyForm, maskIpInLogs: val })}
                   title={c.maskIpTitle}
@@ -508,6 +648,29 @@ export function ScoringTab({
                   title={c.externalIpTitle}
                   description={c.externalIpDesc}
                 />
+                <div className="pt-2 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10 space-y-2">
+                  <div className="text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">
+                    Real-Time Attack Spike Alerts (Discord / Slack)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="url"
+                      value={policyForm.alertWebhookUrl || ''}
+                      onChange={e => setPolicyForm({ ...policyForm, alertWebhookUrl: e.target.value })}
+                      placeholder="https://discord.com/api/webhooks/..."
+                      className="sm:col-span-2 px-2.5 py-1.5 rounded-[6px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-transparent text-xs text-[#1c1814] dark:text-[#f3ede2]"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={policyForm.spikeAlertThresholdPercent ?? 30}
+                      onChange={e => setPolicyForm({ ...policyForm, spikeAlertThresholdPercent: Number(e.target.value) })}
+                      placeholder="30%"
+                      className="px-2.5 py-1.5 rounded-[6px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-transparent text-xs text-[#1c1814] dark:text-[#f3ede2]"
+                    />
+                  </div>
+                </div>
                 <div>
                   <div className="flex justify-between items-center text-xs mb-1.5">
                     <span className="font-medium text-[#1c1814] dark:text-[#f3ede2]">{c.retentionPeriod}</span>
@@ -515,14 +678,25 @@ export function ScoringTab({
                       {policyForm.retentionDays ?? 30} {c.days}
                     </span>
                   </div>
-                  <RangeSlider
-                    ariaLabel={c.retentionPeriod}
-                    min={1}
-                    max={365}
-                    step={1}
-                    value={policyForm.retentionDays ?? 30}
-                    onChange={val => setPolicyForm({ ...policyForm, retentionDays: val })}
-                  />
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[7, 14, 30, 90].map(days => {
+                      const active = (policyForm.retentionDays ?? 30) === days;
+                      return (
+                        <button
+                          key={days}
+                          type="button"
+                          onClick={() => setPolicyForm({ ...policyForm, retentionDays: days })}
+                          className={`py-1.5 text-xs font-mono rounded-[8px] border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#1c1814] text-[#faf7f2] border-[#1c1814] dark:bg-[#f3ede2] dark:text-[#1c1814] dark:border-[#f3ede2]'
+                              : 'bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] border-[#1c1814]/20 dark:border-[#f3ede2]/15 hover:bg-[#f3ede3] dark:hover:bg-[#26221e]'
+                          }`}
+                        >
+                          {days}d
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
                 <button
                   type="button"

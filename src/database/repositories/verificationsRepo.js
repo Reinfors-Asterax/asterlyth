@@ -15,14 +15,17 @@ function createVerificationsRepo(db) {
     webglCaps,
     legacyIdentifiers = {}
   }) {
-    const clauses = [];
-    const params = [siteId, excludeUserId];
+    const cols = `id, user_id, status, server_device_id, device_fingerprint, hardware_hash, render_hash, network_hash, gpu_hash, cpu_hash, cpu_cores, webgl_caps, environment_hash, media_capabilities_hash, ip_address, verified_at`;
+    const subqueries = [];
+    const params = [];
 
     const addIdentifierMatch = (column, value, legacyValue) => {
       const values = [...new Set([value, legacyValue].filter(Boolean))];
       if (!values.length) return;
-      clauses.push(`${column} IN (${values.map(() => '?').join(', ')})`);
-      params.push(...values);
+      subqueries.push(
+        `SELECT ${cols} FROM verifications WHERE site_id = ? AND user_id != ? AND ${column} IN (${values.map(() => '?').join(', ')})`
+      );
+      params.push(siteId, excludeUserId, ...values);
     };
 
     addIdentifierMatch('server_device_id', serverDeviceId, legacyIdentifiers.serverDeviceId);
@@ -30,21 +33,26 @@ function createVerificationsRepo(db) {
     addIdentifierMatch('hardware_hash', hardwareHash);
     addIdentifierMatch('render_hash', renderHash);
     addIdentifierMatch('network_hash', networkHash);
-    if (ipAddress) { clauses.push('ip_address = ?'); params.push(ipAddress); }
+    if (ipAddress) {
+      subqueries.push(`SELECT ${cols} FROM verifications WHERE site_id = ? AND user_id != ? AND ip_address = ?`);
+      params.push(siteId, excludeUserId, ipAddress);
+    }
     addIdentifierMatch('gpu_hash', gpuHash, legacyIdentifiers.gpuHash);
     addIdentifierMatch('cpu_hash', cpuHash, legacyIdentifiers.cpuHash);
     addIdentifierMatch('environment_hash', environmentHash, legacyIdentifiers.environmentHash);
     addIdentifierMatch('media_capabilities_hash', mediaCapabilitiesHash, legacyIdentifiers.mediaCapabilitiesHash);
     addIdentifierMatch('webgl_caps', webglCaps, legacyIdentifiers.webglCaps);
 
-    if (clauses.length === 0) return [];
+    if (subqueries.length === 0) return [];
 
+    if (subqueries.length === 1) {
+      return db.queryAll(`${subqueries[0]} ORDER BY id DESC LIMIT 100`, params);
+    }
+
+    const unionSql = subqueries.join(' UNION ');
     return db.queryAll(`
       SELECT *
-      FROM verifications
-      WHERE site_id = ?
-        AND user_id != ?
-        AND (${clauses.join(' OR ')})
+      FROM (${unionSql}) AS candidates
       ORDER BY id DESC
       LIMIT 100
     `, params);
@@ -338,8 +346,76 @@ function createVerificationsRepo(db) {
     };
   }
 
+  async function getRecentScoresForSimulation(siteId, limit = 100) {
+    return db.queryAll(
+      'SELECT id, user_id, risk_score, status, verified_at FROM verifications WHERE site_id = ? ORDER BY id DESC LIMIT ?',
+      [siteId, limit]
+    );
+  }
+
+  async function getClusterForUser(siteId, userId) {
+    const seed = await db.queryOne(
+      `SELECT hardware_hash, render_hash, ip_subnet
+       FROM verifications
+       WHERE site_id = ? AND user_id = ?
+       ORDER BY id DESC
+       LIMIT 1`,
+      [siteId, userId]
+    );
+    if (!seed) return [];
+
+    const clauses = [];
+    const params = [siteId, userId];
+    if (seed.hardware_hash) {
+      clauses.push('hardware_hash = ?');
+      params.push(seed.hardware_hash);
+    }
+    if (seed.render_hash) {
+      clauses.push('render_hash = ?');
+      params.push(seed.render_hash);
+    }
+    if (seed.ip_subnet) {
+      clauses.push('ip_subnet = ?');
+      params.push(seed.ip_subnet);
+    }
+    if (clauses.length === 0) return [];
+
+    const matches = await db.queryAll(
+      `SELECT user_id, risk_score, status, verified_at, hardware_hash, render_hash, ip_subnet
+       FROM verifications
+       WHERE site_id = ? AND user_id != ? AND (${clauses.join(' OR ')})
+       ORDER BY id DESC
+       LIMIT 100`,
+      params
+    );
+
+    const byUser = new Map();
+    for (const row of matches) {
+      const matchedBy = [];
+      if (seed.hardware_hash && row.hardware_hash === seed.hardware_hash) matchedBy.push('hardware_hash');
+      if (seed.render_hash && row.render_hash === seed.render_hash) matchedBy.push('render_hash');
+      if (seed.ip_subnet && row.ip_subnet === seed.ip_subnet) matchedBy.push('ip_subnet');
+
+      const existing = byUser.get(row.user_id);
+      if (!existing) {
+        byUser.set(row.user_id, {
+          userId: row.user_id,
+          riskScore: Number(row.risk_score || 0),
+          status: row.status,
+          verifiedAt: row.verified_at,
+          matchedBy
+        });
+      } else {
+        existing.matchedBy = [...new Set([...existing.matchedBy, ...matchedBy])];
+      }
+    }
+    return Array.from(byUser.values());
+  }
+
   return {
     findCandidateRecords,
+    getRecentScoresForSimulation,
+    getClusterForUser,
     getLatestPassedVerificationByUser,
     getSubnetAsnVelocity,
     resolveMatchedUserRoot,
