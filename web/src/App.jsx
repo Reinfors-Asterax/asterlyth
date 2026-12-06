@@ -125,14 +125,14 @@ export default function App() {
               onClick={() => setDrawerOpen(true)}
               aria-label={lang === 'id' ? 'Buka menu navigasi' : 'Open navigation menu'}
               aria-expanded={drawerOpen}
-              className="lg:hidden min-h-9 min-w-9 inline-flex items-center justify-center -ml-1.5 rounded-[8px] text-[#574f45] dark:text-[#b8afa2] hover:bg-[#f3ede3] dark:hover:bg-[#211e1a] transition-colors cursor-pointer"
+              className="lg:hidden min-h-9 min-w-9 inline-flex items-center justify-center -ml-1.5 rounded-lg text-[#574f45] dark:text-[#b8afa2] hover:bg-[#f3ede3] dark:hover:bg-[#211e1a] transition-colors cursor-pointer"
             >
               <Menu className="w-4 h-4" strokeWidth={1.5} />
             </button>
             <div className="flex items-center gap-2 text-xs min-w-0">
               {d.activeProject && (
                 <>
-                  <span className="text-[#635b50] dark:text-[#948b7e] truncate max-w-[140px] sm:max-w-[200px]">
+                  <span className="text-[#635b50] dark:text-[#948b7e] truncate max-w-35 sm:max-w-50">
                     {d.activeProject.siteName}
                   </span>
                   <span className="text-[#1c1814]/25 dark:text-[#f3ede2]/25" aria-hidden="true">/</span>
@@ -149,7 +149,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={d.handleLaunchTest}
-                className="inline-flex items-center gap-1.5 h-[38px] px-3 rounded-[8px] border border-[#1c1814]/18 dark:border-[#f3ede2]/15 bg-[#ffffff] dark:bg-[#141312] hover:bg-[#f3efe9] dark:hover:bg-[#1c1b19] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-9.5 px-3 rounded-lg border border-[#1c1814]/18 dark:border-[#f3ede2]/15 bg-[#ffffff] dark:bg-[#141312] hover:bg-[#f3efe9] dark:hover:bg-[#1c1b19] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] transition-colors cursor-pointer"
               >
                 <ExternalLink className="w-4 h-4 text-[#635b50] dark:text-[#948b7e]" strokeWidth={1.5} aria-hidden="true" />
                 <span className="hidden sm:inline">{lang === 'id' ? 'Uji UI Verifikasi' : 'Test Verify UI'}</span>
@@ -160,7 +160,7 @@ export default function App() {
               disabled={!d.developer?.emailVerified}
               title={!d.developer?.emailVerified ? t.emailVerification.gateNotice : undefined}
               onClick={() => d.setShowNewModal(true)}
-              className="inline-flex items-center gap-1.5 h-[38px] px-3.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-xs font-medium transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9.5 px-3.5 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-xs font-medium transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
               <span>{lang === 'id' ? 'Proyek Baru' : 'New Project'}</span>
@@ -168,11 +168,11 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-7">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7">
           {d.developer && !d.developer.emailVerified && (
             <div
               role="status"
-              className="mb-6 rounded-[12px] border border-[#b45309]/25 dark:border-[#fbbf24]/30 bg-[#b45309]/8 dark:bg-[#fbbf24]/10 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="mb-6 rounded-xl border border-[#b45309]/25 dark:border-[#fbbf24]/30 bg-[#b45309]/8 dark:bg-[#fbbf24]/10 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div className="flex items-start gap-2.5 text-xs text-[#92400e] dark:text-[#fde68a]">
                 <Mail className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
@@ -185,7 +185,7 @@ export default function App() {
                 type="button"
                 disabled={d.resendingVerification}
                 onClick={d.handleResendVerification}
-                className="shrink-0 h-8 px-3 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:opacity-90 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer"
+                className="shrink-0 h-8 px-3 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:opacity-90 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer"
               >
                 {d.resendingVerification ? t.emailVerification.resendingButton : t.emailVerification.resendButton}
               </button>
@@ -195,7 +195,7 @@ export default function App() {
           {d.developer?.deleteScheduledAt && (
             <div
               role="alert"
-              className="mb-6 rounded-[12px] border border-[#b42318]/25 dark:border-[#f87171]/30 bg-[#b42318]/8 dark:bg-[#f87171]/10 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="mb-6 rounded-xl border border-[#b42318]/25 dark:border-[#f87171]/30 bg-[#b42318]/8 dark:bg-[#f87171]/10 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div className="flex items-start gap-2.5 text-xs text-[#912018] dark:text-[#fca5a5]">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
@@ -221,7 +221,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={d.handleCancelAccountDeletion}
-                  className="shrink-0 h-8 px-3 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:opacity-90 cursor-pointer"
+                  className="shrink-0 h-8 px-3 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:opacity-90 cursor-pointer"
                 >
                   {lang === 'id' ? 'Batalkan Penghapusan' : 'Cancel Deletion'}
                 </button>
@@ -258,7 +258,7 @@ export default function App() {
                 disabled={!d.developer?.emailVerified}
                 title={!d.developer?.emailVerified ? t.emailVerification.gateNotice : undefined}
                 onClick={() => d.setShowNewModal(true)}
-                className="inline-flex items-center gap-1.5 min-h-10 px-4 py-2 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-10 px-4 py-2 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" strokeWidth={1.5} />
                 {lang === 'id' ? 'Proyek Situs Baru' : 'New Website Project'}

@@ -93,7 +93,7 @@ export default function VerifyPage() {
 
   return (
     <main className="min-h-screen bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2] flex items-center justify-center p-4">
-      <div className="asterlyth-animate-in w-full max-w-md bg-[#ffffff] dark:bg-[#141312] rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-6 sm:p-7">
+      <div className="asterlyth-animate-in w-full max-w-md bg-[#ffffff] dark:bg-[#141312] rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 shadow-[0_12px_32px_rgba(20,18,16,0.08)] p-6 sm:p-7">
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="flex items-center gap-3 min-w-0">
             <BrandLogo size="lg" />
@@ -146,7 +146,7 @@ export default function VerifyPage() {
               disabled={!canSubmit}
               aria-busy={stage === 'submitting'}
               onClick={handleVerify}
-              className="w-full h-[38px] px-4 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2"
+              className="w-full h-9.5 px-4 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2"
             >
               <Lock className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
               {stage === 'submitting' ? v.btnSubmitting : v.btnReady}
@@ -157,7 +157,7 @@ export default function VerifyPage() {
         {errorMsg && (
           <div
             role="alert"
-            className="mt-4 p-3 rounded-[8px] bg-[#b91c1c]/8 dark:bg-[#e5484d]/12 border border-[#b91c1c]/25 dark:border-[#e5484d]/30 text-xs text-[#991b1b] dark:text-[#fca5a5] flex items-start gap-2"
+            className="mt-4 p-3 rounded-lg bg-[#b91c1c]/8 dark:bg-[#e5484d]/12 border border-[#b91c1c]/25 dark:border-[#e5484d]/30 text-xs text-[#991b1b] dark:text-[#fca5a5] flex items-start gap-2"
           >
             <XCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
             <span>{errorMsg}</span>

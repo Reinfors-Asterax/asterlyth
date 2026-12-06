@@ -14,7 +14,7 @@ export function SiteFooter({ lang, setLang, t }) {
         <div className="flex items-center justify-between gap-4">
           <a
             href="/"
-            className="inline-flex items-center gap-2.5 text-[#f3ede2] font-medium tracking-tight rounded-[6px]"
+            className="inline-flex items-center gap-2.5 text-[#f3ede2] font-medium tracking-tight rounded-md"
           >
             <BrandLogo size="md" />
             <span className="text-base font-medium">Asterlyth</span>
@@ -22,7 +22,7 @@ export function SiteFooter({ lang, setLang, t }) {
 
           <a
             href="/dashboard"
-            className="inline-flex items-center min-h-10 px-4 py-2 rounded-[8px] bg-[#f3ede2] hover:bg-white text-[#141210] text-sm font-medium transition-colors"
+            className="inline-flex items-center min-h-10 px-4 py-2 rounded-lg bg-[#f3ede2] hover:bg-white text-[#141210] text-sm font-medium transition-colors"
           >
             {f.dashboard}
           </a>
@@ -193,7 +193,7 @@ export function SiteFooter({ lang, setLang, t }) {
               rel="noopener noreferrer"
               aria-label={f.links.discord}
               title={f.links.discord}
-              className="inline-flex items-center justify-center w-8 h-8 rounded-[6px] text-[#948b7e] hover:text-[#f3ede2] transition-colors"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-md text-[#948b7e] hover:text-[#f3ede2] transition-colors"
             >
               <svg
                 className="w-4 h-4"

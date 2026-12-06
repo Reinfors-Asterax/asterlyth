@@ -6,7 +6,6 @@ import {
   KeyRound,
   LogOut,
   Moon,
-  Plus,
   Search,
   Settings,
   Shield,
@@ -111,7 +110,7 @@ function ProjectSwitcher({ projects, activeId, setActiveId, label }) {
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen(v => !v)}
-        className="w-full min-h-9 px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs font-medium bg-[#fffdf9] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] rounded-[8px] transition-colors cursor-pointer select-none"
+        className="w-full min-h-9 px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs font-medium bg-[#fffdf9] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] rounded-lg transition-colors cursor-pointer select-none"
       >
         <span className="truncate">{active?.siteName || ''}</span>
         <ChevronDown
@@ -237,7 +236,7 @@ export function DashboardSidebar({
       <div className="flex flex-col h-full bg-[#f3ede3] dark:bg-[#1a1714] border-r border-[#1c1814]/10 dark:border-[#f3ede2]/10">
         {/* Brand */}
         <div className="h-14 px-4 flex items-center justify-between border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 shrink-0">
-          <a href="/" className="inline-flex items-center gap-2.5 text-[#1c1814] dark:text-[#f3ede2] rounded-[6px]">
+          <a href="/" className="inline-flex items-center gap-2.5 text-[#1c1814] dark:text-[#f3ede2] rounded-md">
             <BrandLogo size="sm" />
             <span className="text-base font-medium tracking-tight">Asterlyth</span>
           </a>
@@ -247,7 +246,7 @@ export function DashboardSidebar({
               autoFocus
               onClick={() => setDrawerOpen(false)}
               aria-label={isId ? 'Tutup menu navigasi' : 'Close navigation menu'}
-              className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-[6px] text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] hover:bg-[#1c1814]/6 dark:hover:bg-[#f3ede2]/8 cursor-pointer"
+              className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-md text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] hover:bg-[#1c1814]/6 dark:hover:bg-[#f3ede2]/8 cursor-pointer"
             >
               <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
@@ -278,7 +277,7 @@ export function DashboardSidebar({
                 onClick={() => { setDrawerOpen(false); onOpenProjectSettings(); }}
                 aria-label={isId ? 'Pengaturan proyek' : 'Project settings'}
                 title={isId ? 'Pengaturan proyek' : 'Project settings'}
-                className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-[8px] bg-[#fffdf9] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#574f45] dark:text-[#b8afa2] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] transition-colors cursor-pointer shrink-0"
+                className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-lg bg-[#fffdf9] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#574f45] dark:text-[#b8afa2] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] transition-colors cursor-pointer shrink-0"
               >
                 <Settings className="w-4 h-4" strokeWidth={1.5} />
               </button>
@@ -304,7 +303,7 @@ export function DashboardSidebar({
                           type="button"
                           aria-current={active ? 'page' : undefined}
                           onClick={() => handleNavClick(item.id)}
-                          className={`w-full min-h-9 flex items-center gap-2.5 px-2.5 py-2 rounded-[8px] text-sm font-medium cursor-pointer transition-colors ${
+                          className={`w-full min-h-9 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium cursor-pointer transition-colors ${
                             active
                               ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 shadow-[0_1px_2px_rgba(28,24,20,0.04)]'
                               : 'text-[#574f45] dark:text-[#b8afa2] border border-transparent hover:bg-[#1c1814]/5 dark:hover:bg-[#f3ede2]/6 hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
@@ -347,7 +346,7 @@ export function DashboardSidebar({
             <button
               type="button"
               onClick={() => { setDrawerOpen(false); onOpenAdmin(); }}
-              className="w-full min-h-9 inline-flex items-center gap-2.5 px-2.5 py-2 rounded-[8px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#fffdf9] dark:bg-[#211e1a] text-sm font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
+              className="w-full min-h-9 inline-flex items-center gap-2.5 px-2.5 py-2 rounded-lg border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#fffdf9] dark:bg-[#211e1a] text-sm font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
             >
               <Shield className="w-4 h-4 text-[#156946] dark:text-[#4cc38a]" strokeWidth={1.5} />
               <span>{isId ? 'Konsol Operasi' : 'Operations Console'}</span>
@@ -356,7 +355,7 @@ export function DashboardSidebar({
           <button
             type="button"
             onClick={() => { setDrawerOpen(false); onOpenAccountSettings(); }}
-            className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-[8px] hover:bg-[#1c1814]/5 dark:hover:bg-[#f3ede2]/6 text-left transition-colors cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-[#1c1814]/5 dark:hover:bg-[#f3ede2]/6 text-left transition-colors cursor-pointer"
             title={isId ? 'Pengaturan akun' : 'Account settings'}
           >
             <span className="w-8 h-8 rounded-full bg-[#1c1814] dark:bg-[#2a2621] text-[#faf7f2] dark:text-[#f3ede2] text-xs font-medium flex items-center justify-center shrink-0">
@@ -380,7 +379,7 @@ export function DashboardSidebar({
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="flex-1 min-h-8 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] text-xs font-medium text-[#1c1814] dark:text-[#e7dfd3] transition-colors cursor-pointer"
+              className="flex-1 min-h-8 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] text-xs font-medium text-[#1c1814] dark:text-[#e7dfd3] transition-colors cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-[#e0a458]" strokeWidth={1.5} /> : <Moon className="w-3.5 h-3.5" strokeWidth={1.5} />}
               <span>{theme === 'dark' ? (isId ? 'Terang' : 'Light') : (isId ? 'Gelap' : 'Dark')}</span>
@@ -390,7 +389,7 @@ export function DashboardSidebar({
               onClick={onLogout}
               aria-label={isId ? 'Keluar' : 'Sign out'}
               title={isId ? 'Keluar' : 'Sign out'}
-              className="min-h-8 min-w-8 inline-flex items-center justify-center px-2 py-1.5 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] text-xs font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] transition-colors cursor-pointer"
+              className="min-h-8 min-w-8 inline-flex items-center justify-center px-2 py-1.5 rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] hover:bg-[#faf7f2] dark:hover:bg-[#2a2621] text-xs font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>

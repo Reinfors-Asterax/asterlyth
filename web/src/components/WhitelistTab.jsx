@@ -30,7 +30,7 @@ export function WhitelistTab({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
       {/* Left 1/3: Add Rule */}
-      <section className="bg-[#ffffff] dark:bg-[#141312] rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-5 space-y-4">
+      <section className="bg-[#ffffff] dark:bg-[#141312] rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-5 space-y-4">
         <div>
           <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
             {isId ? 'Tambah Aturan Daftar Izin' : 'Add Allowlist Rule'}
@@ -54,7 +54,7 @@ export function WhitelistTab({
             <span className="block text-xs font-medium text-[#574f45] dark:text-[#b8afa2] mb-1.5">
               {isId ? 'Jenis Aturan' : 'Rule Type'}
             </span>
-            <div className="grid grid-cols-3 gap-1 rounded-[8px] bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-1">
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-1">
               {[
                 { id: 'ip', label: isId ? 'Alamat IP' : 'IP Address' },
                 { id: 'device', label: isId ? 'Perangkat' : 'Device ID' },
@@ -65,7 +65,7 @@ export function WhitelistTab({
                   type="button"
                   aria-pressed={wlForm.type === t.id}
                   onClick={() => setWlForm({ ...wlForm, type: t.id })}
-                  className={`min-h-8 py-1.5 text-xs font-medium rounded-[6px] transition-colors cursor-pointer ${
+                  className={`min-h-8 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                     wlForm.type === t.id
                       ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] shadow-[0_1px_2px_rgba(28,24,20,0.06)]'
                       : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
@@ -100,7 +100,7 @@ export function WhitelistTab({
                     ? 'hw_a1b2c3d4...'
                     : 'user_123'
               }
-              className="w-full h-[38px] px-3 text-xs font-mono bg-[#faf8f5] dark:bg-[#0e0d0c] border border-[#1c1814]/18 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-[8px]"
+              className="w-full h-9.5 px-3 text-xs font-mono bg-[#faf8f5] dark:bg-[#0e0d0c] border border-[#1c1814]/18 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-lg"
             />
           </div>
 
@@ -115,13 +115,13 @@ export function WhitelistTab({
               value={wlForm.note}
               onChange={e => setWlForm({ ...wlForm, note: e.target.value })}
               placeholder={isId ? 'VPN kantor, tim QA' : 'Office VPN, QA Engineer'}
-              className="w-full min-h-9 px-3 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#141210] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-[8px]"
+              className="w-full min-h-9 px-3 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#141210] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-lg"
             />
           </div>
 
           <button
             type="submit"
-            className="w-full min-h-10 py-2 bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] rounded-[8px] text-xs font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer"
+            className="w-full min-h-10 py-2 bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] rounded-lg text-xs font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors cursor-pointer"
           >
             {isId ? 'Tambah Aturan' : 'Add Rule'}
           </button>
@@ -129,7 +129,7 @@ export function WhitelistTab({
       </section>
 
       {/* Right 2/3: Active Allowlist Rules */}
-      <section className="lg:col-span-2 bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden">
+      <section className="lg:col-span-2 bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 overflow-hidden">
         <div className="px-5 py-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
@@ -160,7 +160,7 @@ export function WhitelistTab({
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder={isId ? 'Cari nilai atau catatan...' : 'Search value or note...'}
-                className="min-h-9 pl-8 pr-3 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-[8px]"
+                className="min-h-9 pl-8 pr-3 py-1.5 text-xs bg-[#faf7f2] dark:bg-[#211e1a] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-lg"
               />
             </div>
           </div>
@@ -197,7 +197,7 @@ export function WhitelistTab({
                 {filtered.map(entry => (
                   <tr key={entry.id} className="hover:bg-[#f3ede3]/40 dark:hover:bg-[#26221e]/60 transition-colors">
                     <td className="py-3 px-5">
-                      <span className="px-2 py-0.5 rounded-[4px] bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">
+                      <span className="px-2 py-0.5 rounded bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">
                         {entry.type}
                       </span>
                     </td>
@@ -211,7 +211,7 @@ export function WhitelistTab({
                         type="button"
                         onClick={() => onRemoveWhitelist(entry.id)}
                         aria-label={`${isId ? 'Hapus aturan daftar izin untuk' : 'Remove allowlist rule for'} ${entry.value}`}
-                        className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-[6px] text-[#635b50] dark:text-[#948b7e] hover:text-[#b91c1c] dark:hover:text-[#e5484d] hover:bg-[#b91c1c]/8 dark:hover:bg-[#e5484d]/12 transition-colors cursor-pointer"
+                        className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-md text-[#635b50] dark:text-[#948b7e] hover:text-[#b91c1c] dark:hover:text-[#e5484d] hover:bg-[#b91c1c]/8 dark:hover:bg-[#e5484d]/12 transition-colors cursor-pointer"
                         title={isId ? 'Hapus aturan' : 'Remove rule'}
                       >
                         <Trash2 className="w-4 h-4" strokeWidth={1.5} />

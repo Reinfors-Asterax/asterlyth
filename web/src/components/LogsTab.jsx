@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Download, Eye, EyeOff, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Download, Eye, EyeOff, RefreshCw, Search, X } from 'lucide-react';
 import { CustomSelect } from './ui/CustomSelect';
 import { CustomDatePicker } from './ui/CustomDatePicker';
 
@@ -136,7 +136,7 @@ export function LogsTab({
     setSortAnnouncement(`${isId ? 'Diurutkan berdasarkan' : 'Sorted by'} ${label}, ${direction === 'ascending' ? (isId ? 'menaik' : 'ascending') : (isId ? 'menurun' : 'descending')}`);
   };
   const sortHeader = (key, label) => (
-    <button type="button" aria-description="Sortable" onClick={() => toggleSort(key, label)} className="w-full min-h-10 inline-flex items-center gap-1.5 text-left px-4 whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#156946]">
+    <button type="button" aria-description="Sortable" onClick={() => toggleSort(key, label)} className="w-full min-h-10 inline-flex items-center gap-1.5 text-left px-4 whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#156946]">
       <span>{label}</span>
       {sortState.key === key ? (sortState.direction === 'ascending' ? <ArrowUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> : <ArrowDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />) : <ArrowDown className="w-3.5 h-3.5 shrink-0 opacity-30" aria-hidden="true" />}
     </button>
@@ -145,7 +145,7 @@ export function LogsTab({
   return (
     <div className="space-y-5">
       {/* Audit Logs Table (Primary) */}
-      <section className="bg-[#ffffff] dark:bg-[#141312] rounded-[12px] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 overflow-hidden">
+      <section className="bg-[#ffffff] dark:bg-[#141312] rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 overflow-hidden">
         <div className="px-5 py-4 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
@@ -159,11 +159,11 @@ export function LogsTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" aria-pressed={revealIps} onClick={() => setRevealIps(v => !v)} className="inline-flex items-center gap-1.5 min-h-10 px-3 border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] rounded-[8px] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer">
+            <button type="button" aria-pressed={revealIps} onClick={() => setRevealIps(v => !v)} className="inline-flex items-center gap-1.5 min-h-10 px-3 border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] rounded-lg text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer">
               {revealIps ? <EyeOff className="w-3.5 h-3.5" aria-hidden="true" /> : <Eye className="w-3.5 h-3.5" aria-hidden="true" />}
               {revealIps ? (isId ? 'Samarkan IP' : 'Blur IPs') : (isId ? 'Tampilkan IP' : 'Reveal IPs')}
             </button>
-            <button type="button" disabled={exportingLogs || logsLoading} onClick={() => onExportCsv()} className="inline-flex items-center gap-1.5 min-h-10 px-3 border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#1c1814] dark:bg-[#f3ede2] rounded-[8px] text-xs font-medium text-[#faf7f2] dark:text-[#141210] disabled:opacity-50 transition-colors cursor-pointer">
+            <button type="button" disabled={exportingLogs || logsLoading} onClick={() => onExportCsv()} className="inline-flex items-center gap-1.5 min-h-10 px-3 border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#1c1814] dark:bg-[#f3ede2] rounded-lg text-xs font-medium text-[#faf7f2] dark:text-[#141210] disabled:opacity-50 transition-colors cursor-pointer">
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               {exportingLogs ? (isId ? 'Mengekspor…' : 'Exporting…') : (isId ? 'Ekspor CSV' : 'Export CSV')}
             </button>
@@ -172,15 +172,15 @@ export function LogsTab({
 
         <div className="px-5 py-4 space-y-3 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
           <form onSubmit={e => { e.preventDefault(); refreshLogs(); }} className="flex gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 px-3 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a]">
+            <div className="flex min-w-0 flex-1 items-center gap-2 px-3 rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a]">
               <Search className="w-4 h-4 shrink-0 text-[#635b50] dark:text-[#948b7e]" aria-hidden="true" />
               <input type="search" aria-label={isId ? 'Cari User ID, IP, atau fingerprint perangkat' : 'Search user ID, IP, or device fingerprint'} enterKeyHint="search" spellCheck={false} value={userFilter} onChange={e => setUserFilter(e.target.value)} placeholder={isId ? 'Cari User ID, IP, atau fingerprint…' : 'Search user ID, IP, or device fingerprint…'} className="min-w-0 flex-1 min-h-10 bg-transparent text-sm text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/70 dark:placeholder-[#948b7e]/70 outline-none" />
             </div>
-            <button type="submit" disabled={logsLoading} className="inline-flex min-h-10 items-center gap-2 px-4 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-xs font-medium text-[#faf7f2] dark:text-[#141210] disabled:opacity-50 cursor-pointer">
+            <button type="submit" disabled={logsLoading} className="inline-flex min-h-10 items-center gap-2 px-4 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-xs font-medium text-[#faf7f2] dark:text-[#141210] disabled:opacity-50 cursor-pointer">
               <Search className="w-3.5 h-3.5" aria-hidden="true" />
               {isId ? 'Cari' : 'Search'}
             </button>
-            <button type="button" aria-label={isId ? 'Muat ulang log' : 'Refresh logs'} disabled={logsLoading} onClick={() => refreshLogs()} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] disabled:opacity-50 cursor-pointer">
+            <button type="button" aria-label={isId ? 'Muat ulang log' : 'Refresh logs'} disabled={logsLoading} onClick={() => refreshLogs()} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] disabled:opacity-50 cursor-pointer">
               <RefreshCw className={`w-4 h-4 ${logsLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
             </button>
           </form>
@@ -265,8 +265,8 @@ export function LogsTab({
           )}
         </div>
 
-        <div tabIndex={0} role="region" aria-labelledby="logs-table-caption" className="table-wrapper max-h-[560px] overflow-auto">
-          <table className="w-full min-w-[740px] text-left text-xs">
+        <div tabIndex={0} role="region" aria-labelledby="logs-table-caption" className="table-wrapper max-h-140 overflow-auto">
+          <table className="w-full min-w-185 text-left text-xs">
             <caption id="logs-table-caption" className="sr-only">{isId ? 'Log audit verifikasi' : 'Verification audit logs'}</caption>
             <thead className="sticky top-0 z-20 bg-[#f3ede3] dark:bg-[#1c1916]">
               <tr className="text-xs font-medium text-[#635b50] dark:text-[#948b7e] border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10">
@@ -294,7 +294,7 @@ export function LogsTab({
                         <p className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">{isId ? 'Belum ada aktivitas verifikasi' : 'No verification activity yet'}</p>
                         <p className="text-xs">{isId ? 'Pasang SDK Asterlyth di aplikasi Anda untuk mulai mencatat percobaan login dan pendaftaran.' : 'Install the Asterlyth SDK in your app to start recording signup and login checks.'}</p>
                         {onNavigateTab && (
-                          <button type="button" onClick={() => onNavigateTab('sdk')} className="mt-1 inline-flex min-h-9 items-center px-3.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium cursor-pointer">
+                          <button type="button" onClick={() => onNavigateTab('sdk')} className="mt-1 inline-flex min-h-9 items-center px-3.5 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium cursor-pointer">
                             {isId ? 'Buka Panduan SDK' : 'Open SDK Integration'}
                           </button>
                         )}
@@ -335,7 +335,7 @@ export function LogsTab({
                           if (!altCount) return null;
                           if (userFilter && userFilter.trim()) {
                             return (
-                              <span className="px-1.5 py-0.5 rounded-[4px] bg-[#156946]/12 text-[#156946] dark:text-[#4cc38a] font-sans text-[10px] font-medium">
+                              <span className="px-1.5 py-0.5 rounded bg-[#156946]/12 text-[#156946] dark:text-[#4cc38a] font-sans text-[10px] font-medium">
                                 {isId ? 'Akun Utama' : 'Primary'}
                               </span>
                             );
@@ -348,7 +348,7 @@ export function LogsTab({
                                 onRefreshLogs(statusFilter, logFilters, row.user_id);
                               }}
                               title={isId ? 'Filter klaster akun ini' : 'Filter to this account cluster'}
-                              className="px-1.5 py-0.5 rounded-[4px] bg-[#156946]/12 text-[#156946] dark:text-[#4cc38a] hover:bg-[#156946]/20 font-sans text-[10px] font-medium cursor-pointer transition-colors"
+                              className="px-1.5 py-0.5 rounded bg-[#156946]/12 text-[#156946] dark:text-[#4cc38a] hover:bg-[#156946]/20 font-sans text-[10px] font-medium cursor-pointer transition-colors"
                             >
                               {isId ? `${altCount} alt` : `${altCount} ${altCount === 1 ? 'alt' : 'alts'}`}
                             </button>
@@ -364,9 +364,9 @@ export function LogsTab({
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap"><span className={`inline-flex items-center rounded-[5px] px-2 py-1 font-mono tabular-nums text-xs ${row.risk_score >= 70 ? 'bg-[#b91c1c]/10 text-[#b91c1c] dark:text-[#ff8585]' : row.risk_score >= 40 ? 'bg-[#b45309]/10 text-[#9a4d05] dark:text-[#e0a458]' : 'bg-[#156946]/10 text-[#156946] dark:text-[#4cc38a]'}`}>{row.risk_score}/100</span></td>
                     <td className="py-3 px-4 space-x-1 whitespace-nowrap">
-                      {row.is_vpn ? <span className="px-1.5 py-0.5 rounded-[4px] bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">vpn</span> : null}
-                      {row.is_alt ? <span className="px-1.5 py-0.5 rounded-[4px] bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">alt</span> : null}
-                      {row.is_mobile ? <span className="px-1.5 py-0.5 rounded-[4px] bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">mobile</span> : null}
+                      {row.is_vpn ? <span className="px-1.5 py-0.5 rounded bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">vpn</span> : null}
+                      {row.is_alt ? <span className="px-1.5 py-0.5 rounded bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">alt</span> : null}
+                      {row.is_mobile ? <span className="px-1.5 py-0.5 rounded bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">mobile</span> : null}
                       {!row.is_vpn && !row.is_alt && !row.is_mobile && <span className="text-[#635b50] dark:text-[#948b7e]">—</span>}
                     </td>
                     <td className="py-3 px-4 font-mono text-[#574f45] dark:text-[#b8afa2] whitespace-nowrap">
@@ -411,7 +411,7 @@ export function LogsTab({
                             type="button"
                             onClick={() => toggleGroup(row.id)}
                             aria-expanded={isExpanded}
-                            className="px-1.5 py-0.5 rounded-[4px] bg-[#f3ede3] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] font-mono text-[10px] font-medium hover:bg-[#e7dfd2] dark:hover:bg-[#322d27] cursor-pointer"
+                            className="px-1.5 py-0.5 rounded bg-[#f3ede3] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] font-mono text-[10px] font-medium hover:bg-[#e7dfd2] dark:hover:bg-[#322d27] cursor-pointer"
                           >
                             ×{group.items.length}
                           </button>
@@ -429,7 +429,7 @@ export function LogsTab({
                       <button
                         type="button"
                         onClick={() => onSelectLog(row)}
-                        className="min-h-8 px-3 py-1 rounded-[6px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
+                        className="min-h-8 px-3 py-1 rounded-md border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer"
                       >
                         {isId ? 'Periksa' : 'Inspect'}
                       </button>
@@ -448,7 +448,7 @@ export function LogsTab({
               type="button"
               disabled={logsLoading}
               onClick={onLoadMoreLogs}
-              className="min-h-9 px-4 py-1.5 rounded-[8px] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] disabled:opacity-50 transition-colors cursor-pointer"
+              className="min-h-9 px-4 py-1.5 rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] disabled:opacity-50 transition-colors cursor-pointer"
             >
               {logsLoading ? (isId ? 'Memuat...' : 'Loading...') : (isId ? 'Muat Lebih Banyak' : 'Load More Records')}
             </button>
@@ -458,7 +458,7 @@ export function LogsTab({
 
       {/* Secondary Tool: Collapsible IP Inspector */}
       <details
-        className="asterlyth-disclosure bg-[#fffdf9] dark:bg-[#1c1916] rounded-[12px] border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5"
+        className="asterlyth-disclosure bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5"
         open={Boolean(ipResult)}
       >
         <summary className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
@@ -481,11 +481,11 @@ export function LogsTab({
               value={ipInput}
               onChange={e => setIpInput(e.target.value)}
               placeholder="1.1.1.1 or 8.8.8.8"
-              className="flex-1 min-h-9 px-3 py-1.5 text-xs font-mono bg-[#faf7f2] dark:bg-[#141210] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-[8px]"
+              className="flex-1 min-h-9 px-3 py-1.5 text-xs font-mono bg-[#faf7f2] dark:bg-[#141210] border border-[#1c1814]/20 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/60 dark:placeholder-[#948b7e]/60 rounded-lg"
             />
             <button
               type="submit"
-              className="min-h-9 px-4 py-1.5 bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] rounded-[8px] text-xs font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors shrink-0 cursor-pointer"
+              className="min-h-9 px-4 py-1.5 bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] rounded-lg text-xs font-medium hover:bg-[#312a22] dark:hover:bg-white transition-colors shrink-0 cursor-pointer"
             >
               {isId ? 'Cek IP' : 'Check IP'}
             </button>
@@ -499,22 +499,22 @@ export function LogsTab({
                   {ipResult.blocked ? (isId ? 'Diblokir' : 'Blocked') : (isId ? 'Diizinkan' : 'Allowed')}
                 </span>
                 {ipResult.offline?.asn && (
-                  <span className="px-2 py-0.5 rounded-[4px] bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono">
+                  <span className="px-2 py-0.5 rounded bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono">
                     {ipResult.offline.asn}
                   </span>
                 )}
                 {ipResult.offline?.provider && (
-                  <span className="px-2 py-0.5 rounded-[4px] bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2]">
+                  <span className="px-2 py-0.5 rounded bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2]">
                     {ipResult.offline.provider}
                   </span>
                 )}
                 {['vpn', 'proxy', 'tor', 'anonymous', 'hosting', 'cdn'].filter(f => ipResult.offline?.[f]).map(f => (
-                  <span key={f} className="px-1.5 py-0.5 rounded-[4px] border border-[#b45309]/30 dark:border-[#e0a458]/30 bg-[#b45309]/8 dark:bg-[#e0a458]/12 text-[#b45309] dark:text-[#e0a458] font-mono text-xs">
+                  <span key={f} className="px-1.5 py-0.5 rounded border border-[#b45309]/30 dark:border-[#e0a458]/30 bg-[#b45309]/8 dark:bg-[#e0a458]/12 text-[#b45309] dark:text-[#e0a458] font-mono text-xs">
                     {f}
                   </span>
                 ))}
               </div>
-              <pre className="p-4 rounded-[8px] bg-[#141210] border border-[#f3ede2]/10 text-[#e7dfd3] text-xs font-mono overflow-auto max-h-60">
+              <pre className="p-4 rounded-lg bg-[#141210] border border-[#f3ede2]/10 text-[#e7dfd3] text-xs font-mono overflow-auto max-h-60">
                 {JSON.stringify(ipResult, null, 2)}
               </pre>
             </div>

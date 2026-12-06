@@ -83,7 +83,7 @@ export function LanguageSwitcher({
         <ul
           role="listbox"
           aria-label={label}
-          className={`asterlyth-menu-in absolute ${positionClass} ${alignClass} z-50 min-w-[10.5rem] rounded-lg border p-1 shadow-lg ${menuColors}`}
+          className={`asterlyth-menu-in absolute ${positionClass} ${alignClass} z-50 min-w-42 rounded-lg border p-1 shadow-lg ${menuColors}`}
         >
           {LANGUAGES.map(item => {
             const selected = item.code === lang;
