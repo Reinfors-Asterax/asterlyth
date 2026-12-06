@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -75,23 +75,6 @@ export default function LandingPage() {
   const [demoScenario, setDemoScenario] = useState('clean_mobile');
   const [demoState, setDemoState] = useState('done'); // idle | checking | done
   const [demoMeta, setDemoMeta] = useState(() => ({ iterations: 184, elapsedMs: 18 }));
-  const [publicStats, setPublicStats] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    fetch('/api/v1/public-stats')
-      .then(r => (r.ok ? r.json() : null))
-      .then(data => {
-        if (active && data?.success) {
-          setPublicStats({
-            totalVerifications: Number(data.totalVerifications || 0),
-            blockedCount: Number(data.blockedCount || 0)
-          });
-        }
-      })
-      .catch(() => {});
-    return () => { active = false; };
-  }, []);
   const menuId = useId();
   const tabBaseId = useId();
   const tabRefs = useRef([]);
@@ -290,14 +273,10 @@ export default function LandingPage() {
                   </a>
                 </div>
 
-                {publicStats && (
-                  <p className="mt-5 inline-flex items-center gap-2 font-mono text-xs text-[#6b6257] dark:text-[#948b7e]">
-                    <span className="w-2 h-2 rounded-full bg-[#4cc38a]" aria-hidden="true" />
-                    <span>
-                      {t.hero.livePrefix} · {publicStats.totalVerifications.toLocaleString()} {t.hero.liveVerifications} · {publicStats.blockedCount.toLocaleString()} {t.hero.liveBlocked}
-                    </span>
-                  </p>
-                )}
+                <p className="mt-5 inline-flex items-center gap-2 font-mono text-xs text-[#6b6257] dark:text-[#948b7e]">
+                  <span className="w-2 h-2 rounded-full bg-[#4cc38a]" aria-hidden="true" />
+                  <span>{t.hero.statusPill}</span>
+                </p>
               </div>
 
               {/* Interactive Standalone Widget Demo (dark instrument) */}
