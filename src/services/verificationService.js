@@ -521,28 +521,30 @@ function createVerificationService({
     };
 
     const [candidates, velocityData, prevVerification, whitelistMatch] = await Promise.all([
-      db.findCandidateRecords(siteId, userId, {
-        deviceFingerprint,
-        hardwareHash,
-        renderHash,
-        networkHash,
-        serverDeviceId,
-        ipAddress,
-        gpuHash,
-        cpuHash,
-        environmentHash,
-        mediaCapabilitiesHash,
-        webglCaps,
-        legacyIdentifiers
-      }),
-      typeof db.getSubnetAsnVelocity === 'function' && (subnetPrefix || vpnResult?.asn)
+      !siteSettings.zeroRetention
+        ? db.findCandidateRecords(siteId, userId, {
+            deviceFingerprint,
+            hardwareHash,
+            renderHash,
+            networkHash,
+            serverDeviceId,
+            ipAddress,
+            gpuHash,
+            cpuHash,
+            environmentHash,
+            mediaCapabilitiesHash,
+            webglCaps,
+            legacyIdentifiers
+          })
+        : Promise.resolve([]),
+      !siteSettings.zeroRetention && typeof db.getSubnetAsnVelocity === 'function' && (subnetPrefix || vpnResult?.asn)
         ? db.getSubnetAsnVelocity(siteId, {
             ipSubnet: subnetPrefix || null,
             asn: vpnResult?.asn || null,
             windowMinutes: 15
           })
         : Promise.resolve(null),
-      userId && !String(userId).startsWith('anon_') && vpnResult?.countryCode && typeof db.getLatestPassedVerificationByUser === 'function'
+      !siteSettings.zeroRetention && userId && !String(userId).startsWith('anon_') && vpnResult?.countryCode && typeof db.getLatestPassedVerificationByUser === 'function'
         ? db.getLatestPassedVerificationByUser(siteId, userId)
         : Promise.resolve(null),
       db.findMatchingWhitelist(siteId, {

@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { useColorScheme } from '../lib/theme';
 import { useLanguage } from '../lib/i18n';
+import { CustomSelect } from '../components/ui/CustomSelect';
+import { TOS_ENFORCEMENT_REASONS, getEnforcementReasonPayload } from '../lib/enforcementReasons';
 
 function getAdminApiBase() {
   if (typeof window === 'undefined') return '/_asterlyth-ops/api';
@@ -83,7 +85,9 @@ export default function AdminPortalPage() {
   const [selectedDetails, setSelectedDetails] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
 
+  const [suspendReasonCode, setSuspendReasonCode] = useState('acceptable_use_abuse');
   const [suspendReason, setSuspendReason] = useState('');
+  const [deleteReasonCode, setDeleteReasonCode] = useState('severe_policy_breach');
   const [deleteReason, setDeleteReason] = useState('');
   const [silentDelete, setSilentDelete] = useState(false);
   const [showInstantDelete, setShowInstantDelete] = useState(false);
@@ -264,9 +268,12 @@ export default function AdminPortalPage() {
       const endpoint = shouldSuspend
         ? `/developers/${encodeURIComponent(dev.id)}/suspend`
         : `/developers/${encodeURIComponent(dev.id)}/unsuspend`;
+      const payload = shouldSuspend
+        ? getEnforcementReasonPayload(suspendReasonCode, suspendReason)
+        : { reason: suspendReason.trim() };
       await adminApiFetch(endpoint, {
         method: 'POST',
-        body: JSON.stringify({ reason: suspendReason.trim() })
+        body: JSON.stringify(payload)
       });
       setSuspendReason('');
       showNotice(
@@ -310,9 +317,10 @@ export default function AdminPortalPage() {
     setActionLoading(true);
     setFeedback(null);
     try {
+      const payload = getEnforcementReasonPayload(deleteReasonCode, deleteReason);
       const res = await adminApiFetch(`/developers/${encodeURIComponent(dev.id)}/schedule-deletion`, {
         method: 'POST',
-        body: JSON.stringify({ reason: deleteReason.trim(), silent: silentDelete })
+        body: JSON.stringify({ ...payload, silent: silentDelete })
       });
       setDeleteReason('');
       const mailNote = res.silent
@@ -353,11 +361,12 @@ export default function AdminPortalPage() {
     setActionLoading(true);
     setFeedback(null);
     try {
+      const payload = getEnforcementReasonPayload(deleteReasonCode, deleteReason);
       await adminApiFetch(`/developers/${encodeURIComponent(dev.id)}/delete-now`, {
         method: 'POST',
         body: JSON.stringify({
           confirmEmail: instantConfirmEmail.trim(),
-          reason: deleteReason.trim()
+          ...payload
         })
       });
       setShowInstantDelete(false);
@@ -833,18 +842,35 @@ export default function AdminPortalPage() {
                       </>
                     ) : (
                       <>
-                        <div>
-                          <label htmlFor={reasonInputId} className="block text-[11px] font-medium text-[#574f45] dark:text-[#b8afa2] mb-1">
-                            Suspension Reason (shown to user & logged)
+                        <div className="space-y-2">
+                          <label htmlFor={reasonInputId} className="block text-[11px] font-medium text-[#574f45] dark:text-[#b8afa2]">
+                            Suspension Reason (synced with Terms / Privacy &amp; logged)
                           </label>
+                          <CustomSelect
+                            value={suspendReasonCode}
+                            onChange={setSuspendReasonCode}
+                            options={TOS_ENFORCEMENT_REASONS.map(item => ({ value: item.key, label: item.label }))}
+                            aria-label="Suspension reason preset"
+                          />
                           <input
                             id={reasonInputId}
                             type="text"
                             value={suspendReason}
                             onChange={e => setSuspendReason(e.target.value)}
-                            placeholder="e.g., Terms of Service violation / API abuse"
+                            placeholder="Optional detail note (appended to policy reason)"
                             className="w-full h-9 px-3 rounded-[8px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs"
                           />
+                          <p className="text-[11px] text-[#635b50] dark:text-[#948b7e]">
+                            Policy link:{' '}
+                            <a
+                              href={(TOS_ENFORCEMENT_REASONS.find(r => r.key === suspendReasonCode) || TOS_ENFORCEMENT_REASONS[0]).policyPath}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="underline hover:text-[#1c1814] dark:hover:text-[#f3ede2]"
+                            >
+                              {(TOS_ENFORCEMENT_REASONS.find(r => r.key === suspendReasonCode) || TOS_ENFORCEMENT_REASONS[0]).policySection}
+                            </a>
+                          </p>
                         </div>
                         <p className="text-[11px] text-[#635b50] dark:text-[#948b7e]">
                           Suspending immediately invalidates active dashboard sessions, blocks sign-in, and halts all API &amp; site keys owned by this account.
@@ -894,18 +920,35 @@ export default function AdminPortalPage() {
                       </>
                     ) : (
                       <>
-                        <div>
-                          <label htmlFor={deleteReasonInputId} className="block text-[11px] font-medium text-[#912018] dark:text-[#fca5a5] mb-1">
+                        <div className="space-y-2">
+                          <label htmlFor={deleteReasonInputId} className="block text-[11px] font-medium text-[#912018] dark:text-[#fca5a5]">
                             Permanent Deletion Reason {silentDelete ? '(internal / profile notice)' : '(emailed via Resend)'}
                           </label>
+                          <CustomSelect
+                            value={deleteReasonCode}
+                            onChange={setDeleteReasonCode}
+                            options={TOS_ENFORCEMENT_REASONS.map(item => ({ value: item.key, label: item.label }))}
+                            aria-label="Permanent deletion reason preset"
+                          />
                           <input
                             id={deleteReasonInputId}
                             type="text"
                             value={deleteReason}
                             onChange={e => setDeleteReason(e.target.value)}
-                            placeholder="e.g., Severe policy breach / compliance removal"
+                            placeholder="Optional detail note (appended to policy reason)"
                             className="w-full h-9 px-3 rounded-[8px] border border-[#b42318]/25 dark:border-[#f87171]/25 bg-[#fffdf9] dark:bg-[#1c1916] text-xs"
                           />
+                          <p className="text-[11px] text-[#635b50] dark:text-[#948b7e]">
+                            Policy link:{' '}
+                            <a
+                              href={(TOS_ENFORCEMENT_REASONS.find(r => r.key === deleteReasonCode) || TOS_ENFORCEMENT_REASONS[0]).policyPath}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="underline hover:text-[#1c1814] dark:hover:text-[#f3ede2]"
+                            >
+                              {(TOS_ENFORCEMENT_REASONS.find(r => r.key === deleteReasonCode) || TOS_ENFORCEMENT_REASONS[0]).policySection}
+                            </a>
+                          </p>
                         </div>
                         <label className="flex items-center gap-2 text-xs text-[#574f45] dark:text-[#b8afa2] cursor-pointer select-none">
                           <input
