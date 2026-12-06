@@ -291,15 +291,13 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
       return res.json(publicStatsCache.data);
     }
     try {
-      const row = typeof db.queryOne === 'function'
-        ? await db.queryOne(
-            `SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked FROM verifications`
-          )
-        : null;
+      const stats = typeof db.getPublicStats === 'function'
+        ? await db.getPublicStats()
+        : { totalVerifications: 0, blockedCount: 0 };
       const payload = {
         success: true,
-        totalVerifications: Number(row?.total || 0),
-        blockedCount: Number(row?.blocked || 0)
+        totalVerifications: Number(stats?.totalVerifications || 0),
+        blockedCount: Number(stats?.blockedCount || 0)
       };
       publicStatsCache = { data: payload, expiresAt: now + 30_000 };
       return res.json(payload);
