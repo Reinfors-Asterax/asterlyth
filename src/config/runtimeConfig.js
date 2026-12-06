@@ -98,6 +98,11 @@ function loadConfig() {
     throw new Error('DB_SSL=true is required for remote MySQL/MariaDB connections in production.');
   }
 
+  const cronSecret = String(process.env.CRON_SECRET || '').trim();
+  if (isProduction && !cronSecret) {
+    console.warn('[ASTERLYTH] CRON_SECRET is not set in production; cron endpoints will be disabled.');
+  }
+
   return Object.freeze({
     mode,
     isProduction,
@@ -122,7 +127,10 @@ function loadConfig() {
     adminPortalPath: parseAdminPortalPath(),
     resendApiKey: String(process.env.RESEND_API_KEY || '').trim(),
     emailFrom: String(process.env.EMAIL_FROM || '').trim(),
-    allowRegistration: parseBoolean('ALLOW_REGISTRATION', true)
+    allowRegistration: parseBoolean('ALLOW_REGISTRATION', true),
+    asteraxIpApiUrl: String(process.env.ASTERAX_IP_API_URL || '').trim() ? parseUrl('ASTERAX_IP_API_URL') : '',
+    asteraxIpApiKey: String(process.env.ASTERAX_IP_API_KEY || '').trim(),
+    cronSecret
   });
 }
 

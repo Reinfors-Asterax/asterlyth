@@ -23,7 +23,13 @@ function createRateLimitsRepo(db) {
   }
 
   async function pruneRateLimitBuckets(now = Date.now()) {
-    await db.execute('DELETE FROM rate_limit_buckets WHERE reset_at <= ?', [now]);
+    const res = await db.execute('DELETE FROM rate_limit_buckets WHERE reset_at <= ?', [now]);
+    return res?.affectedRows ?? 0;
+  }
+
+  async function pruneConsumedTokens(now = Date.now()) {
+    const res = await db.execute('DELETE FROM consumed_tokens WHERE expires_at < ?', [now]);
+    return res?.affectedRows ?? 0;
   }
 
   async function claimOneTimeToken(jti, expiresAt) {
@@ -49,6 +55,7 @@ function createRateLimitsRepo(db) {
   return {
     consumeRateLimit,
     pruneRateLimitBuckets,
+    pruneConsumedTokens,
     claimOneTimeToken
   };
 }

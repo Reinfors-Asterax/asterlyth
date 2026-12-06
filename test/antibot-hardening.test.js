@@ -101,7 +101,7 @@ test('Legitimate privacy browsers & VMs are not auto-blocked by single weak sign
   // Brave-style randomized canvas only
   const brave = validateBrowserSignals(buildSignals(nonce, { integrity_state: 'canvas_unstable' }), { nonce, userAgent: ua });
   assert.equal(brave.valid, true);
-  assert.equal(brave.riskScore, 10);
+  assert.equal(brave.riskScore, 5);
 
   // VM / software GPU only
   const vm = validateBrowserSignals(buildSignals(nonce, { webgl_renderer: 'Google SwiftShader' }), { nonce, userAgent: ua });

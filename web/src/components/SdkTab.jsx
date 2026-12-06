@@ -12,6 +12,7 @@ export function SdkTab({
   webhookTesting,
   webhookTestResult,
   onRotateKey,
+  onRotateWebhookSecret,
   notify
 }) {
   const isId = lang === 'id';
@@ -26,7 +27,10 @@ export function SdkTab({
   const webhookUrlId = useId();
 
   const siteKey = activeProject.siteKey || 'asterlyth_pk_...';
-  const displayedApiKey = showSecret ? activeProject.apiKey : 'asterlyth_live_••••••••••••••••••••••••';
+  const isApiKeyMasked = !activeProject.apiKey || activeProject.apiKey.includes('••••');
+  const isWebhookSecretUnavailable = !activeProject.webhookSecret;
+  const safeApiKey = isApiKeyMasked ? '<YOUR_API_KEY>' : activeProject.apiKey;
+  const displayedApiKey = isApiKeyMasked ? '<YOUR_API_KEY>' : (showSecret ? activeProject.apiKey : 'asterlyth_live_••••••••••••••••••••••••');
 
   const browserSnippet = `<script src="${origin}/sdk/asterlyth.js" defer></script>
 <!-- Drop inside your <form> (auto-fills input[name="asterlyth-token"]) -->
@@ -55,7 +59,7 @@ if (check.status === 'blocked') throw new Error('Blocked');
 // On user account deletion (UU PDP / GDPR / CCPA erasure):
 await asterlyth.deleteUser(user.id);`;
 
-  const realNodeSnippet = nodeSnippet.replace(displayedApiKey, activeProject.apiKey);
+  const realNodeSnippet = nodeSnippet.replace(displayedApiKey, safeApiKey);
 
   const curlSnippet = `# 1. Check API key health
 curl -H "Authorization: Bearer ${displayedApiKey}" \\
@@ -71,7 +75,7 @@ curl -X POST ${origin}/api/v1/siteverify \\
 curl -X DELETE ${origin}/api/v1/users/user_123 \\
   -H "Authorization: Bearer ${displayedApiKey}"`;
 
-  const realCurlSnippet = curlSnippet.replaceAll(displayedApiKey, activeProject.apiKey);
+  const realCurlSnippet = curlSnippet.replaceAll(displayedApiKey, safeApiKey);
 
   const hostedSnippet = `// 1. Backend creates a hosted session
 const session = await asterlyth.createSession({
@@ -122,7 +126,7 @@ Body:
 - If data.status === "review": require extra verification (e.g. email OTP / 2FA) or log for review.
 - If data.status === "passed": allow signup form to proceed.`;
 
-  const envBlock = `ASTERLYTH_BASE_URL=${origin}\nASTERLYTH_SITE_KEY=${siteKey}\nASTERLYTH_API_KEY=${activeProject.apiKey}`;
+  const envBlock = `ASTERLYTH_BASE_URL=${origin}\nASTERLYTH_SITE_KEY=${siteKey}\nASTERLYTH_API_KEY=${safeApiKey}`;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -173,27 +177,31 @@ Body:
               <input
                 id={apiKeyId}
                 readOnly
-                value={showSecret ? activeProject.apiKey : '••••••••••••••••••••••••••••••••'}
+                value={isApiKeyMasked ? (activeProject.apiKey || 'Hidden for security — rotate to generate a new secret') : (showSecret ? activeProject.apiKey : '••••••••••••••••••••••••••••••••')}
                 className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-md"
               />
-              <button
-                type="button"
-                aria-label={showSecret ? 'Hide API Key' : 'Reveal API Key'}
-                aria-pressed={showSecret}
-                onClick={() => setShowSecret(s => !s)}
-                title={showSecret ? 'Hide API Key' : 'Reveal API Key'}
-                className="px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
-              >
-                {showSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              </button>
-              <button
-                type="button"
-                aria-label="Copy API Key"
-                onClick={() => { navigator.clipboard?.writeText(activeProject.apiKey); notify('API Key copied'); }}
-                className="px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
-              >
-                <Copy className="w-3.5 h-3.5" />
-              </button>
+              {!isApiKeyMasked && (
+                <>
+                  <button
+                    type="button"
+                    aria-label={showSecret ? 'Hide API Key' : 'Reveal API Key'}
+                    aria-pressed={showSecret}
+                    onClick={() => setShowSecret(s => !s)}
+                    title={showSecret ? 'Hide API Key' : 'Reveal API Key'}
+                    className="px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+                  >
+                    {showSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Copy API Key"
+                    onClick={() => { navigator.clipboard?.writeText(activeProject.apiKey); notify('API Key copied'); }}
+                    className="px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={onRotateKey}
@@ -202,6 +210,11 @@ Body:
                 Rotate
               </button>
             </div>
+            {isApiKeyMasked && (
+              <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                Hidden for security — rotate to generate a new secret
+              </p>
+            )}
           </div>
 
           <details
@@ -222,25 +235,36 @@ Body:
                   <input
                     id={webhookSecretId}
                     readOnly
-                    value={showWebhookSecret ? activeProject.webhookSecret : '••••••••••••••••••••••••••••••••'}
+                    value={isWebhookSecretUnavailable ? 'Hidden for security — rotate to generate a new secret' : (showWebhookSecret ? activeProject.webhookSecret : '••••••••••••••••••••••••••••••••')}
                     className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-md"
                   />
+                  {!isWebhookSecretUnavailable && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={showWebhookSecret ? 'Hide Webhook Secret' : 'Reveal Webhook Secret'}
+                        aria-pressed={showWebhookSecret}
+                        onClick={() => setShowWebhookSecret(s => !s)}
+                        className="px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+                      >
+                        {showWebhookSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Copy Webhook Secret"
+                        onClick={() => { navigator.clipboard?.writeText(activeProject.webhookSecret); notify('Webhook secret copied'); }}
+                        className="px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
-                    aria-label={showWebhookSecret ? 'Hide Webhook Secret' : 'Reveal Webhook Secret'}
-                    aria-pressed={showWebhookSecret}
-                    onClick={() => setShowWebhookSecret(s => !s)}
-                    className="px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+                    onClick={onRotateWebhookSecret}
+                    className="px-2.5 py-1.5 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 rounded-md text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
                   >
-                    {showWebhookSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Copy Webhook Secret"
-                    onClick={() => { navigator.clipboard?.writeText(activeProject.webhookSecret); notify('Webhook secret copied'); }}
-                    className="px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
+                    Rotate
                   </button>
                 </div>
               </div>

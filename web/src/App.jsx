@@ -15,7 +15,8 @@ import {
   AuditLogModal,
   ConfirmDialog,
   NewProjectModal,
-  ProjectSettingsModal
+  ProjectSettingsModal,
+  SecretRevealModal
 } from './components/DashboardModals';
 import { ToastRegion } from './components/ToastRegion';
 
@@ -283,6 +284,7 @@ export default function App() {
                   webhookTesting={d.webhookTesting}
                   webhookTestResult={d.webhookTestResult}
                   onRotateKey={d.handleRotateKey}
+                  onRotateWebhookSecret={d.handleRotateWebhookSecret}
                   notify={d.notify}
                 />
               )}
@@ -349,6 +351,12 @@ export default function App() {
         onInspectIp={ip => { d.setSelectedLog(null); setTab('logs'); d.inspectIpAddress(ip); }}
         onAddWhitelist={d.handleAddWhitelist}
         onEraseUser={d.handleEraseUser}
+      />
+
+      <SecretRevealModal
+        config={d.secretReveal}
+        onClose={() => d.setSecretReveal(null)}
+        onCopy={d.notify}
       />
 
       <ConfirmDialog

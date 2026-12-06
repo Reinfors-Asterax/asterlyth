@@ -36,7 +36,8 @@ function getRuntime() {
     sessionSecret: config.sessionSecret,
     resendApiKey: config.resendApiKey,
     emailFrom: config.emailFrom,
-    allowRegistration: config.allowRegistration
+    allowRegistration: config.allowRegistration,
+    cronSecret: config.cronSecret
   });
 
   cachedApp = app;

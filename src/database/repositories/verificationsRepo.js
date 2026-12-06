@@ -3,6 +3,9 @@ const crypto = require('node:crypto');
 function createVerificationsRepo(db) {
   async function findCandidateRecords(siteId, excludeUserId, {
     deviceFingerprint,
+    hardwareHash,
+    renderHash,
+    networkHash,
     serverDeviceId,
     ipAddress,
     gpuHash,
@@ -24,6 +27,9 @@ function createVerificationsRepo(db) {
 
     addIdentifierMatch('server_device_id', serverDeviceId, legacyIdentifiers.serverDeviceId);
     addIdentifierMatch('device_fingerprint', deviceFingerprint, legacyIdentifiers.deviceFingerprint);
+    addIdentifierMatch('hardware_hash', hardwareHash);
+    addIdentifierMatch('render_hash', renderHash);
+    addIdentifierMatch('network_hash', networkHash);
     if (ipAddress) { clauses.push('ip_address = ?'); params.push(ipAddress); }
     addIdentifierMatch('gpu_hash', gpuHash, legacyIdentifiers.gpuHash);
     addIdentifierMatch('cpu_hash', cpuHash, legacyIdentifiers.cpuHash);
@@ -107,17 +113,23 @@ function createVerificationsRepo(db) {
     const verifiedAt = new Date().toISOString();
     const info = await db.execute(`
       INSERT INTO verifications (
-        site_id, user_id, ip_address, device_fingerprint,
+        site_id, user_id, ip_address, ip_subnet, asn, device_fingerprint,
+        hardware_hash, render_hash, network_hash,
         gpu_model, gpu_hash, cpu_hash, screen_res, cpu_cores, platform,
         audio_hash, webgl_caps, environment_hash, media_capabilities_hash,
         server_device_id, browser_signals_json, is_vpn, is_alt, is_mobile,
         matched_user_id, risk_score, risk_signals_json, status, outcome_reason, verified_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       entry.siteId,
       entry.userId,
       entry.ipAddress,
+      entry.ipSubnet || null,
+      entry.asn || null,
       entry.deviceFingerprint,
+      entry.hardwareHash || null,
+      entry.renderHash || null,
+      entry.networkHash || null,
       entry.gpuModel || null,
       entry.gpuHash || null,
       entry.cpuHash || null,
@@ -241,9 +253,9 @@ function createVerificationsRepo(db) {
     return db.queryOne(`SELECT * FROM whitelists WHERE site_id = ? AND (${checks.join(' OR ')}) LIMIT 1`, params);
   }
 
-  async function updateVerificationUserId(verificationId, userId) {
-    if (!verificationId || !userId) return;
-    await db.execute('UPDATE verifications SET user_id = ? WHERE id = ?', [String(userId), verificationId]);
+  async function updateVerificationUserId(siteId, verificationId, userId) {
+    if (!siteId || !verificationId || !userId) return;
+    await db.execute('UPDATE verifications SET user_id = ? WHERE id = ? AND site_id = ?', [String(userId), verificationId, siteId]);
   }
 
   async function deleteVerificationsByUser(siteId, userId, legacyUserId = null) {
@@ -275,12 +287,37 @@ function createVerificationsRepo(db) {
       } catch {}
       totalPurged += await purgeOldVerifications(site.id, retentionDays);
     }
+    totalPurged += await purgeOldVerifications('demo', 30);
     const expiredSessions = await db.execute('DELETE FROM verification_sessions WHERE expires_at < ?', [Date.now() - 24 * 60 * 60 * 1000]);
     return { verifications: totalPurged, sessions: expiredSessions.affectedRows };
   }
 
+  async function getSubnetAsnVelocity(siteId, { ipSubnet = null, asn = null, windowMinutes = 15 } = {}) {
+    const safeMinutes = Math.max(15, Math.min(60, Number(windowMinutes) || 15));
+    const cutoff = new Date(Date.now() - safeMinutes * 60_000).toISOString();
+    let subnetUsers = 0;
+    let asnUsers = 0;
+
+    if (ipSubnet) {
+      const row = await db.queryOne(
+        'SELECT COUNT(DISTINCT user_id) AS cnt FROM verifications WHERE site_id = ? AND ip_subnet = ? AND verified_at >= ?',
+        [siteId, ipSubnet, cutoff]
+      );
+      subnetUsers = Number(row?.cnt || 0);
+    }
+    if (asn) {
+      const row = await db.queryOne(
+        'SELECT COUNT(DISTINCT user_id) AS cnt FROM verifications WHERE site_id = ? AND asn = ? AND verified_at >= ?',
+        [siteId, asn, cutoff]
+      );
+      asnUsers = Number(row?.cnt || 0);
+    }
+    return { subnetUsers, asnUsers };
+  }
+
   return {
     findCandidateRecords,
+    getSubnetAsnVelocity,
     resolveMatchedUserRoot,
     backfillMatchedUserRoots,
     recordVerification,

@@ -48,10 +48,11 @@ function createSessionsRepo(db) {
   }
 
   async function updateSessionResult(sessionId, status, result) {
-    await db.execute(
-      'UPDATE verification_sessions SET status = ?, result_json = ? WHERE session_id = ?',
+    const res = await db.execute(
+      "UPDATE verification_sessions SET status = ?, result_json = ? WHERE session_id = ? AND status = 'pending'",
       [status, JSON.stringify(result), sessionId]
     );
+    return (res?.affectedRows ?? 0) > 0;
   }
 
   return {

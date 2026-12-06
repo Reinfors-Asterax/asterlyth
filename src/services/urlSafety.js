@@ -4,6 +4,8 @@
 //    to loopback, RFC1918, CGNAT, or cloud metadata (169.254.169.254) addresses.
 const dns = require('node:dns/promises');
 const net = require('node:net');
+const http = require('node:http');
+const https = require('node:https');
 
 function isBlockedIp(ip) {
   const clean = String(ip || '').trim().toLowerCase().replace(/^::ffff:/, '');
@@ -75,7 +77,7 @@ function validateWebhookUrlSyntax(rawUrl, { allowHttp = process.env.NODE_ENV !==
 }
 
 async function assertPublicWebhookDestination(rawUrl) {
-  const syntax = validateWebhookUrlSyntax(rawUrl, { allowHttp: true });
+  const syntax = validateWebhookUrlSyntax(rawUrl, { allowHttp: process.env.NODE_ENV !== 'production' });
   if (!syntax.ok || !syntax.url) {
     return { ok: false, error: syntax.error || 'Invalid webhook URL.' };
   }
@@ -85,7 +87,7 @@ async function assertPublicWebhookDestination(rawUrl) {
   if (net.isIP(host)) {
     return isBlockedIp(host)
       ? { ok: false, error: 'Blocked private or loopback IP.' }
-      : { ok: true, url: syntax.url };
+      : { ok: true, url: syntax.url, resolvedIp: host, family: net.isIP(host) };
   }
 
   try {
@@ -93,14 +95,81 @@ async function assertPublicWebhookDestination(rawUrl) {
     if (!records.length || records.some(r => isBlockedIp(r.address))) {
       return { ok: false, error: 'Webhook hostname resolved to a private or blocked IP address.' };
     }
-    return { ok: true, url: syntax.url };
+    const primary = records[0];
+    return {
+      ok: true,
+      url: syntax.url,
+      resolvedIp: primary.address,
+      family: primary.family || net.isIP(primary.address) || 4
+    };
   } catch {
     return { ok: false, error: 'Could not resolve webhook hostname.' };
   }
 }
 
+function pinnedFetch(targetUrl, options = {}, { resolvedIp, family } = {}) {
+  const parsed = new URL(targetUrl);
+  const isHttps = parsed.protocol === 'https:';
+  const transport = isHttps ? https : http;
+  const ipFamily = family || net.isIP(resolvedIp) || 4;
+  const agent = new transport.Agent({
+    keepAlive: false,
+    lookup: resolvedIp
+      ? (_hostname, _opts, cb) => cb(null, resolvedIp, ipFamily)
+      : undefined
+  });
+
+  return new Promise((resolve, reject) => {
+    const req = transport.request(
+      parsed,
+      {
+        method: options.method || 'GET',
+        headers: options.headers || {},
+        agent,
+        servername: isHttps ? parsed.hostname : undefined,
+        timeout: 8000
+      },
+      res => {
+        res.resume();
+        res.on('end', () => {
+          agent.destroy();
+          resolve({
+            ok: res.statusCode >= 200 && res.statusCode < 300,
+            status: res.statusCode || 0
+          });
+        });
+      }
+    );
+
+    if (options.signal) {
+      if (options.signal.aborted) {
+        agent.destroy();
+        req.destroy(options.signal.reason || new Error('Aborted'));
+        return reject(options.signal.reason || new Error('Aborted'));
+      }
+      options.signal.addEventListener('abort', () => {
+        agent.destroy();
+        req.destroy(options.signal.reason || new Error('Aborted'));
+      }, { once: true });
+    }
+
+    req.on('timeout', () => {
+      agent.destroy();
+      req.destroy(new Error('Request timed out'));
+    });
+    req.on('error', err => {
+      agent.destroy();
+      reject(err);
+    });
+
+    if (options.body) req.write(options.body);
+    req.end();
+  });
+}
+
 module.exports = {
   isBlockedIp,
   validateWebhookUrlSyntax,
-  assertPublicWebhookDestination
+  assertPublicWebhookDestination,
+  pinnedFetch
 };

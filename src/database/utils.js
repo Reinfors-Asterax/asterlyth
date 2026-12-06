@@ -45,18 +45,27 @@ function generateWebhookSecret() {
   return `whsec_${crypto.randomBytes(20).toString('hex')}`;
 }
 
-function formatApiKeyRow(row) {
+function maskApiKey(key) {
+  const raw = String(key || '');
+  if (!raw) return '';
+  if (raw.length <= 16) return `${raw.slice(0, 4)}••••`;
+  return `${raw.slice(0, 15)}••••${raw.slice(-4)}`;
+}
+
+function formatApiKeyRow(row, { includeSecrets = false } = {}) {
   if (!row) return null;
   return {
     id: row.id,
     developerId: row.developer_id || null,
     siteName: row.site_name,
-    apiKey: row.api_key,
+    apiKey: includeSecrets ? row.api_key : maskApiKey(row.api_key),
     siteKey: row.site_key || null,
     webhookUrl: row.webhook_url,
-    webhookSecret: row.webhook_secret,
+    hasWebhookSecret: Boolean(row.webhook_secret),
+    webhookSecret: includeSecrets ? row.webhook_secret : null,
     settings: safeJsonParse(row.settings_json, {}),
     status: row.status,
+    revokedBy: row.revoked_by || null,
     createdAt: row.created_at
   };
 }

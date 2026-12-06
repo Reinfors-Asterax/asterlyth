@@ -122,6 +122,14 @@ function createDevelopersRepo(db) {
     return findDeveloperById(id);
   }
 
+  async function prunePasswordResetTokens(now = Date.now()) {
+    const res = await db.execute(
+      'DELETE FROM password_reset_tokens WHERE expires_at < ? OR used_at IS NOT NULL',
+      [now]
+    );
+    return res?.affectedRows ?? 0;
+  }
+
   return {
     createDeveloper,
     authenticateDeveloper,
@@ -129,6 +137,7 @@ function createDevelopersRepo(db) {
     findDeveloperByEmail,
     createPasswordResetToken,
     consumePasswordResetToken,
+    prunePasswordResetTokens,
     updateDeveloperProfile,
     changeDeveloperPassword
   };

@@ -225,7 +225,7 @@
           ctx.fillStyle = '#173b72';
           ctx.fillRect(3, 4, 67, 29);
           ctx.fillStyle = '#f1c40f';
-          ctx.fillText(`Asterlyth ${challenge.slice(0, 8)} \u2603 \ud83d\udd12`, 11, 33);
+          ctx.fillText('Asterlyth \u2603 \ud83d\udd12', 11, 33);
           return digest(canvas.toDataURL());
         };
         firstCanvasHash = await renderCanvas();
@@ -280,7 +280,7 @@
   }
 
   async function getAudio() {
-    try {
+    const renderSample = async () => {
       const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
       if (!Offline) return 'no_audio';
       const context = new Offline(1, 44100, 44100);
@@ -300,8 +300,14 @@
       let value = 0;
       for (let idx = 4500; idx < 5000; idx += 1) value += Math.abs(samples[idx]);
       return value.toFixed(5);
+    };
+    try {
+      const first = await renderSample();
+      if (first === 'no_audio') return { value: 'no_audio', unstable: false };
+      const second = await renderSample();
+      return { value: first, unstable: first !== second };
     } catch {
-      return 'audio_error';
+      return { value: 'audio_error', unstable: false };
     }
   }
 
@@ -355,12 +361,19 @@
     await yieldToBrowser();
     const { gpu, glCaps: gl, webgl } = getWebGlSnapshot();
     await yieldToBrowser();
-    const integrityReasons = inspectApiIntegrity();
+    const apiIntegrityReasons = inspectApiIntegrity();
+    const audioResult = await getAudio();
+    const audio = audioResult.value;
+    const integrityReasons = [...new Set([
+      ...runtime.reasons,
+      ...apiIntegrityReasons,
+      ...(audioResult.unstable ? ['audio_unstable'] : [])
+    ])].sort();
     const integrityState = integrityReasons.length ? `tampered:${integrityReasons.join(',')}` : 'ok';
-    const audio = await getAudio();
     const cpu = navigator.hardwareConcurrency || 0;
     const platform = navigator.platform || '';
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown_tz';
+    const tzOffset = new Date().getTimezoneOffset();
     const env = `ENV:${timezone}|LANG:${navigator.language || ''}|LANGS:${(navigator.languages || []).join(',')}|MEM:${navigator.deviceMemory || 0}|DEPTH:${screen.colorDepth || 0}|PIXEL:${window.devicePixelRatio || 1}|COOKIE:${navigator.cookieEnabled ? 1 : 0}`;
 
     let mediaHash = '';
@@ -373,9 +386,13 @@
     }
 
     const hardware = await digest(`GPU:[${gpu}]|RAWGL:[${webgl.renderer}]|GL:[${gl}]|CPU:[${cpu}]|PLAT:[${platform.toLowerCase()}]|TZ:[${timezone}]|FONTS:[${runtime.fontProfile}]|CANVAS:[${runtime.canvasHash}]`);
+    const hardwareHash = await digest(`HW:${gpu}|${webgl.renderer}|${gl}|${cpu}|${platform.toLowerCase()}`);
+    const renderHash = await digest(`RND:${runtime.canvasHash}|${audio}|${runtime.fontProfile}`);
 
     return {
       fp: `hw_${hardware.slice(0, 20)}`,
+      hardware_hash: hardwareHash,
+      render_hash: renderHash,
       gpu,
       gpu_hash: `gpu_${(await digest(`GPU:${gpu}`)).slice(0, 16)}`,
       cpu_hash: `cpu_${(await digest(`CPU:${cpu}|GL:${gl}|AUDIO:${audio}`)).slice(0, 16)}`,
@@ -392,6 +409,8 @@
       timing_jitter: runtime.timingJitter.toFixed(4),
       signal_version: '2',
       env_hash: await digest(env),
+      tz: timezone,
+      tz_offset: tzOffset,
       media_hash: mediaHash,
       integrity_state: integrityState,
       integrity_hash: await digest(`${nonce}|${integrityState}`),

@@ -7,21 +7,33 @@
 // Nonces and vtk_ tokens are HMAC-signed so any serverless instance can validate them,
 // while db.claimOneTimeToken() prevents replay across cold starts.
 const crypto = require('node:crypto');
-const { validateBrowserSignals, findHighestRisk } = require('./browserSignalValidation');
-const { assertPublicWebhookDestination } = require('./urlSafety');
+const { validateBrowserSignals, findHighestRisk, getSubnetPrefix, checkTimezoneConsistency, checkPowSolveTiming } = require('./browserSignalValidation');
+const { assertPublicWebhookDestination, pinnedFetch } = require('./urlSafety');
 
 const NONCE_TTL_MS = 5 * 60 * 1000;
 const TOKEN_TTL_MS = 10 * 60 * 1000;
 
 function maskIpAddress(ip = '') {
-  const s = String(ip || '');
+  const s = String(ip || '').trim().replace(/^::ffff:/i, '');
   if (s.includes('.')) {
     const parts = s.split('.');
     if (parts.length === 4) return `${parts[0]}.${parts[1]}.${parts[2]}.0`;
   }
   if (s.includes(':')) {
+    const halves = s.toLowerCase().split('::');
+    if (halves.length <= 2) {
+      const left = halves[0] ? halves[0].split(':') : [];
+      const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+      const missing = 8 - (left.length + right.length);
+      const full = halves.length === 2 && missing >= 0
+        ? [...left, ...Array(missing).fill('0'), ...right]
+        : left;
+      if (full.length === 8 && full.every(h => /^[0-9a-f]{1,4}$/.test(h))) {
+        return `${full.slice(0, 4).map(h => h.padStart(4, '0')).join(':')}::*`;
+      }
+    }
     const parts = s.split(':');
-    return `${parts.slice(0, 3).join(':')}::*`;
+    return `${parts.slice(0, 4).join(':')}::*`;
   }
   return s;
 }
@@ -52,6 +64,26 @@ function detectMobileHardware(gpu = '', platform = '', userAgent = '', isMobileF
 
 function deriveSubkey(masterSecret, purpose) {
   return crypto.createHmac('sha256', masterSecret).update(`asterlyth-key-v1:${purpose}`).digest();
+}
+
+function isOriginAllowed(originHeader, allowedOrigins) {
+  if (!Array.isArray(allowedOrigins) || allowedOrigins.length === 0) return true;
+  if (!originHeader) return true;
+  let host = '';
+  try {
+    host = new URL(originHeader).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  const hostname = host.split(':')[0];
+  return allowedOrigins.some(pattern => {
+    const clean = String(pattern || '').toLowerCase();
+    if (clean.startsWith('*.')) {
+      const suffix = clean.slice(2);
+      return hostname === suffix || hostname.endsWith(`.${suffix}`);
+    }
+    return host === clean || hostname === clean;
+  });
 }
 
 function createVerificationService({
@@ -148,12 +180,13 @@ function createVerificationService({
     return true;
   }
 
-  function createChallengeContext({ sessionId = null, userAgent = '', existingDeviceId = null, apiKeyRecord = null, session = null } = {}) {
+  function createChallengeContext({ sessionId = null, userAgent = '', existingDeviceId = null, apiKeyRecord = null, session = null, velocityBoost = 0 } = {}) {
     const jti = crypto.randomBytes(12).toString('base64url');
     const siteSettings = apiKeyRecord?.settings || {};
     const sessionPolicy = session?.policy || {};
     const powEnabled = sessionPolicy.powEnabled ?? siteSettings.powEnabled ?? true;
-    const effectiveDifficulty = Math.max(1, Math.min(6, Number(sessionPolicy.powDifficulty ?? siteSettings.powDifficulty ?? powDifficulty)));
+    const baseDifficulty = Number(sessionPolicy.powDifficulty ?? siteSettings.powDifficulty ?? powDifficulty);
+    const effectiveDifficulty = Math.max(1, Math.min(6, baseDifficulty + Math.max(0, Number(velocityBoost) || 0)));
     const powChallenge = powEnabled ? crypto.randomBytes(16).toString('hex') : null;
     const serverDeviceId = existingDeviceId || crypto.randomBytes(24).toString('base64url');
     const issuedAt = Date.now();
@@ -201,13 +234,12 @@ function createVerificationService({
       };
       if (signature) headers['X-ASTERLYTH-Signature'] = signature;
 
-      const res = await fetch(check.url, {
+      const res = await pinnedFetch(check.url, {
         method: 'POST',
         headers,
         body: payloadString,
-        redirect: 'manual',
         signal: AbortSignal.timeout(8000)
-      });
+      }, { resolvedIp: check.resolvedIp, family: check.family });
       return { sent: true, status: res.status, ok: res.ok };
     } catch (err) {
       return { sent: false, error: err.message };
@@ -242,17 +274,22 @@ function createVerificationService({
       return { valid: false, error: 'Verification token has expired.' };
     }
 
+    const cleanUserId = userId ? pseudonymizeUserId(apiKeyId, cleanSignal(userId, 128)) : '';
+    const isAnonUnbound = entry.sessionId === null && String(entry.userId || '').startsWith('anon_');
+    if (cleanUserId && cleanUserId !== entry.userId && !isAnonUnbound) {
+      return { valid: false, error: 'Verification token does not belong to this user.' };
+    }
+
     const claimed = await claimAtomicOnce(`vtk:${entry.jti}`, entry.jti, entry.exp, consumedTokenIds);
     if (!claimed) {
       return { valid: false, error: 'Verification token has already been used.' };
     }
 
     let finalUserId = entry.userId;
-    const cleanUserId = userId ? pseudonymizeUserId(apiKeyId, cleanSignal(userId, 128)) : '';
-    if (cleanUserId && cleanUserId !== entry.userId) {
+    if (cleanUserId && cleanUserId !== entry.userId && isAnonUnbound) {
       finalUserId = cleanUserId;
       if (entry.verificationId && typeof db.updateVerificationUserId === 'function') {
-        await db.updateVerificationUserId(entry.verificationId, cleanUserId);
+        await db.updateVerificationUserId(apiKeyId, entry.verificationId, cleanUserId);
       }
       if (entry.result) entry.result.userId = cleanUserId;
     }
@@ -278,9 +315,14 @@ function createVerificationService({
     params = {},
     userAgent = '',
     clientHintPlatform = '',
+    clientHintUa = '',
+    clientHintMobile = '',
+    acceptLanguage = '',
     ipAddress = '127.0.0.1',
-    cookieDeviceId = null
+    cookieDeviceId = null,
+    origin = ''
   }) {
+    ipAddress = String(ipAddress || '127.0.0.1').trim().replace(/^::ffff:/i, '') || '127.0.0.1';
     const nonce = cleanSignal(params.csrf_nonce, 2048);
     const nonceData = verifyDomainToken(nonce, challengeNonceKey, 'nonce');
     if (!nonceData || !nonceData.jti) {
@@ -339,8 +381,10 @@ function createVerificationService({
       apiKeyRecord = await db.findApiKeyById(session.apiKeyId);
     } else if (nonceData.apiKeyId) {
       apiKeyRecord = await db.findApiKeyById(nonceData.apiKeyId);
-    } else if (params.siteKey) {
-      apiKeyRecord = await db.findApiKeyBySiteKey(cleanSignal(params.siteKey, 128));
+    }
+
+    if (apiKeyRecord && origin && !isOriginAllowed(origin, apiKeyRecord.settings?.allowedOrigins)) {
+      return { httpStatus: 403, success: false, code: 'ORIGIN_NOT_ALLOWED', error: 'Origin is not in this project allowlist.' };
     }
 
     const siteSettings = apiKeyRecord?.settings || {};
@@ -364,6 +408,9 @@ function createVerificationService({
       nonce,
       userAgent,
       clientHintPlatform,
+      clientHintUa,
+      clientHintMobile,
+      acceptLanguage,
       weights: customWeights
     });
     if (!signalValidation.valid) {
@@ -385,6 +432,8 @@ function createVerificationService({
     const audio = cleanSignal(params.audio, 100);
     const gl = cleanSignal(params.gl, 200);
     const rawEnvironmentHash = cleanSignal(params.env_hash, 64);
+    const rawHardwareHash = cleanSignal(params.hardware_hash, 64);
+    const rawRenderHash = cleanSignal(params.render_hash, 64);
     const rawMediaCapabilitiesHash = cleanSignal(params.media_hash, 64);
     const webrtcIp = cleanSignal(params.webrtc_ip, 45);
     const rawDeviceFingerprint = cleanSignal(params.fp, 100, 'unknown');
@@ -412,14 +461,21 @@ function createVerificationService({
     const gpuHash = scopeIdentifier(siteId, 'gpu-hash', rawGpuHash);
     const cpuHash = scopeIdentifier(siteId, 'cpu-hash', rawCpuHash);
     const environmentHash = scopeIdentifier(siteId, 'environment-hash', rawEnvironmentHash);
+    const hardwareHash = rawHardwareHash ? scopeIdentifier(siteId, 'hardware-hash', rawHardwareHash) : '';
+    const renderHash = rawRenderHash ? scopeIdentifier(siteId, 'render-hash', rawRenderHash) : '';
     const mediaCapabilitiesHash = scopeIdentifier(siteId, 'media-capabilities-hash', rawMediaCapabilitiesHash);
     const webglCaps = scopeIdentifier(siteId, 'webgl-caps', gl);
 
     // 8. VPN / Proxy / Tor / Datacenter check
+    const allowExternalIpLookup = siteSettings.allowExternalIpLookup !== undefined
+      ? Boolean(siteSettings.allowExternalIpLookup)
+      : Boolean(process.env.ASTERAX_IP_API_URL);
     const vpnResult = typeof checkVpn.inspect === 'function'
-      ? await checkVpn.inspect(ipAddress, { webrtcIp, proxycheckMode: siteSettings.allowExternalIpLookup ? 'network' : 'cache-only', offlineOnly: !siteSettings.allowExternalIpLookup })
-      : await checkVpn(ipAddress, { webrtcIp, proxycheckMode: siteSettings.allowExternalIpLookup ? 'network' : 'cache-only', offlineOnly: !siteSettings.allowExternalIpLookup });
+      ? await checkVpn.inspect(ipAddress, { webrtcIp, proxycheckMode: allowExternalIpLookup ? 'network' : 'cache-only', offlineOnly: !allowExternalIpLookup })
+      : await checkVpn(ipAddress, { webrtcIp, proxycheckMode: allowExternalIpLookup ? 'network' : 'cache-only', offlineOnly: !allowExternalIpLookup });
     const isVpn = Boolean(typeof vpnResult === 'object' ? (vpnResult?.blocked ?? vpnResult?.isVpn ?? vpnResult?.vpn) : vpnResult);
+    const subnetPrefix = getSubnetPrefix(ipAddress);
+    const networkHash = subnetPrefix ? scopeIdentifier(siteId, 'network-hash', `${subnetPrefix}|${vpnResult?.asn || ''}`) : '';
 
     const legacyIdentifiers = {
       deviceFingerprint: rawDeviceFingerprint,
@@ -433,6 +489,9 @@ function createVerificationService({
 
     const candidates = await db.findCandidateRecords(siteId, userId, {
       deviceFingerprint,
+      hardwareHash,
+      renderHash,
+      networkHash,
       serverDeviceId,
       ipAddress,
       gpuHash,
@@ -446,6 +505,9 @@ function createVerificationService({
     const highestMatch = findHighestRisk({
       serverDeviceId: effectiveDeviceId,
       deviceFingerprint,
+      hardwareHash,
+      renderHash,
+      networkHash,
       gpuHash,
       cpuHash,
       webglCaps,
@@ -460,9 +522,69 @@ function createVerificationService({
     });
 
     const collisionScore = highestMatch ? highestMatch.score : 0;
-    const totalRiskScore = Math.min(100, collisionScore + signalValidation.riskScore);
+    const tzSignals = checkTimezoneConsistency(params, typeof vpnResult === 'object' ? vpnResult : null, customWeights)
+      .filter(s => s.code === 'timezone_ip_mismatch');
+    const tzRiskScore = tzSignals.reduce((sum, s) => sum + s.points, 0);
+
+    const velocitySignals = [];
+    if (typeof db.getSubnetAsnVelocity === 'function' && (subnetPrefix || vpnResult?.asn)) {
+      const { subnetUsers, asnUsers } = await db.getSubnetAsnVelocity(siteId, {
+        ipSubnet: subnetPrefix || null,
+        asn: vpnResult?.asn || null,
+        windowMinutes: 15
+      });
+      if (subnetUsers >= 5 || asnUsers >= 5) {
+        const carrierPattern = /\b(telkomsel|telekomunikasi|hutchison|axiata|indosat|xl|xlsmart|smartfren|three|tri|axis|by\.u|biznet|eka mas republik|myrepublic|verizon|t-mobile|at&t|vodafone|orange|telefonica|docomo|softbank|kddi|airtel|jio|comcast|charter|cox|mobile|cellular|wireless|telecom)\b/i;
+        const isCarrierAsn = Boolean(vpnResult?.isCgnat) || carrierPattern.test(`${vpnResult?.provider || ''} ${vpnResult?.organisation || ''}`);
+        const hasSecondarySignal = Boolean(highestMatch) && collisionScore >= 30;
+        if (isCarrierAsn) {
+          if (subnetUsers >= 10 || asnUsers >= 25) {
+            velocitySignals.push({
+              points: 10,
+              code: 'subnet_velocity_carrier',
+              label: 'High subnet/ASN velocity on carrier/CGNAT network (review only)'
+            });
+          }
+        } else if (hasSecondarySignal) {
+          velocitySignals.push({
+            points: 20,
+            code: 'subnet_asn_velocity',
+            label: 'High distinct-user burst on subnet/ASN with secondary device signal'
+          });
+        } else {
+          velocitySignals.push({
+            points: 10,
+            code: 'subnet_asn_velocity',
+            label: 'Elevated distinct-user burst on subnet/ASN'
+          });
+        }
+      }
+    }
+    const velocityRiskScore = velocitySignals.reduce((sum, s) => sum + s.points, 0);
+
+    const powTimingSignals = nonceData.powChallenge
+      ? checkPowSolveTiming({
+          powDifficulty: nonceData.powDifficulty || 4,
+          powSolution: params.pow_solution,
+          solveMs: Date.now() - Number(nonceData.iat || Date.now()),
+          cpuCores: params.cpu,
+          weights: customWeights
+        })
+      : [];
+    const powTimingRiskScore = powTimingSignals.reduce((sum, s) => sum + s.points, 0);
+
+    const softProxySignals = vpnResult?.isSoftProxy
+      ? [{ points: 25, code: 'soft_proxy', label: 'Low-risk proxy / WARP detected' }]
+      : [];
+    const softProxyRiskScore = softProxySignals.reduce((sum, s) => sum + s.points, 0);
+
+    const totalRiskScore = Math.min(100, collisionScore + signalValidation.riskScore + tzRiskScore + velocityRiskScore + powTimingRiskScore + softProxyRiskScore);
     const combinedSignals = [
       ...signalValidation.riskSignals.map(s => ({ points: s.points, label: s.label, code: s.code })),
+      ...tzSignals,
+      ...velocitySignals,
+      ...powTimingSignals,
+      ...softProxySignals,
       ...(highestMatch ? highestMatch.signals.map(s => ({ points: s.points, label: s.label, code: 'device_collision' })) : [])
     ];
 
@@ -527,7 +649,12 @@ function createVerificationService({
       siteId,
       userId,
       ipAddress: storedIp,
+      ipSubnet: subnetPrefix || null,
+      asn: vpnResult?.asn || null,
       deviceFingerprint,
+      hardwareHash: hardwareHash || null,
+      renderHash: renderHash || null,
+      networkHash: networkHash || null,
       gpuModel: siteSettings.storeDetailedSignals ? gpu : null,
       gpuHash,
       cpuHash,
@@ -569,6 +696,18 @@ function createVerificationService({
       completedAt: new Date().toISOString()
     };
 
+    if (session && apiKeyRecord) {
+      const updated = await db.updateSessionResult(session.sessionId, status, resultPayload);
+      if (!updated) {
+        return {
+          httpStatus: 409,
+          success: false,
+          code: 'SESSION_ALREADY_COMPLETED',
+          error: 'Verification session has already been completed.'
+        };
+      }
+    }
+
     let verificationToken = null;
     if (apiKeyRecord) {
       verificationToken = issueVerificationToken({
@@ -580,16 +719,15 @@ function createVerificationService({
       });
     }
 
-    if (session && apiKeyRecord) {
-      await db.updateSessionResult(session.sessionId, status, resultPayload);
-
-      if (apiKeyRecord.webhookUrl) {
-        dispatchWebhook(apiKeyRecord.webhookUrl, apiKeyRecord.webhookSecret, {
-          event: 'verification.completed',
-          ...resultPayload,
-          metadata: session.metadata || {}
-        }).catch(() => {});
-      }
+    if (session && apiKeyRecord && apiKeyRecord.webhookUrl) {
+      const secretRecord = typeof db.findApiKeyById === 'function'
+        ? await db.findApiKeyById(apiKeyRecord.id, { includeSecrets: true })
+        : apiKeyRecord;
+      dispatchWebhook(apiKeyRecord.webhookUrl, secretRecord?.webhookSecret || apiKeyRecord.webhookSecret, {
+        event: 'verification.completed',
+        ...resultPayload,
+        metadata: session.metadata || {}
+      }).catch(() => {});
     }
 
     return {
