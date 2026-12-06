@@ -146,7 +146,7 @@ export default function App() {
               className="inline-flex items-center gap-1.5 min-h-9 px-3.5 py-1.5 rounded-[8px] bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white text-[#faf7f2] dark:text-[#141210] text-xs font-medium transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-              <span>{lang === 'id' ? 'Situs Baru' : 'New Website'}</span>
+              <span>{lang === 'id' ? 'Proyek Baru' : 'New Project'}</span>
             </button>
           </div>
         </header>
