@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, Lock, XCircle } from 'lucide-
 import { useLanguage } from '../lib/i18n';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { BrandLogo } from '../components/BrandLogo';
+import { CheckBadge } from '../components/ui/CheckBadge';
 import '../../../sdk/browser/asterlyth.js';
 
 export default function VerifyPage() {
@@ -131,12 +132,11 @@ export default function VerifyPage() {
         {stage !== 'done' && (
           <>
             <label className="flex items-start gap-2.5 text-xs text-[#574f45] dark:text-[#b8afa2] mb-5 cursor-pointer">
-              <input
-                type="checkbox"
+              <CheckBadge
                 checked={consent}
                 disabled={stage === 'submitting'}
                 onChange={e => setConsent(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-[#156946] dark:accent-[#4cc38a]"
+                className="mt-0.5"
               />
               <span>{v.consent}</span>
             </label>

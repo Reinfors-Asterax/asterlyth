@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { KeyRound, Trash2, UserPlus, Users } from 'lucide-react';
 import { TRANSLATIONS } from '../lib/i18n';
+import { CustomSelect } from './ui/CustomSelect';
+import { CheckBadge } from './ui/CheckBadge';
 
 const SCOPE_OPTIONS = [
-  { id: '*', key: 'scopeFull' },
-  { id: 'live_verify', key: 'scopeLiveVerify' },
-  { id: 'read_only_analytics', key: 'scopeAnalytics' },
-  { id: 'erasure_only', key: 'scopeErasure' }
+  { id: '*', key: 'scopeFull', descKey: 'scopeFullDesc' },
+  { id: 'live_verify', key: 'scopeLiveVerify', descKey: 'scopeLiveVerifyDesc' },
+  { id: 'read_only_analytics', key: 'scopeAnalytics', descKey: 'scopeAnalyticsDesc' },
+  { id: 'erasure_only', key: 'scopeErasure', descKey: 'scopeErasureDesc' }
 ];
 
 export function TeamAndScopesCard({ lang = 'en', activeProject, notify }) {
@@ -178,25 +180,31 @@ export function TeamAndScopesCard({ lang = 'en', activeProject, notify }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {SCOPE_OPTIONS.map(opt => {
             const active = scopes.includes(opt.id);
+            const fullEnabled = scopes.includes('*');
+            const dimmed = fullEnabled && opt.id !== '*';
             return (
               <label
                 key={opt.id}
-                className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs transition-colors ${
+                className={`flex items-start gap-2.5 p-2.5 rounded-lg border text-xs transition-colors ${
                   isOwner ? 'cursor-pointer' : 'opacity-70 cursor-not-allowed'
                 } ${
+                  dimmed ? 'opacity-50 ' : ''
+                }${
                   active
-                    ? 'border-[#156946]/40 dark:border-[#4cc38a]/40 bg-[#156946]/8 dark:bg-[#4cc38a]/10 text-[#1c1814] dark:text-[#f3ede2]'
+                    ? 'border-emerald-500/40 bg-emerald-500/8 text-[#1c1814] dark:text-[#f3ede2]'
                     : 'border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#faf7f2] dark:bg-[#141210] text-[#574f45] dark:text-[#b8afa2]'
                 }`}
               >
-                <input
-                  type="checkbox"
-                  disabled={!isOwner}
+                <CheckBadge
                   checked={active}
+                  disabled={!isOwner}
                   onChange={() => toggleScope(opt.id)}
-                  className="accent-[#156946]"
+                  className="mt-0.5"
                 />
-                <span className="font-mono text-[11px]">{copy[opt.key]}</span>
+                <div className="min-w-0">
+                  <div className="font-mono text-[11px] font-medium text-[#1c1814] dark:text-[#f3ede2]">{copy[opt.key]}</div>
+                  <div className="text-[11px] text-[#635b50] dark:text-[#948b7e] leading-snug mt-0.5">{copy[opt.descKey]}</div>
+                </div>
               </label>
             );
           })}
@@ -227,29 +235,29 @@ export function TeamAndScopesCard({ lang = 'en', activeProject, notify }) {
         </p>
 
         {isOwner && (
-          <form onSubmit={handleInviteMember} className="flex flex-wrap gap-2">
+          <form onSubmit={handleInviteMember} className="grid grid-cols-1 sm:grid-cols-[1fr_140px_auto] gap-2 items-center">
             <input
               type="email"
               required
               value={inviteEmail}
               onChange={e => setInviteEmail(e.target.value)}
               placeholder={copy.emailPlaceholder}
-              className="flex-1 min-w-40 px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-[#1c1814]/15 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-lg"
+              className="w-full min-w-0 h-9 px-3 text-xs bg-white dark:bg-zinc-900 border border-[#1c1814]/15 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-lg"
             />
-            <select
+            <CustomSelect
               value={inviteRole}
-              onChange={e => setInviteRole(e.target.value)}
+              onChange={setInviteRole}
               aria-label={copy.roleLabel}
-              className="px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-[#1c1814]/15 dark:border-[#f3ede2]/15 text-[#1c1814] dark:text-[#f3ede2] rounded-lg"
-            >
-              <option value="viewer">{copy.roleViewer}</option>
-              <option value="developer">{copy.roleDeveloper}</option>
-              <option value="owner">{copy.roleOwner}</option>
-            </select>
+              options={[
+                { value: 'viewer', label: copy.roleViewer },
+                { value: 'developer', label: copy.roleDeveloper },
+                { value: 'owner', label: copy.roleOwner }
+              ]}
+            />
             <button
               type="submit"
               disabled={inviteBusy}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               <UserPlus className="w-3.5 h-3.5" />
               {copy.addMember}
@@ -278,16 +286,17 @@ export function TeamAndScopesCard({ lang = 'en', activeProject, notify }) {
                     </span>
                   ) : (
                     <>
-                      <select
+                      <CustomSelect
                         value={m.role}
-                        onChange={e => handleChangeMemberRole(m.id, e.target.value)}
+                        onChange={val => handleChangeMemberRole(m.id, val)}
                         aria-label={`Role for ${m.email || m.name}`}
-                        className="px-2 py-1 text-[11px] bg-white dark:bg-zinc-900 border border-[#1c1814]/15 dark:border-[#f3ede2]/15 rounded-md"
-                      >
-                        <option value="viewer">{copy.roleViewer}</option>
-                        <option value="developer">{copy.roleDeveloper}</option>
-                        <option value="owner">{copy.roleOwner}</option>
-                      </select>
+                        className="w-32"
+                        options={[
+                          { value: 'viewer', label: copy.roleViewer },
+                          { value: 'developer', label: copy.roleDeveloper },
+                          { value: 'owner', label: copy.roleOwner }
+                        ]}
+                      />
                       <button
                         type="button"
                         onClick={() => handleRemoveMember(m.id)}

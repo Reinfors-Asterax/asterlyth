@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { formatDate } from './adminApi';
+import { CustomSelect } from '../ui/CustomSelect';
 
 export function AllowlistPanel({
   copy = {},
@@ -45,16 +46,18 @@ export function AllowlistPanel({
         </div>
 
         <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-          <select
-            value={entryType}
-            onChange={e => setEntryType(e.target.value)}
-            aria-label={copy.typeLabel || 'Entry type'}
-            className="sm:col-span-2 h-9 px-2.5 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#141210] text-xs"
-          >
-            <option value="domain">{copy.typeDomain || 'domain'}</option>
-            <option value="email">{copy.typeEmail || 'email'}</option>
-            <option value="ip">{copy.typeIp || 'ip'}</option>
-          </select>
+          <div className="sm:col-span-2">
+            <CustomSelect
+              value={entryType}
+              onChange={setEntryType}
+              aria-label={copy.typeLabel || 'Entry type'}
+              options={[
+                { value: 'domain', label: copy.typeDomain || 'Domain' },
+                { value: 'email', label: copy.typeEmail || 'Email' },
+                { value: 'ip', label: copy.typeIp || 'IP' }
+              ]}
+            />
+          </div>
           <input
             type="text"
             required
