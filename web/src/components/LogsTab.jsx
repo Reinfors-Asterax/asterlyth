@@ -45,6 +45,7 @@ export function LogsTab({
 }) {
   const [revealIps, setRevealIps] = useState(false);
   const [copiedKey, setCopiedKey] = useState('');
+  const [expandedGroups, setExpandedGroups] = useState(() => new Set());
   const [sortState, setSortState] = useState({ key: 'verified_at', direction: 'descending' });
   const [sortAnnouncement, setSortAnnouncement] = useState('');
   const copyValue = async (key, value) => {
@@ -72,6 +73,37 @@ export function LogsTab({
     const result = sortState.direction === 'ascending' ? left - right : right - left;
     return result || Number(b.id || 0) - Number(a.id || 0);
   }), [filteredLogs, sortState]);
+  const groupedLogs = useMemo(() => {
+    const WINDOW_MS = 10 * 60 * 1000;
+    const groups = [];
+    for (const row of sortedLogs) {
+      const ts = Date.parse(row.verified_at || '') || 0;
+      const prev = groups[groups.length - 1];
+      const sameKey = prev &&
+        prev.lead.user_id === row.user_id &&
+        prev.lead.status === row.status &&
+        (prev.lead.matched_user_id || '') === (row.matched_user_id || '') &&
+        prev.lead.ip_address === row.ip_address &&
+        Boolean(prev.lead.is_vpn) === Boolean(row.is_vpn) &&
+        Boolean(prev.lead.is_alt) === Boolean(row.is_alt) &&
+        Boolean(prev.lead.is_mobile) === Boolean(row.is_mobile);
+      if (sameKey && Math.abs(prev.lastTs - ts) <= WINDOW_MS) {
+        prev.items.push(row);
+        prev.lastTs = ts;
+      } else {
+        groups.push({ lead: row, items: [row], lastTs: ts });
+      }
+    }
+    return groups;
+  }, [sortedLogs]);
+  const toggleGroup = id => {
+    setExpandedGroups(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
   const advancedFilterCount = Number(logFilters.minRiskScore !== 'all') + Number(Boolean(logFilters.from)) + Number(Boolean(logFilters.to));
   const hasActiveFilters = Boolean(userFilter.trim()) || statusFilter !== 'all' || logFilters.flag !== 'all' || advancedFilterCount > 0;
   const refreshLogs = (status = statusFilter, filters = logFilters, search = userFilter) => {
@@ -219,14 +251,16 @@ export function LogsTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
-              {sortedLogs.length === 0 ? (
+              {groupedLogs.length === 0 ? (
                 <tr>
                   <td colSpan="8" className="py-10 text-center text-[#635b50] dark:text-[#948b7e]">
                     <p>{isId ? 'Tidak ada catatan verifikasi yang cocok dengan filter ini.' : 'No verification records match these filters.'}</p>
                     {hasActiveFilters && <button type="button" onClick={clearFilters} className="mt-2 min-h-9 px-3 text-xs font-medium underline underline-offset-2 cursor-pointer">{isId ? 'Hapus filter' : 'Clear filters'}</button>}
                   </td>
                 </tr>
-              ) : sortedLogs.map(row => {
+              ) : groupedLogs.map(group => {
+                const row = group.lead;
+                const isExpanded = expandedGroups.has(row.id);
                 const dotColor =
                   row.status === 'passed'
                     ? 'bg-[#156946] dark:bg-[#4cc38a]'
@@ -306,8 +340,27 @@ export function LogsTab({
                         </span>
                       ) : '—'}
                     </td>
-                    <td className="py-3 px-4 text-[#635b50] dark:text-[#948b7e] tabular-nums whitespace-nowrap" title={row.verified_at ? new Date(row.verified_at).toISOString() : ''}>
-                      {formatRelativeTime(row.verified_at, isId)}
+                    <td className="py-3 px-4 text-[#635b50] dark:text-[#948b7e] tabular-nums whitespace-nowrap align-top">
+                      <div className="inline-flex items-center gap-1.5" title={row.verified_at ? new Date(row.verified_at).toISOString() : ''}>
+                        <span>{formatRelativeTime(row.verified_at, isId)}</span>
+                        {group.items.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => toggleGroup(row.id)}
+                            aria-expanded={isExpanded}
+                            className="px-1.5 py-0.5 rounded-[4px] bg-[#f3ede3] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] font-mono text-[10px] font-medium hover:bg-[#e7dfd2] dark:hover:bg-[#322d27] cursor-pointer"
+                          >
+                            ×{group.items.length}
+                          </button>
+                        )}
+                      </div>
+                      {isExpanded && group.items.length > 1 && (
+                        <ul className="mt-1.5 space-y-0.5 text-[11px] font-mono text-[#635b50] dark:text-[#948b7e]">
+                          {group.items.map(item => (
+                            <li key={item.id}>{new Date(item.verified_at).toLocaleTimeString()}</li>
+                          ))}
+                        </ul>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <button
