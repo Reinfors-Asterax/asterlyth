@@ -966,7 +966,6 @@
             <a class="terms-link" target="_blank" rel="noopener">${txt.terms}</a>
           </span>
         </div>
-        <label class="notice"><input class="consent" type="checkbox" /><span>${txt.consent}</span></label>
       </div>
     `;
 
@@ -978,8 +977,6 @@
     if (privacyLink) privacyLink.href = privacyHref;
     if (termsLink) termsLink.href = termsHref;
     const label = shadow.querySelector('.label');
-    const consentBox = shadow.querySelector('.consent');
-    trigger.disabled = true;
     let running = false;
 
     const SPINNER_SVG = '<svg class="spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.2" stroke-width="2.4"/><circle class="spinner-arc" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="36 56.55"/></svg>';
@@ -1005,14 +1002,13 @@
         trigger.setAttribute('aria-label', txt.ariaRetry);
       } else {
         trigger.innerHTML = '';
-        trigger.disabled = !consentBox.checked;
+        trigger.disabled = false;
       }
     }
 
     function runCheck() {
-      if (running || !consentBox.checked) return;
+      if (running) return;
       running = true;
-      consentBox.disabled = true;
       hidden.value = '';
       setState('verifying', txt.verifying);
 
@@ -1039,18 +1035,12 @@
         })
         .finally(() => {
           running = false;
-          consentBox.disabled = false;
         });
     }
 
     trigger.addEventListener('click', event => {
       if (!event.isTrusted) return;
       runCheck();
-    });
-    consentBox.addEventListener('change', () => {
-      if (running) return;
-      if (!['verifying', 'passed'].includes(trigger.dataset.state)) trigger.disabled = !consentBox.checked;
-      if (consentBox.checked && mode !== 'interactive') runCheck();
     });
 
     el.appendChild(host);

@@ -11,8 +11,9 @@ const platformAllowlist = require('./010_platform_allowlist');
 const observeMode = require('./011_observe_mode');
 const perfIndexes = require('./012_perf_indexes');
 const projectApiKeys = require('./013_project_api_keys');
+const verificationsCountryCode = require('./014_verifications_country_code');
 
-const MIGRATIONS = [initialSchema, fingerprintSubhashes, subnetVelocity, keyRevocationGuard, webhookDeliveries, hotPathIndexes, adminAbuseFlags, developerEmailVerification, teamsAndScopedKeys, platformAllowlist, observeMode, perfIndexes, projectApiKeys];
+const MIGRATIONS = [initialSchema, fingerprintSubhashes, subnetVelocity, keyRevocationGuard, webhookDeliveries, hotPathIndexes, adminAbuseFlags, developerEmailVerification, teamsAndScopedKeys, platformAllowlist, observeMode, perfIndexes, projectApiKeys, verificationsCountryCode];
 
 async function runMigrations(adapter) {
   await adapter.exec(`

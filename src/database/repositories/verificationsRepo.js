@@ -61,36 +61,22 @@ function createVerificationsRepo(db) {
   async function resolveMatchedUserRoot(siteId, userId) {
     const startUser = String(userId || '').trim();
     if (!siteId || !startUser) return null;
-    const isMysql = db.dialect === 'mysql';
-    const row = await db.queryOne(
-      isMysql
-        ? `
-          WITH RECURSIVE chain(uid, depth, path) AS (
-            SELECT ?, 0, CONCAT(',', ?, ',')
-            UNION ALL
-            SELECT v.matched_user_id, c.depth + 1, CONCAT(c.path, v.matched_user_id, ',')
-            FROM chain c
-            JOIN verifications v ON v.site_id = ? AND v.user_id = c.uid AND v.matched_user_id IS NOT NULL
-            WHERE c.depth < 100
-              AND LOCATE(CONCAT(',', v.matched_user_id, ','), c.path) = 0
-          )
-          SELECT uid FROM chain ORDER BY depth DESC LIMIT 1
-        `
-        : `
-          WITH RECURSIVE chain(uid, depth, path) AS (
-            SELECT ?, 0, ',' || ? || ','
-            UNION ALL
-            SELECT v.matched_user_id, c.depth + 1, c.path || v.matched_user_id || ','
-            FROM chain c
-            JOIN verifications v ON v.site_id = ? AND v.user_id = c.uid AND v.matched_user_id IS NOT NULL
-            WHERE c.depth < 100
-              AND instr(c.path, ',' || v.matched_user_id || ',') = 0
-          )
-          SELECT uid FROM chain ORDER BY depth DESC LIMIT 1
-        `,
-      [startUser, startUser, siteId]
-    );
-    return row?.uid || startUser;
+    let current = startUser;
+    const visited = new Set([current]);
+    for (let depth = 0; depth < 100; depth += 1) {
+      const row = await db.queryOne(
+        `SELECT matched_user_id
+         FROM verifications
+         WHERE site_id = ? AND user_id = ? AND matched_user_id IS NOT NULL
+         LIMIT 1`,
+        [siteId, current]
+      );
+      const next = row?.matched_user_id ? String(row.matched_user_id).trim() : '';
+      if (!next || visited.has(next)) break;
+      visited.add(next);
+      current = next;
+    }
+    return current;
   }
 
   async function backfillMatchedUserRoots() {
