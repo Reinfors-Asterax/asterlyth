@@ -336,8 +336,8 @@ function createAuthMiddlewareAndRouter({
         error: 'Disposable or temporary email addresses are not allowed. Please use a permanent email address.'
       });
     }
-    if (cleanPassword.length < 6 || cleanPassword.length > 128) {
-      return res.status(400).json({ success: false, error: 'Password must be between 6 and 128 characters.' });
+    if (cleanPassword.length < 10 || cleanPassword.length > 128) {
+      return res.status(400).json({ success: false, error: 'Password must be between 10 and 128 characters.' });
     }
     const cleanSuperadmin = String(superadminEmail || '').trim().toLowerCase();
     if (cleanSuperadmin && cleanEmail === cleanSuperadmin) {
@@ -391,6 +391,17 @@ function createAuthMiddlewareAndRouter({
 
   router.post('/auth/login', requireAuthPowCheck, async (req, res) => {
     const { email, password } = req.body || {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (cleanEmail && typeof db.consumeRateLimit === 'function') {
+      const now = Date.now();
+      const acctKey = crypto.createHash('sha256').update(`login_acct:${cleanEmail}`).digest('hex');
+      const bucket = await db.consumeRateLimit(acctKey, now, 15 * 60_000);
+      if (bucket && bucket.request_count > 10) {
+        const retryAfter = Math.max(1, Math.ceil((bucket.reset_at - now) / 1000));
+        res.setHeader('Retry-After', String(retryAfter));
+        return res.status(429).json({ success: false, error: 'Too many login attempts for this account. Please try again later.' });
+      }
+    }
     const developer = await db.authenticateDeveloper({ email, password });
     if (!developer) {
       return res.status(401).json({ success: false, error: 'Invalid email or password.' });
@@ -446,8 +457,8 @@ function createAuthMiddlewareAndRouter({
     if (!token) {
       return res.status(400).json({ success: false, error: 'Reset token is required.' });
     }
-    if (password.length < 6 || password.length > 128) {
-      return res.status(400).json({ success: false, error: 'Password must be between 6 and 128 characters.' });
+    if (password.length < 10 || password.length > 128) {
+      return res.status(400).json({ success: false, error: 'Password must be between 10 and 128 characters.' });
     }
 
     const developer = await db.consumePasswordResetToken(token, password);
@@ -571,8 +582,8 @@ function createAuthMiddlewareAndRouter({
   router.post('/auth/change-password', requireDeveloper, async (req, res) => {
     const currentPassword = String(req.body?.currentPassword || '');
     const newPassword = String(req.body?.newPassword || '');
-    if (newPassword.length < 6 || newPassword.length > 128) {
-      return res.status(400).json({ success: false, error: 'New password must be between 6 and 128 characters.' });
+    if (newPassword.length < 10 || newPassword.length > 128) {
+      return res.status(400).json({ success: false, error: 'New password must be between 10 and 128 characters.' });
     }
     const updated = await db.changeDeveloperPassword(req.developer.id, currentPassword, newPassword);
     if (!updated) {

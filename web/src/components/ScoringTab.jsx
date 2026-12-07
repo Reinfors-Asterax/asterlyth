@@ -653,6 +653,18 @@ export function ScoringTab({
                   description={c.maskIpDesc}
                 />
                 <ToggleSwitch
+                  checked={Boolean(policyForm.anonymizeIp)}
+                  onChange={val => setPolicyForm({ ...policyForm, anonymizeIp: val })}
+                  title={isId ? 'Anonimkan IP di database' : 'Anonymize IP at rest'}
+                  description={isId ? 'Simpan hanya prefix subnet (/24 or /48) atau hash IP, bukan IP mentah.' : 'Store only the subnet prefix (/24 or /48) or IP hash instead of raw IPs.'}
+                />
+                <ToggleSwitch
+                  checked={Boolean(policyForm.minimalWebhooks)}
+                  onChange={val => setPolicyForm({ ...policyForm, minimalWebhooks: val })}
+                  title={isId ? 'Payload webhook minimal' : 'Minimal webhook payloads'}
+                  description={isId ? 'Hapus sidik jari perangkat & metadata dari webhook keluar dan log pengiriman.' : 'Omit device fingerprints & metadata from outbound webhooks and delivery logs.'}
+                />
+                <ToggleSwitch
                   checked={Boolean(policyForm.storeDetailedSignals)}
                   onChange={val => setPolicyForm({ ...policyForm, storeDetailedSignals: val })}
                   title={c.detailSignalsTitle}

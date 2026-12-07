@@ -7,37 +7,37 @@ const net = require('node:net');
 const http = require('node:http');
 const https = require('node:https');
 
+const BLOCKED_IP_LIST = new net.BlockList();
+BLOCKED_IP_LIST.addSubnet('0.0.0.0', 8, 'ipv4');
+BLOCKED_IP_LIST.addSubnet('10.0.0.0', 8, 'ipv4');
+BLOCKED_IP_LIST.addSubnet('100.64.0.0', 10, 'ipv4');
+BLOCKED_IP_LIST.addSubnet('127.0.0.0', 8, 'ipv4');
+BLOCKED_IP_LIST.addSubnet('169.254.0.0', 16, 'ipv4');
+BLOCKED_IP_LIST.addSubnet('172.16.0.0', 12, 'ipv4');
+BLOCKED_IP_LIST.addSubnet('192.168.0.0', 16, 'ipv4');
+BLOCKED_IP_LIST.addSubnet('224.0.0.0', 4, 'ipv4');
+BLOCKED_IP_LIST.addSubnet('240.0.0.0', 4, 'ipv4');
+
+BLOCKED_IP_LIST.addAddress('::', 'ipv6');
+BLOCKED_IP_LIST.addAddress('::1', 'ipv6');
+BLOCKED_IP_LIST.addSubnet('64:ff9b::', 96, 'ipv6');
+BLOCKED_IP_LIST.addSubnet('64:ff9b:1::', 48, 'ipv6');
+BLOCKED_IP_LIST.addSubnet('100::', 64, 'ipv6');
+BLOCKED_IP_LIST.addSubnet('fc00::', 7, 'ipv6');
+BLOCKED_IP_LIST.addSubnet('fe80::', 10, 'ipv6');
+BLOCKED_IP_LIST.addSubnet('fec0::', 10, 'ipv6');
+BLOCKED_IP_LIST.addSubnet('ff00::', 8, 'ipv6');
+
 function isBlockedIp(ip) {
-  const clean = String(ip || '').trim().toLowerCase().replace(/^::ffff:/, '');
+  const raw = String(ip || '').trim().toLowerCase().split('%')[0];
+  const clean = raw.replace(/^::ffff:/, '');
   const family = net.isIP(clean);
   if (family === 4) {
-    const parts = clean.split('.').map(Number);
-    const [a, b] = parts;
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) || // CGNAT
-      (a === 169 && b === 254) || // Link-local / cloud metadata
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      a >= 224 // Multicast & reserved
-    );
+    return BLOCKED_IP_LIST.check(clean, 'ipv4');
   }
-  if (family === 6) {
-    return (
-      clean === '::' ||
-      clean === '::1' ||
-      clean.startsWith('64:ff9b:') ||
-      clean.startsWith('100::') ||
-      clean.startsWith('fc') ||
-      clean.startsWith('fd') ||
-      clean.startsWith('fe8') ||
-      clean.startsWith('fe9') ||
-      clean.startsWith('fea') ||
-      clean.startsWith('feb') ||
-      clean.startsWith('ff')
-    );
+  const rawFamily = net.isIP(raw);
+  if (rawFamily === 6) {
+    return BLOCKED_IP_LIST.check(raw, 'ipv6');
   }
   return true;
 }

@@ -59,24 +59,38 @@ function createVerificationsRepo(db) {
   }
 
   async function resolveMatchedUserRoot(siteId, userId) {
-    let rootUserId = String(userId || '');
-    const visited = new Set([rootUserId]);
-
-    while (rootUserId && visited.size < 100) {
-      const row = await db.queryOne(`
-        SELECT matched_user_id
-        FROM verifications
-        WHERE site_id = ? AND user_id = ? AND matched_user_id IS NOT NULL
-        ORDER BY id ASC
-        LIMIT 1
-      `, [siteId, rootUserId]);
-      const nextUserId = String(row?.matched_user_id || '');
-      if (!nextUserId || visited.has(nextUserId)) break;
-      rootUserId = nextUserId;
-      visited.add(rootUserId);
-    }
-
-    return rootUserId || null;
+    const startUser = String(userId || '').trim();
+    if (!siteId || !startUser) return null;
+    const isMysql = db.dialect === 'mysql';
+    const row = await db.queryOne(
+      isMysql
+        ? `
+          WITH RECURSIVE chain(uid, depth, path) AS (
+            SELECT ?, 0, CONCAT(',', ?, ',')
+            UNION ALL
+            SELECT v.matched_user_id, c.depth + 1, CONCAT(c.path, v.matched_user_id, ',')
+            FROM chain c
+            JOIN verifications v ON v.site_id = ? AND v.user_id = c.uid AND v.matched_user_id IS NOT NULL
+            WHERE c.depth < 100
+              AND LOCATE(CONCAT(',', v.matched_user_id, ','), c.path) = 0
+          )
+          SELECT uid FROM chain ORDER BY depth DESC LIMIT 1
+        `
+        : `
+          WITH RECURSIVE chain(uid, depth, path) AS (
+            SELECT ?, 0, ',' || ? || ','
+            UNION ALL
+            SELECT v.matched_user_id, c.depth + 1, c.path || v.matched_user_id || ','
+            FROM chain c
+            JOIN verifications v ON v.site_id = ? AND v.user_id = c.uid AND v.matched_user_id IS NOT NULL
+            WHERE c.depth < 100
+              AND instr(c.path, ',' || v.matched_user_id || ',') = 0
+          )
+          SELECT uid FROM chain ORDER BY depth DESC LIMIT 1
+        `,
+      [startUser, startUser, siteId]
+    );
+    return row?.uid || startUser;
   }
 
   async function backfillMatchedUserRoots() {
@@ -277,9 +291,11 @@ function createVerificationsRepo(db) {
     if (!userIds.length) return 0;
     const placeholders = userIds.map(() => '?').join(', ');
     const res = await db.execute(`DELETE FROM verifications WHERE site_id = ? AND user_id IN (${placeholders})`, [siteId, ...userIds]);
-    await db.execute(`UPDATE verifications SET matched_user_id = NULL WHERE site_id = ? AND matched_user_id IN (${placeholders})`, [siteId, ...userIds]);
-    await db.execute(`DELETE FROM whitelists WHERE site_id = ? AND type = 'user' AND value IN (${placeholders})`, [siteId, ...userIds]);
-    await db.execute(`DELETE FROM verification_sessions WHERE api_key_id = ? AND external_user_id IN (${placeholders})`, [siteId, ...userIds]);
+    await Promise.all([
+      db.execute(`UPDATE verifications SET matched_user_id = NULL WHERE site_id = ? AND matched_user_id IN (${placeholders})`, [siteId, ...userIds]),
+      db.execute(`DELETE FROM whitelists WHERE site_id = ? AND type = 'user' AND value IN (${placeholders})`, [siteId, ...userIds]),
+      db.execute(`DELETE FROM verification_sessions WHERE api_key_id = ? AND external_user_id IN (${placeholders})`, [siteId, ...userIds])
+    ]);
     return res.affectedRows;
   }
 
@@ -293,13 +309,19 @@ function createVerificationsRepo(db) {
   async function purgeAllExpiredVerifications() {
     const sites = await db.queryAll('SELECT id, settings_json FROM api_keys');
     let totalPurged = 0;
-    for (const site of sites) {
-      let retentionDays = 30;
-      try {
-        const parsed = JSON.parse(site.settings_json || '{}');
-        if (parsed.retentionDays) retentionDays = Number(parsed.retentionDays);
-      } catch {}
-      totalPurged += await purgeOldVerifications(site.id, retentionDays);
+    const CHUNK_SIZE = 10;
+    for (let i = 0; i < sites.length; i += CHUNK_SIZE) {
+      const counts = await Promise.all(
+        sites.slice(i, i + CHUNK_SIZE).map(site => {
+          let retentionDays = 30;
+          try {
+            const parsed = JSON.parse(site.settings_json || '{}');
+            if (parsed.retentionDays) retentionDays = Number(parsed.retentionDays);
+          } catch {}
+          return purgeOldVerifications(site.id, retentionDays);
+        })
+      );
+      for (const c of counts) totalPurged += c;
     }
     totalPurged += await purgeOldVerifications('demo', 30);
     const expiredSessions = await db.execute('DELETE FROM verification_sessions WHERE expires_at < ?', [Date.now() - 24 * 60 * 60 * 1000]);
@@ -422,14 +444,21 @@ function createVerificationsRepo(db) {
     return Array.from(byUser.values());
   }
 
+  let publicStatsCache = null;
+
   async function getPublicStats() {
+    if (publicStatsCache && Date.now() < publicStatsCache.expiresAt) {
+      return publicStatsCache.value;
+    }
     const row = await db.queryOne(
       `SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked FROM verifications`
     );
-    return {
+    const value = {
       totalVerifications: Number(row?.total || 0),
       blockedCount: Number(row?.blocked || 0)
     };
+    publicStatsCache = { value, expiresAt: Date.now() + 30_000 };
+    return value;
   }
 
   return {

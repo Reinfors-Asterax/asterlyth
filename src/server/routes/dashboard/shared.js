@@ -50,6 +50,9 @@ function sanitizeSettings(input = {}) {
     aiAgentPolicy: ['allow', 'review', 'block'].includes(input.aiAgentPolicy) ? input.aiAgentPolicy : 'review',
     policyMode: input.policyMode === 'observe' ? 'observe' : 'enforce',
     maskIpInLogs: input.maskIpInLogs !== undefined ? Boolean(input.maskIpInLogs) : true,
+    anonymizeIp: Boolean(input.anonymizeIp),
+    minimalWebhooks: Boolean(input.minimalWebhooks),
+    webhookEvents: ['all', 'blocked_only', 'review_and_blocked'].includes(input.webhookEvents) ? input.webhookEvents : 'all',
     storeDetailedSignals: Boolean(input.storeDetailedSignals),
     allowExternalIpLookup: input.allowExternalIpLookup !== undefined
       ? Boolean(input.allowExternalIpLookup)

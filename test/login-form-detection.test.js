@@ -78,6 +78,11 @@ test('Login form bypasses single-device alt-ring penalty and records login_form_
       verified_at: new Date().toISOString()
     }
   ], entry => { recorded = entry; });
+  db.findApiKeyById = async () => ({
+    id: 'site_1',
+    siteName: 'Test Site',
+    settings: { blockThreshold: 70, reviewThreshold: 40, action: 'login' }
+  });
 
   const service = createVerificationService({
     db,
@@ -89,11 +94,11 @@ test('Login form bypasses single-device alt-ring penalty and records login_form_
   const ctx = service.createChallengeContext({
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
     existingDeviceId: 'dev_1',
-    apiKeyRecord: { id: 'site_1', settings: {} }
+    apiKeyRecord: { id: 'site_1', settings: { action: 'login' } }
   });
 
   const outcome = await service.processVerification({
-    params: { ...buildValidSignals(ctx.nonce), pow_solution: solvePow(ctx.powChallenge, ctx.powDifficulty), action: 'login' },
+    params: { ...buildValidSignals(ctx.nonce), pow_solution: solvePow(ctx.powChallenge, ctx.powDifficulty) },
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
     ipAddress: '203.0.113.5',
     cookieDeviceId: 'dev_1'

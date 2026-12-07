@@ -154,15 +154,19 @@ function createVpnChecker({
   const resolveOfflineIp = offlineLookup || (ip => lookupMmdb(ip, { mmdbPath: process.env.IP_MMDB_PATH, logger }));
 
   if (proxycheckCachePath) {
-    try {
-      const stored = JSON.parse(fs.readFileSync(proxycheckCachePath, 'utf8'));
-      const currentTime = now();
-      for (const [ip, entry] of Object.entries(stored || {})) {
-        if (entry?.expiresAt > currentTime && entry.value?.ok) proxycheckCache.set(ip, entry);
-      }
-    } catch (error) {
-      if (error.code !== 'ENOENT') logger.warn(`[PROXYCHECK CACHE LOAD ERROR] ${error.message}`);
-    }
+    fs.promises.readFile(proxycheckCachePath, 'utf8')
+      .then(raw => {
+        const stored = JSON.parse(raw);
+        const currentTime = now();
+        for (const [ip, entry] of Object.entries(stored || {})) {
+          if (entry?.expiresAt > currentTime && entry.value?.ok && !proxycheckCache.has(ip)) {
+            proxycheckCache.set(ip, entry);
+          }
+        }
+      })
+      .catch(error => {
+        if (error.code !== 'ENOENT') logger.warn(`[PROXYCHECK CACHE LOAD ERROR] ${error.message}`);
+      });
   }
 
   function persistProxycheckCache() {
@@ -343,18 +347,26 @@ const KNOWN_DATACENTER_ASNS = new Set([
   '197540', '62240'
 ]);
 
+const PRIVATE_IP_LIST = new net.BlockList();
+PRIVATE_IP_LIST.addSubnet('0.0.0.0', 8, 'ipv4');
+PRIVATE_IP_LIST.addSubnet('10.0.0.0', 8, 'ipv4');
+PRIVATE_IP_LIST.addSubnet('100.64.0.0', 10, 'ipv4');
+PRIVATE_IP_LIST.addSubnet('127.0.0.0', 8, 'ipv4');
+PRIVATE_IP_LIST.addSubnet('169.254.0.0', 16, 'ipv4');
+PRIVATE_IP_LIST.addSubnet('172.16.0.0', 12, 'ipv4');
+PRIVATE_IP_LIST.addSubnet('192.168.0.0', 16, 'ipv4');
+PRIVATE_IP_LIST.addAddress('::', 'ipv6');
+PRIVATE_IP_LIST.addAddress('::1', 'ipv6');
+PRIVATE_IP_LIST.addSubnet('fc00::', 7, 'ipv6');
+PRIVATE_IP_LIST.addSubnet('fe80::', 10, 'ipv6');
+PRIVATE_IP_LIST.addSubnet('fec0::', 10, 'ipv6');
+
 function isPrivateIp(ip) {
-  const value = normaliseIp(ip).toLowerCase();
-  if (net.isIP(value) === 4) {
-    const [first, second] = value.split('.').map(Number);
-    return first === 10
-      || first === 127
-      || (first === 169 && second === 254)
-      || (first === 172 && second >= 16 && second <= 31)
-      || (first === 192 && second === 168);
-  }
-  return net.isIP(value) === 6
-    && (value === '::1' || value.startsWith('fc') || value.startsWith('fd') || value.startsWith('fe8') || value.startsWith('fe9') || value.startsWith('fea') || value.startsWith('feb'));
+  const raw = normaliseIp(ip).toLowerCase().split('%')[0];
+  const family = net.isIP(raw);
+  if (family === 4) return PRIVATE_IP_LIST.check(raw, 'ipv4');
+  if (family === 6) return PRIVATE_IP_LIST.check(raw, 'ipv6');
+  return false;
 }
 
 function detectWebRtcMismatch(httpIp, webrtcIp) {

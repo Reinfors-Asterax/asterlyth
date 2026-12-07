@@ -69,7 +69,7 @@ function deriveSubkey(masterSecret, purpose) {
 
 function isOriginAllowed(originHeader, allowedOrigins) {
   if (!Array.isArray(allowedOrigins) || allowedOrigins.length === 0) return true;
-  if (!originHeader) return true;
+  if (!originHeader) return false;
   let host = '';
   try {
     host = new URL(originHeader).host.toLowerCase();
@@ -231,7 +231,7 @@ function createVerificationService({
     };
   }
 
-  async function dispatchWebhook(webhookUrl, webhookSecret, eventPayload, { apiKeyId = null } = {}) {
+  async function dispatchWebhook(webhookUrl, webhookSecret, eventPayload, { apiKeyId = null, redactPayload = false } = {}) {
     if (!webhookUrl || typeof webhookUrl !== 'string') return { sent: false, reason: 'no_webhook_url' };
     const started = Date.now();
     const payloadString = JSON.stringify(eventPayload);
@@ -245,7 +245,7 @@ function createVerificationService({
           latencyMs: Date.now() - started,
           success,
           errorMessage,
-          payloadJson: payloadString
+          payloadJson: redactPayload ? '{}' : payloadString
         }).catch(() => {});
       }
     };
@@ -399,6 +399,10 @@ function createVerificationService({
       return { httpStatus: 403, success: false, code: 'EXPIRED_NONCE', error: 'Verification challenge has expired.' };
     }
 
+    if (!nonceData.sessionId && !nonceData.apiKeyId) {
+      return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is not bound to a session or site.' };
+    }
+
     // 1. Validate PoW before claiming the nonce? No — claim atomically first to prevent concurrent replay races!
     const claimedNonce = await claimAtomicOnce(`nonce:${nonceData.jti}`, nonceData.jti, nonceData.exp, usedNonceIds);
     if (!claimedNonce) {
@@ -454,7 +458,7 @@ function createVerificationService({
       apiKeyRecord = await db.findApiKeyById(nonceData.apiKeyId);
     }
 
-    if (apiKeyRecord && origin && !isOriginAllowed(origin, apiKeyRecord.settings?.allowedOrigins)) {
+    if (apiKeyRecord && !isOriginAllowed(origin, apiKeyRecord.settings?.allowedOrigins)) {
       return { httpStatus: 403, success: false, code: 'ORIGIN_NOT_ALLOWED', error: 'Origin is not in this project allowlist.' };
     }
 
@@ -629,7 +633,7 @@ function createVerificationService({
     });
 
     const rawCollisionScore = highestMatch ? highestMatch.score : 0;
-    const explicitAction = cleanSignal(params.action, 20).toLowerCase();
+    const explicitAction = cleanSignal(sessionPolicy.action || siteSettings.action || '', 20).toLowerCase();
     const detectedAction = cleanSignal(params.detected_action, 20).toLowerCase();
 
     const fifteenMinAgo = Date.now() - 15 * 60 * 1000;
@@ -823,7 +827,9 @@ function createVerificationService({
       status = 'passed';
     }
 
-    const storedIp = siteSettings.maskIpInLogs ? maskIpAddress(ipAddress) : ipAddress;
+    const storedIp = siteSettings.anonymizeIp
+      ? (subnetPrefix || scopeIdentifier(siteId, 'ip', ipAddress))
+      : (siteSettings.maskIpInLogs ? maskIpAddress(ipAddress) : ipAddress);
 
     const directMatchUserId = isAlt ? (highestMatch?.record?.user_id || null) : null;
     const matchedUserRoot = directMatchUserId && typeof db.resolveMatchedUserRoot === 'function'
@@ -921,15 +927,34 @@ function createVerificationService({
       });
     }
 
-    if (session && apiKeyRecord && apiKeyRecord.webhookUrl) {
-      const secretRecord = typeof db.findApiKeyById === 'function'
-        ? await db.findApiKeyById(apiKeyRecord.id, { includeSecrets: true })
-        : apiKeyRecord;
-      dispatchWebhook(apiKeyRecord.webhookUrl, secretRecord?.webhookSecret || apiKeyRecord.webhookSecret, {
-        event: 'verification.completed',
-        ...resultPayload,
-        metadata: session.metadata || {}
-      }, { apiKeyId: apiKeyRecord.id }).catch(() => {});
+    const webhookEventFilter = siteSettings.webhookEvents || 'all';
+    const shouldSendWebhook =
+      webhookEventFilter === 'all' ||
+      (webhookEventFilter === 'blocked_only' && (status === 'blocked' || wouldDecide === 'block')) ||
+      (webhookEventFilter === 'review_and_blocked' && (status !== 'passed' || shadow));
+
+    if (session && apiKeyRecord && apiKeyRecord.webhookUrl && shouldSendWebhook) {
+      const webhookSecret = await getCachedWebhookSecret(apiKeyRecord);
+      const webhookPayload = siteSettings.minimalWebhooks
+        ? {
+            event: 'verification.completed',
+            sessionId: resultPayload.sessionId,
+            userId: resultPayload.userId,
+            status: resultPayload.status,
+            passed: resultPayload.passed,
+            riskScore: resultPayload.riskScore,
+            flags: resultPayload.flags,
+            completedAt: resultPayload.completedAt
+          }
+        : {
+            event: 'verification.completed',
+            ...resultPayload,
+            metadata: session.metadata || {}
+          };
+      dispatchWebhook(apiKeyRecord.webhookUrl, webhookSecret, webhookPayload, {
+        apiKeyId: apiKeyRecord.id,
+        redactPayload: Boolean(siteSettings.minimalWebhooks || siteSettings.zeroRetention)
+      }).catch(() => {});
     }
 
     if (!siteSettings.zeroRetention && siteSettings.alertWebhookUrl && typeof db.queryOne === 'function') {
@@ -946,10 +971,29 @@ function createVerificationService({
   }
 
   const spikeAlertCooldowns = new Map();
+  const spikeCheckCooldowns = new Map();
+  const webhookSecretCache = new Map();
+
+  async function getCachedWebhookSecret(apiKeyRecord) {
+    if (apiKeyRecord?.webhookSecret) return apiKeyRecord.webhookSecret;
+    const id = apiKeyRecord?.id;
+    if (!id || typeof db.findApiKeyById !== 'function') return null;
+    const cached = webhookSecretCache.get(id);
+    if (cached && Date.now() < cached.expiresAt) return cached.secret;
+    const secretRecord = await db.findApiKeyById(id, { includeSecrets: true });
+    const secret = secretRecord?.webhookSecret || null;
+    if (webhookSecretCache.size >= 500) webhookSecretCache.delete(webhookSecretCache.keys().next().value);
+    webhookSecretCache.set(id, { secret, expiresAt: Date.now() + 15_000 });
+    return secret;
+  }
+
   async function maybeTriggerSpikeAlert(siteId, apiKeyRecord, siteSettings) {
     const now = Date.now();
     const cooldownUntil = spikeAlertCooldowns.get(siteId) || 0;
     if (now < cooldownUntil) return;
+    const checkUntil = spikeCheckCooldowns.get(siteId) || 0;
+    if (now < checkUntil) return;
+    spikeCheckCooldowns.set(siteId, now + 30_000);
 
     const cutoff = new Date(now - 10 * 60_000).toISOString();
     const row = await db.queryOne(
@@ -1002,6 +1046,7 @@ function createVerificationService({
 
 module.exports = {
   createVerificationService,
+  isOriginAllowed,
   cleanSignal,
   browserFamily,
   detectMobileHardware

@@ -1,4 +1,5 @@
 const express = require('express');
+const { isOriginAllowed } = require('../../services/verificationService');
 
 const DEVICE_COOKIE_NAME = 'aa_device';
 
@@ -10,28 +11,6 @@ function getRequestIp(req) {
   const forwarded = String(vercelIp).split(',')[0].trim();
   const raw = forwarded || req.ip || req.socket?.remoteAddress || '127.0.0.1';
   return String(raw).replace(/^::ffff:/i, '');
-}
-
-// Checks Origin header against per-project allowedOrigins (exact host or *.domain.com wildcard).
-// Empty allowlist permits all origins so newly created projects work out of the box.
-function isOriginAllowed(originHeader, allowedOrigins) {
-  if (!Array.isArray(allowedOrigins) || allowedOrigins.length === 0) return true;
-  if (!originHeader) return true; // Same-origin or server-side test
-  let host = '';
-  try {
-    host = new URL(originHeader).host.toLowerCase();
-  } catch {
-    return false;
-  }
-  const hostname = host.split(':')[0];
-  return allowedOrigins.some(pattern => {
-    const clean = String(pattern || '').toLowerCase();
-    if (clean.startsWith('*.')) {
-      const suffix = clean.slice(2);
-      return hostname === suffix || hostname.endsWith(`.${suffix}`);
-    }
-    return host === clean || hostname === clean;
-  });
 }
 
 function createGatewayRouter({ db, verificationService }) {
@@ -86,6 +65,9 @@ function createGatewayRouter({ db, verificationService }) {
   router.get('/context', async (req, res) => {
     const sessionId = String(req.query.session || '').trim() || null;
     const siteKey = String(req.query.siteKey || '').trim() || null;
+    if (!sessionId && !siteKey) {
+      return res.status(400).json({ success: false, code: 'MISSING_CONTEXT', error: 'Either session or siteKey is required.' });
+    }
     let session = null;
     let apiKeyRecord = null;
 

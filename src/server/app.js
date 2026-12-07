@@ -122,6 +122,7 @@ function createApp({
     // Only deny framing and apply HTML CSP on page routes; /api and /sdk are embedded cross-origin by customer sites
     if (!req.path.startsWith('/api/') && !req.path.startsWith('/sdk/')) {
       res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader('Referrer-Policy', 'no-referrer');
       res.setHeader(
         'Content-Security-Policy',
         [
@@ -236,6 +237,7 @@ function createApp({
   app.get('/dashboard', serveReactApp);
 
   const resolvedMailer = mailer || createMailer({ resendApiKey, emailFrom });
+  const sharedSessionSecret = String(sessionSecret || '').trim() || crypto.randomBytes(32).toString('hex');
 
   // Rate-limited API routes
   const rateLimitKeySecret = String(sessionSecret || 'asterlyth-rate-limit');
@@ -277,7 +279,7 @@ function createApp({
     verificationService,
     checkVpn,
     getBaseUrl,
-    sessionSecret,
+    sessionSecret: sharedSessionSecret,
     adminSecret,
     superadminEmail,
     adminPortalPath,
@@ -318,7 +320,7 @@ function createApp({
         getBaseUrl,
         mailer: resolvedMailer,
         adminSecret: cleanAdminSecret,
-        sessionSecret,
+        sessionSecret: sharedSessionSecret,
         cookiePath: normalizedAdminPath
       })
     );

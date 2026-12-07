@@ -76,6 +76,13 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
         error: 'Only project owners can update API key scopes.'
       });
     }
+    if ((status !== undefined || webhookUrl !== undefined) && req.projectRole !== 'owner') {
+      return res.status(403).json({
+        success: false,
+        code: 'INSUFFICIENT_ROLE',
+        error: 'Only project owners can update project status or webhook URL.'
+      });
+    }
     if (siteName !== undefined && String(siteName).trim().length < 2) {
       return res.status(400).json({ success: false, error: 'Site name must be at least 2 characters.' });
     }
@@ -409,7 +416,7 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
     }
     const targetDev = await db.findDeveloperByEmail(email);
     if (!targetDev) {
-      return res.status(404).json({ success: false, error: 'Developer account with that email was not found.' });
+      return res.status(400).json({ success: false, error: 'Unable to add team member. Please send a project invitation instead.' });
     }
     try {
       const member = await db.addProjectMember(req.project.id, targetDev.id, role);

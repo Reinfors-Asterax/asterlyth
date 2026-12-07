@@ -12,10 +12,21 @@ function createDevelopersRepo(db) {
     }
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
-    await db.execute(
-      'INSERT INTO developers (id, name, email, password_hash, email_verified, status, token_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [id, String(name).trim(), cleanEmail, await hashPassword(password), 0, 'active', 1, createdAt]
-    );
+    try {
+      await db.execute(
+        'INSERT INTO developers (id, name, email, password_hash, email_verified, status, token_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [id, String(name).trim(), cleanEmail, await hashPassword(password), 0, 'active', 1, createdAt]
+      );
+    } catch (err) {
+      const code = String(err?.code || '');
+      const msg = String(err?.message || '');
+      if (code === 'ER_DUP_ENTRY' || code.startsWith('SQLITE_CONSTRAINT') || /UNIQUE constraint failed|Duplicate entry/i.test(msg)) {
+        const dupErr = new Error('An account with this email already exists.');
+        dupErr.code = 'EMAIL_EXISTS';
+        throw dupErr;
+      }
+      throw err;
+    }
     return {
       id,
       name: String(name).trim(),

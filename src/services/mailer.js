@@ -173,14 +173,14 @@ function createMailer({ resendApiKey = '', emailFrom = '', baseUrl = '' } = {}) 
           Hi ${safeName}, we received a request to reset the password for your ASTERLYTH account.
         </p>
         <p style="margin: 0 0 20px;">
-          <a href="${resetUrl}" style="display: inline-block; padding: 10px 18px; background: #171717; color: #ffffff; text-decoration: none; border-radius: 8px; font-size: 14px; font-weight: 600;">
+          <a href="${escapeHtml(resetUrl)}" style="display: inline-block; padding: 10px 18px; background: #171717; color: #ffffff; text-decoration: none; border-radius: 8px; font-size: 14px; font-weight: 600;">
             Reset Password
           </a>
         </p>
         <p style="margin: 0 0 8px; font-size: 12px; color: #737373;">
           This link expires in 20 minutes and can only be used once. If you didn&apos;t request this, you can safely ignore this email.
         </p>
-        <p style="margin: 0; font-size: 11px; color: #a3a3a3; word-break: break-all;">${resetUrl}</p>
+        <p style="margin: 0; font-size: 11px; color: #a3a3a3; word-break: break-all;">${escapeHtml(resetUrl)}</p>
       </div>
     `;
 

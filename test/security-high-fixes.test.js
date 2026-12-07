@@ -103,7 +103,9 @@ test('High #1: Cross-user vtk_ token binding is rejected while anon_ unbound tok
       metadata: {},
       policy: {}
     });
-    const ctxRes = await fetch(`${baseUrl}/api/gateway/context?session=${session.sessionId}`);
+    const ctxRes = await fetch(`${baseUrl}/api/gateway/context?session=${session.sessionId}`, {
+      headers: { Origin: 'https://app.example.com' }
+    });
     const ctx = await ctxRes.json();
     const powAnswer = solvePowSync(ctx.powChallenge, ctx.powDifficulty);
 
@@ -172,25 +174,9 @@ test('High #1: Cross-user vtk_ token binding is rejected while anon_ unbound tok
 test('High #2: Unbound nonce cannot switch sites via siteKey and POST /verify enforces allowedOrigins', async () => {
   const { db, apiKeyRecord, server, baseUrl } = await setupEnv();
   try {
-    // 1. Unbound nonce (no session, no siteKey) cannot switch to apiKeyRecord via params.siteKey
+    // 1. Unbound context request (no session, no siteKey) is rejected with 400
     const unboundCtxRes = await fetch(`${baseUrl}/api/gateway/context`);
-    const unboundCtx = await unboundCtxRes.json();
-    const powAnswer = solvePowSync(unboundCtx.powChallenge, unboundCtx.powDifficulty);
-
-    const switchRes = await fetch(`${baseUrl}/api/gateway/verify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        csrf_nonce: unboundCtx.nonce,
-        pow_challenge: unboundCtx.powChallenge,
-        pow_solution: powAnswer,
-        siteKey: apiKeyRecord.siteKey,
-        ...buildSignals(unboundCtx.nonce)
-      })
-    });
-    const switchData = await switchRes.json();
-    assert.equal(switchRes.status, 200);
-    assert.equal(switchData.verificationToken, null);
+    assert.equal(unboundCtxRes.status, 400);
 
     // 2. POST /api/gateway/verify rejects disallowed Origin
     const siteCtxRes = await fetch(`${baseUrl}/api/gateway/context?siteKey=${apiKeyRecord.siteKey}`, {

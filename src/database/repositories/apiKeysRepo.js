@@ -316,10 +316,14 @@ function createApiKeysRepo(db) {
   async function acceptProjectInvite(token, developerId) {
     const invite = await findValidProjectInvite(token);
     if (!invite) return null;
+    const res = await db.execute(
+      'UPDATE project_invites SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL',
+      [new Date().toISOString(), invite.id]
+    );
+    if (!res?.affectedRows) return null;
     await addProjectMember(invite.projectId, developerId, invite.role).catch(err => {
       if (err.code !== 'ALREADY_OWNER') throw err;
     });
-    await db.execute('UPDATE project_invites SET accepted_at = ? WHERE id = ?', [new Date().toISOString(), invite.id]);
     return invite;
   }
 

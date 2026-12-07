@@ -29,6 +29,55 @@ export function SdkTab({
   const [deliveries, setDeliveries] = useState([]);
   const [deliveriesLoading, setDeliveriesLoading] = useState(false);
   const [retryingId, setRetryingId] = useState(null);
+  const [subKeys, setSubKeys] = useState([]);
+  const [newKeyName, setNewKeyName] = useState('');
+  const [newKeyScope, setNewKeyScope] = useState('*');
+  const [createdSubKey, setCreatedSubKey] = useState(null);
+
+  const loadSubKeys = useCallback(async () => {
+    if (!activeProject?.id) return;
+    try {
+      const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/keys`, { credentials: 'include' });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.keys)) setSubKeys(data.keys);
+    } catch {}
+  }, [activeProject?.id]);
+
+  useEffect(() => {
+    loadSubKeys();
+  }, [loadSubKeys]);
+
+  const handleCreateSubKey = async (e) => {
+    e.preventDefault();
+    if (!activeProject?.id || !newKeyName.trim()) return;
+    const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ name: newKeyName.trim(), scopes: [newKeyScope] })
+    });
+    const data = await res.json();
+    if (data.success && data.key) {
+      setCreatedSubKey(data.key);
+      setNewKeyName('');
+      await loadSubKeys();
+      notify?.('Scoped API key created');
+    } else {
+      notify?.(data.error || 'Failed to create key');
+    }
+  };
+
+  const handleRevokeSubKey = async (keyId) => {
+    if (!activeProject?.id) return;
+    const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/keys/${encodeURIComponent(keyId)}`, {
+      method: 'DELETE',
+      credentials: 'include'
+    });
+    if (res.ok) {
+      await loadSubKeys();
+      notify?.('API key revoked');
+    }
+  };
 
   const loadDeliveries = useCallback(async () => {
     if (!activeProject?.id) return;
@@ -730,6 +779,81 @@ Body:
             <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
               {hostedSnippet}
             </pre>
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] p-5 space-y-4">
+        <div>
+          <h3 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
+            {isId ? 'Kunci API Terbatas (Scoped Keys)' : 'Named Scoped API Keys'}
+          </h3>
+          <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5">
+            {isId ? 'Buat kunci terpisah dengan izin khusus (mis. hanya analitik atau penghapusan).' : 'Issue separate keys with least-privilege scopes for analytics, live verification, or erasure.'}
+          </p>
+        </div>
+
+        <form onSubmit={handleCreateSubKey} className="flex flex-wrap gap-2">
+          <input
+            type="text"
+            value={newKeyName}
+            onChange={e => setNewKeyName(e.target.value)}
+            placeholder={isId ? 'Nama kunci (mis. Analytics Read)' : 'Key name (e.g. Analytics Read)'}
+            className="flex-1 min-w-44 h-9 px-3 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#1a1714] text-xs text-[#1c1814] dark:text-[#f3ede2]"
+          />
+          <select
+            value={newKeyScope}
+            onChange={e => setNewKeyScope(e.target.value)}
+            className="h-9 px-2.5 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#1a1714] text-xs text-[#1c1814] dark:text-[#f3ede2]"
+          >
+            <option value="*">Full Access (*)</option>
+            <option value="live_verify">live_verify</option>
+            <option value="read_only_analytics">read_only_analytics</option>
+            <option value="erasure_only">erasure_only</option>
+          </select>
+          <button
+            type="submit"
+            className="h-9 px-3.5 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium cursor-pointer"
+          >
+            {isId ? 'Buat Kunci' : 'Create Key'}
+          </button>
+        </form>
+
+        {createdSubKey && (
+          <div className="p-3 rounded-lg border border-[#156946]/30 bg-[#156946]/10 text-xs flex items-center justify-between gap-2">
+            <code className="font-mono text-[#156946] dark:text-[#4cc38a] break-all">{createdSubKey.apiKey}</code>
+            <button
+              type="button"
+              onClick={() => { navigator.clipboard?.writeText(createdSubKey.apiKey); notify?.('API key copied'); }}
+              className="px-2 py-1 rounded bg-[#156946] text-white text-[11px] cursor-pointer shrink-0"
+            >
+              Copy
+            </button>
+          </div>
+        )}
+
+        {subKeys.length > 0 && (
+          <div className="divide-y divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
+            {subKeys.map(k => (
+              <div key={k.id} className="py-2 flex items-center justify-between gap-3 text-xs">
+                <div>
+                  <span className="font-medium text-[#1c1814] dark:text-[#f3ede2]">{k.name}</span>
+                  <span className="ml-2 font-mono text-[#635b50] dark:text-[#948b7e]">{k.apiKeyMasked}</span>
+                  <span className="ml-2 text-[11px] text-[#635b50] dark:text-[#948b7e]">({(k.scopes || []).join(', ')})</span>
+                </div>
+                {k.status === 'active' ? (
+                  <button
+                    type="button"
+                    onClick={() => handleRevokeSubKey(k.id)}
+                    className="text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                  >
+                    {isId ? 'Cabut' : 'Revoke'}
+                  </button>
+                ) : (
+                  <span className="text-[#635b50] dark:text-[#948b7e]">Revoked</span>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </section>

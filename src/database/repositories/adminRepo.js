@@ -150,6 +150,13 @@ function createAdminRepo(db, { findDeveloperById, findApiKeyById, invalidateApiK
       [nextStatus, suspendedAt, cleanReason, developerId]
     );
 
+    if (typeof invalidateApiKeyCache === 'function') {
+      const projects = await db.queryAll('SELECT id FROM api_keys WHERE developer_id = ?', [developerId]);
+      for (const proj of projects) {
+        invalidateApiKeyCache(proj.id);
+      }
+    }
+
     return findDeveloperById(developerId);
   }
 

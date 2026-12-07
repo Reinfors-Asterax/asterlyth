@@ -33,17 +33,17 @@ function createMysqlAdapter(opts) {
   }
 
   async function queryAll(sql, params = []) {
-    const [rows] = await pool.query(sql, params);
+    const [rows] = await pool.execute(sql, params);
     return rows;
   }
 
   async function queryOne(sql, params = []) {
-    const [rows] = await pool.query(sql, params);
+    const [rows] = await pool.execute(sql, params);
     return rows[0] || null;
   }
 
   async function execute(sql, params = []) {
-    const [result] = await pool.query(sql, params);
+    const [result] = await pool.execute(sql, params);
     return { insertId: result.insertId, affectedRows: result.affectedRows };
   }
 
