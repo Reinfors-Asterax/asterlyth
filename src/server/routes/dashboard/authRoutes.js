@@ -32,8 +32,8 @@ function createAuthMiddlewareAndRouter({
   const usedAuthChallenges = new Set();
 
   function shouldUseSecureCookie(req) {
-    if (req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https') return true;
-    if (isLoopbackHost(req.get('host'))) return false;
+    if (req.secure) return true;
+    if (!isProduction && isLoopbackHost(req.get('host'))) return false;
     return isProduction;
   }
 

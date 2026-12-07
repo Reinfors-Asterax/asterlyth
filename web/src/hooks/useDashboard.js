@@ -94,8 +94,15 @@ export function useDashboard() {
 
   async function loadDashboard() {
     try {
-      const me = await api('/api/dashboard/auth/me');
-      const list = await api('/api/dashboard/projects');
+      const [meRes, listRes] = await Promise.allSettled([
+        api('/api/dashboard/auth/me'),
+        api('/api/dashboard/projects')
+      ]);
+      if (meRes.status !== 'fulfilled') {
+        throw meRes.reason;
+      }
+      const me = meRes.value;
+      const list = listRes.status === 'fulfilled' ? listRes.value : { projects: [] };
       setDeveloper({ ...me.developer, role: me.role, adminUrl: me.adminUrl });
       setDefaultWeights(me.defaultWeights || {});
       const items = list.projects || [];
@@ -614,44 +621,29 @@ export function useDashboard() {
     if (!activeProject || exportingLogs) return;
     setExportingLogs(true);
     try {
-      const rows = [];
-      const seenCursors = new Set();
-      let beforeId = null;
-      while (true) {
-        const params = new URLSearchParams({ limit: '200', offset: '0' });
-        if (beforeId) params.set('beforeId', beforeId);
-        if (userFilter.trim()) params.set('search', userFilter.trim());
-        if (statusFilter !== 'all') params.set('status', statusFilter);
-        if (logFilters.minRiskScore !== 'all') params.set('minRiskScore', logFilters.minRiskScore);
-        if (logFilters.flag !== 'all') params.set('flag', logFilters.flag);
-        if (logFilters.from) params.set('from', logFilters.from);
-        if (logFilters.to) params.set('to', logFilters.to);
-        const res = await api(`/api/dashboard/projects/${activeProject.id}/verifications?${params.toString()}`);
-        rows.push(...(res.verifications || []));
-        const nextCursor = res.nextCursor ? String(res.nextCursor) : null;
-        if (!res.hasMore || !nextCursor || seenCursors.has(nextCursor)) break;
-        seenCursors.add(nextCursor);
-        beforeId = nextCursor;
+      const params = new URLSearchParams();
+      if (userFilter.trim()) params.set('search', userFilter.trim());
+      if (statusFilter !== 'all') params.set('status', statusFilter);
+      if (logFilters.minRiskScore !== 'all') params.set('minRiskScore', logFilters.minRiskScore);
+      if (logFilters.flag !== 'all') params.set('flag', logFilters.flag);
+      if (logFilters.from) params.set('from', logFilters.from);
+      if (logFilters.to) params.set('to', logFilters.to);
+      const qs = params.toString();
+      const res = await fetch(`/api/dashboard/projects/${activeProject.id}/verifications/export${qs ? `?${qs}` : ''}`, {
+        credentials: 'include'
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Unable to export audit logs');
       }
-      if (!rows.length) {
-        notify('No matching logs to export');
-        return;
-      }
-      const header = ['user_id', 'status', 'risk_score', 'ip_address', 'is_vpn', 'is_alt', 'is_mobile', 'matched_user_id', 'verified_at'];
-      const escape = v => {
-        let s = String(v ?? '');
-        if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-        return `"${s.replace(/"/g, '""')}"`;
-      };
-      const csv = [header.join(','), ...rows.map(r => header.map(k => escape(r[k])).join(','))].join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = `asterlyth-logs-${activeProject.siteName.replace(/[^a-z0-9_-]/gi, '-')}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notify(`Exported ${rows.length} matching audit logs`);
+      notify('Audit logs exported');
     } catch (err) {
       notify(err.message || 'Unable to export audit logs');
     } finally {

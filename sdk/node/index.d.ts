@@ -4,6 +4,7 @@ export interface AsterlythOptions {
   apiKey: string;
   baseUrl?: string;
   timeoutMs?: number;
+  maxRetries?: number;
 }
 
 export interface ApiResponse {
@@ -62,5 +63,7 @@ export class AsterlythClient {
   checkIp(ip: string): Promise<ApiResponse & { ip: string; isVpn: boolean }>;
   listVerifications(query?: VerificationQuery): Promise<ApiResponse & { count: number; verifications: Record<string, unknown>[] }>;
   deleteUser(userId: string): Promise<ApiResponse & { userId: string; deleted: number }>;
-  static verifyWebhookSignature(params: { payload: string | Buffer; signature: string; secret: string }): boolean;
+  getCluster(userId: string): Promise<ApiResponse>;
+  static webhookMiddleware(options: { secret: string; maxAgeSeconds?: number }): (req: any, res: any, next: () => void) => unknown;
+  static verifyWebhookSignature(params: { payload: string | Buffer; signature: string; secret: string; timestamp?: string | number; maxAgeSeconds?: number }): boolean;
 }

@@ -1,7 +1,7 @@
 const express = require('express');
 const crypto = require('node:crypto');
 const net = require('node:net');
-const { validateWebhookUrlSyntax } = require('../../services/urlSafety');
+const { validateWebhookUrlSyntax, assertPublicWebhookDestination } = require('../../services/urlSafety');
 const { sanitizeSettings } = require('./dashboardRoutes');
 
 function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret = '' }) {
@@ -84,6 +84,12 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
     if (webhookUrl) {
       const check = validateWebhookUrlSyntax(webhookUrl);
       if (!check.ok) return res.status(400).json({ success: false, error: check.error });
+    }
+    if (settings?.alertWebhookUrl) {
+      const alertCheck = await assertPublicWebhookDestination(settings.alertWebhookUrl);
+      if (!alertCheck.ok) {
+        return res.status(400).json({ success: false, error: alertCheck.error || 'Invalid alert webhook URL.' });
+      }
     }
 
     const created = await db.createApiKey({

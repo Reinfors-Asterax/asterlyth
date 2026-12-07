@@ -10,7 +10,7 @@ const { createAdminRouter } = require('./routes/adminRoutes');
 const { createMailer } = require('../services/mailer');
 
 function createRateLimiter({ db, keySecret, windowMs, max, prefix, shouldSkip = null }) {
-  const useMemoryFastPath = prefix === 'gateway' || prefix === 'apiv1';
+  const useMemoryFastPath = (prefix === 'gateway' || prefix === 'apiv1') && process.env.VERCEL !== '1';
   const memBuckets = useMemoryFastPath ? new Map() : null;
   const MAX_MEM_BUCKETS = 10000;
 
@@ -267,6 +267,7 @@ function createApp({
   app.use('/api/dashboard/auth/reset-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'reset_pw' }));
   app.use('/api/dashboard/auth/change-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 15, prefix: 'change_pw' }));
   app.use('/api/dashboard/auth/delete-account', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 15, prefix: 'delete_acct' }));
+  app.use('/api/dashboard/auth/admin-session', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'admin_session' }));
   app.use('/api/dashboard', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 180, prefix: 'dashboard' }));
 
   app.use('/api/gateway', createGatewayRouter({ db, verificationService }));

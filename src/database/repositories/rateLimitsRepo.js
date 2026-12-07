@@ -10,16 +10,16 @@ function createRateLimitsRepo(db) {
           request_count = IF(reset_at <= ?, 1, request_count + 1),
           reset_at = IF(reset_at <= ?, VALUES(reset_at), reset_at)
       `, [bucketKey, now + windowMs, now, now]);
-    } else {
-      await db.execute(`
-        INSERT INTO rate_limit_buckets (bucket_key, reset_at, request_count)
-        VALUES (?, ?, 1)
-        ON CONFLICT(bucket_key) DO UPDATE SET
-          request_count = CASE WHEN rate_limit_buckets.reset_at <= ? THEN 1 ELSE rate_limit_buckets.request_count + 1 END,
-          reset_at = CASE WHEN rate_limit_buckets.reset_at <= ? THEN excluded.reset_at ELSE rate_limit_buckets.reset_at END
-      `, [bucketKey, now + windowMs, now, now]);
+      return db.queryOne('SELECT request_count, reset_at FROM rate_limit_buckets WHERE bucket_key = ?', [bucketKey]);
     }
-    return db.queryOne('SELECT request_count, reset_at FROM rate_limit_buckets WHERE bucket_key = ?', [bucketKey]);
+    return db.queryOne(`
+      INSERT INTO rate_limit_buckets (bucket_key, reset_at, request_count)
+      VALUES (?, ?, 1)
+      ON CONFLICT(bucket_key) DO UPDATE SET
+        request_count = CASE WHEN rate_limit_buckets.reset_at <= ? THEN 1 ELSE rate_limit_buckets.request_count + 1 END,
+        reset_at = CASE WHEN rate_limit_buckets.reset_at <= ? THEN excluded.reset_at ELSE rate_limit_buckets.reset_at END
+      RETURNING request_count, reset_at
+    `, [bucketKey, now + windowMs, now, now]);
   }
 
   async function pruneRateLimitBuckets(now = Date.now()) {

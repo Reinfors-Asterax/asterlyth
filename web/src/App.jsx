@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { AlertTriangle, ExternalLink, Mail, Menu, Plus, Shield } from 'lucide-react';
 import { useColorScheme } from './lib/theme';
 import { TRANSLATIONS, useLanguage } from './lib/i18n';
@@ -6,20 +6,19 @@ import { useDashboard } from './hooks/useDashboard';
 import { ALL_NAV_ITEMS, DashboardSidebar } from './components/DashboardSidebar';
 import { AuthScreen } from './components/AuthScreen';
 import { OverviewTab } from './components/OverviewTab';
-import { ScoringTab } from './components/ScoringTab';
-import { SdkTab } from './components/SdkTab';
-import { LogsTab } from './components/LogsTab';
-import { WhitelistTab } from './components/WhitelistTab';
-import {
-  AccountSettingsModal,
-  AuditLogModal,
-  ConfirmDialog,
-  NewProjectModal,
-  ProjectSettingsModal,
-  SecretRevealModal
-} from './components/DashboardModals';
 import { ToastRegion } from './components/ToastRegion';
 import { PageLoader } from './components/PageLoader';
+
+const ScoringTab = lazy(() => import('./components/ScoringTab').then(m => ({ default: m.ScoringTab })));
+const SdkTab = lazy(() => import('./components/SdkTab').then(m => ({ default: m.SdkTab })));
+const LogsTab = lazy(() => import('./components/LogsTab').then(m => ({ default: m.LogsTab })));
+const WhitelistTab = lazy(() => import('./components/WhitelistTab').then(m => ({ default: m.WhitelistTab })));
+const NewProjectModal = lazy(() => import('./components/DashboardModals').then(m => ({ default: m.NewProjectModal })));
+const ProjectSettingsModal = lazy(() => import('./components/DashboardModals').then(m => ({ default: m.ProjectSettingsModal })));
+const AccountSettingsModal = lazy(() => import('./components/DashboardModals').then(m => ({ default: m.AccountSettingsModal })));
+const AuditLogModal = lazy(() => import('./components/DashboardModals').then(m => ({ default: m.AuditLogModal })));
+const SecretRevealModal = lazy(() => import('./components/DashboardModals').then(m => ({ default: m.SecretRevealModal })));
+const ConfirmDialog = lazy(() => import('./components/DashboardModals').then(m => ({ default: m.ConfirmDialog })));
 
 export default function App() {
   const [tab, setTab] = useState('overview');
@@ -290,19 +289,21 @@ export default function App() {
                 />
               )}
 
-              {tab === 'scoring' && (
-                <ScoringTab
-                  lang={lang}
-                  activeProjectId={d.activeProject?.id}
-                  policyForm={d.policyForm}
-                  setPolicyForm={d.setPolicyForm}
-                  defaultWeights={d.defaultWeights}
-                  hasUnsavedPolicy={d.hasUnsavedPolicy}
-                  onSavePolicy={d.handleSavePolicy}
-                  onDiscardPolicy={d.handleDiscardPolicy}
-                  onPurgeExpired={d.handlePurgeExpired}
-                />
-              )}
+              {tab !== 'overview' && (
+                <Suspense fallback={<div className="py-12 text-center text-xs text-[#635b50] dark:text-[#948b7e]">Loading...</div>}>
+                  {tab === 'scoring' && (
+                    <ScoringTab
+                      lang={lang}
+                      activeProjectId={d.activeProject?.id}
+                      policyForm={d.policyForm}
+                      setPolicyForm={d.setPolicyForm}
+                      defaultWeights={d.defaultWeights}
+                      hasUnsavedPolicy={d.hasUnsavedPolicy}
+                      onSavePolicy={d.handleSavePolicy}
+                      onDiscardPolicy={d.handleDiscardPolicy}
+                      onPurgeExpired={d.handlePurgeExpired}
+                    />
+                  )}
 
               {tab === 'whitelist' && (
                 <WhitelistTab
@@ -357,11 +358,14 @@ export default function App() {
                   onNavigateTab={handleTabChange}
                 />
               )}
+                </Suspense>
+              )}
             </div>
           )}
         </main>
       </div>
 
+      <Suspense fallback={null}>
       <NewProjectModal
         open={d.showNewModal}
         onClose={() => d.setShowNewModal(false)}
@@ -407,6 +411,7 @@ export default function App() {
         config={d.confirmState}
         onClose={() => d.setConfirmState(null)}
       />
+      </Suspense>
 
       <ToastRegion
         toast={d.toast}

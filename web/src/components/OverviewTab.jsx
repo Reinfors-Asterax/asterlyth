@@ -71,6 +71,29 @@ export function OverviewTab({
           </ol>
         </section>
       )}
+      {activeProject && (activeProject.policyMode === 'observe' || (stats.shadowCount || 0) > 0) && (
+        <section aria-label={isId ? 'Ringkasan Mode Observasi' : 'Observe Mode Impact'} className="rounded-xl border border-[#b45309]/25 dark:border-[#e0a458]/25 bg-[#b45309]/8 dark:bg-[#e0a458]/8 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-[#9a4d05] dark:text-[#e0a458]">
+              {activeProject.policyMode === 'observe'
+                ? (isId ? 'Mode Observasi (Dry-Run) Aktif' : 'Observe Mode (Dry-Run) Active')
+                : (isId ? 'Riwayat Dampak Mode Observasi' : 'Historical Observe Mode Impact')}
+            </div>
+            <p className="text-xs text-[#635b50] dark:text-[#b8afa2] mt-0.5 tabular-nums">
+              {isId
+                ? `${stats.shadowCount || 0} evaluasi shadow: ${stats.wouldBlockCount || 0} akan diblokir, ${stats.wouldChallengeCount || 0} akan ditantang.`
+                : `${stats.shadowCount || 0} shadow evaluations: ${stats.wouldBlockCount || 0} would block, ${stats.wouldChallengeCount || 0} would challenge.`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onSelectTab('scoring')}
+            className="text-xs font-medium text-[#9a4d05] dark:text-[#e0a458] hover:underline cursor-pointer"
+          >
+            {isId ? 'Tinjau aturan →' : 'Review rules →'}
+          </button>
+        </section>
+      )}
       {/* Unified 4-column KPI strip */}
       <dl className="grid grid-cols-2 lg:grid-cols-4 rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] divide-y lg:divide-y-0 lg:divide-x divide-[#1c1814]/10 dark:divide-[#f3ede2]/10">
         <div className="p-5">

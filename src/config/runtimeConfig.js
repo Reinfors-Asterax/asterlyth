@@ -98,6 +98,12 @@ function loadConfig() {
     throw new Error('DB_SSL=true is required for remote MySQL/MariaDB connections in production.');
   }
 
+  const rawAdminSecret = String(process.env.ADMIN_SECRET || '').trim();
+  if (isProduction && rawAdminSecret) {
+    if (rawAdminSecret.length < 32 || /change-me|placeholder|default|secret123/i.test(rawAdminSecret)) {
+      throw new Error('ADMIN_SECRET must be a strong random secret (at least 32 characters) in production.');
+    }
+  }
   const cronSecret = String(process.env.CRON_SECRET || '').trim();
   if (isProduction && !cronSecret) {
     console.warn('[ASTERLYTH] CRON_SECRET is not set in production; cron endpoints will be disabled.');

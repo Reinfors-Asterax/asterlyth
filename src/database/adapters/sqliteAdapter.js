@@ -3,8 +3,23 @@ const path = require('node:path');
 
 function createSqliteAdapter(opts) {
   let sqlite = null;
+  const stmtCache = new Map();
+  const MAX_STMT_CACHE = 250;
+
+  function prepare(sql) {
+    let stmt = stmtCache.get(sql);
+    if (!stmt) {
+      if (stmtCache.size >= MAX_STMT_CACHE) {
+        stmtCache.delete(stmtCache.keys().next().value);
+      }
+      stmt = sqlite.prepare(sql);
+      stmtCache.set(sql, stmt);
+    }
+    return stmt;
+  }
 
   async function init() {
+    stmtCache.clear();
     const Database = require('better-sqlite3');
     const resolved = opts.dbPath === ':memory:' ? ':memory:' : path.resolve(opts.dbPath);
     if (resolved !== ':memory:') {
@@ -16,15 +31,15 @@ function createSqliteAdapter(opts) {
   }
 
   async function queryAll(sql, params = []) {
-    return sqlite.prepare(sql).all(...params);
+    return prepare(sql).all(...params);
   }
 
   async function queryOne(sql, params = []) {
-    return sqlite.prepare(sql).get(...params) || null;
+    return prepare(sql).get(...params) || null;
   }
 
   async function execute(sql, params = []) {
-    const info = sqlite.prepare(sql).run(...params);
+    const info = prepare(sql).run(...params);
     return { insertId: info.lastInsertRowid, affectedRows: info.changes };
   }
 
@@ -33,6 +48,7 @@ function createSqliteAdapter(opts) {
   }
 
   async function close() {
+    stmtCache.clear();
     if (sqlite) sqlite.close();
   }
 

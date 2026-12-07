@@ -8,10 +8,13 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
 
   router.get('/projects', requireDeveloper, async (req, res) => {
     const list = await db.listApiKeysByDeveloper(req.developer.id);
+    const statsMap = typeof db.getSiteStatsBatch === 'function'
+      ? await db.getSiteStatsBatch(list.map(p => p.id))
+      : null;
     const projects = await Promise.all(list.map(async project => ({
       ...project,
       settings: sanitizeSettings(project.settings),
-      stats: await db.getSiteStats(project.id)
+      stats: statsMap ? statsMap.get(project.id) : await db.getSiteStats(project.id)
     })));
     return res.json({ success: true, projects });
   });
@@ -32,6 +35,12 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
     if (webhookUrl) {
       const check = validateWebhookUrlSyntax(webhookUrl);
       if (!check.ok) return res.status(400).json({ success: false, error: check.error });
+    }
+    if (settings?.alertWebhookUrl) {
+      const alertCheck = await assertPublicWebhookDestination(settings.alertWebhookUrl);
+      if (!alertCheck.ok) {
+        return res.status(400).json({ success: false, error: alertCheck.error || 'Invalid alert webhook URL.' });
+      }
     }
 
     const created = await db.createApiKey({
@@ -170,10 +179,10 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
     const secretRecord = await db.findApiKeyById(owned.id, { includeSecrets: true });
     const rawWebhookSecret = secretRecord?.webhookSecret || null;
     const body = JSON.stringify(payload);
-    const sig = rawWebhookSecret
-      ? `sha256=${crypto.createHmac('sha256', rawWebhookSecret).update(body).digest('hex')}`
-      : '';
     const started = Date.now();
+    const sig = rawWebhookSecret
+      ? `sha256=${crypto.createHmac('sha256', rawWebhookSecret).update(`${started}.${body}`).digest('hex')}`
+      : '';
     try {
       const response = await pinnedFetch(check.url, {
         method: 'POST',
@@ -451,6 +460,32 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
       ttlHours
     });
     return res.status(201).json({ success: true, invite });
+  });
+
+  router.get('/projects/:id/keys', requireDeveloper, requireProjectRole(db, 'viewer'), async (req, res) => {
+    const keys = typeof db.listProjectSubKeys === 'function'
+      ? await db.listProjectSubKeys(req.project.id)
+      : [];
+    return res.json({ success: true, keys });
+  });
+
+  router.post('/projects/:id/keys', requireDeveloper, requireProjectRole(db, 'owner'), async (req, res) => {
+    try {
+      const created = await db.createProjectSubKey(req.project.id, req.developer.id, {
+        name: req.body?.name,
+        scopes: req.body?.scopes
+      });
+      if (!created) return res.status(404).json({ success: false, error: 'Project not found.' });
+      return res.status(201).json({ success: true, key: created });
+    } catch (err) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  router.delete('/projects/:id/keys/:keyId', requireDeveloper, requireProjectRole(db, 'owner'), async (req, res) => {
+    const revoked = await db.revokeProjectSubKey(req.project.id, req.developer.id, req.params.keyId);
+    if (!revoked) return res.status(404).json({ success: false, error: 'API key not found.' });
+    return res.json({ success: true });
   });
 
   return router;

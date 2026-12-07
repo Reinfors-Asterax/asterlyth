@@ -309,24 +309,24 @@ function createVerificationsRepo(db) {
   async function getSubnetAsnVelocity(siteId, { ipSubnet = null, asn = null, windowMinutes = 15 } = {}) {
     const safeMinutes = Math.max(15, Math.min(60, Number(windowMinutes) || 15));
     const cutoff = new Date(Date.now() - safeMinutes * 60_000).toISOString();
-    let subnetUsers = 0;
-    let asnUsers = 0;
-
-    if (ipSubnet) {
-      const row = await db.queryOne(
-        'SELECT COUNT(DISTINCT user_id) AS cnt FROM verifications WHERE site_id = ? AND ip_subnet = ? AND verified_at >= ?',
-        [siteId, ipSubnet, cutoff]
-      );
-      subnetUsers = Number(row?.cnt || 0);
-    }
-    if (asn) {
-      const row = await db.queryOne(
-        'SELECT COUNT(DISTINCT user_id) AS cnt FROM verifications WHERE site_id = ? AND asn = ? AND verified_at >= ?',
-        [siteId, asn, cutoff]
-      );
-      asnUsers = Number(row?.cnt || 0);
-    }
-    return { subnetUsers, asnUsers };
+    const [subnetRow, asnRow] = await Promise.all([
+      ipSubnet
+        ? db.queryOne(
+            'SELECT COUNT(DISTINCT user_id) AS cnt FROM verifications WHERE site_id = ? AND ip_subnet = ? AND verified_at >= ?',
+            [siteId, ipSubnet, cutoff]
+          )
+        : Promise.resolve(null),
+      asn
+        ? db.queryOne(
+            'SELECT COUNT(DISTINCT user_id) AS cnt FROM verifications WHERE site_id = ? AND asn = ? AND verified_at >= ?',
+            [siteId, asn, cutoff]
+          )
+        : Promise.resolve(null)
+    ]);
+    return {
+      subnetUsers: Number(subnetRow?.cnt || 0),
+      asnUsers: Number(asnRow?.cnt || 0)
+    };
   }
 
   async function getLatestPassedVerificationByUser(projectId, userId) {

@@ -4,13 +4,14 @@ class AsterlythClient {
   /**
    * @param {{ apiKey: string, baseUrl?: string, timeoutMs?: number }} options
    */
-  constructor({ apiKey, baseUrl = 'http://localhost:3000', timeoutMs = 10000 } = {}) {
+  constructor({ apiKey, baseUrl = 'http://localhost:3000', timeoutMs = 10000, maxRetries = 2 } = {}) {
     if (!apiKey || typeof apiKey !== 'string') {
       throw new Error('AsterlythClient requires a valid apiKey.');
     }
     this.apiKey = apiKey.trim();
     this.baseUrl = String(baseUrl).replace(/\/+$/, '');
     this.timeoutMs = timeoutMs;
+    this.maxRetries = Math.max(0, Math.min(5, Number(maxRetries) || 0));
   }
 
   async _request(method, endpoint, body = null) {
@@ -19,21 +20,39 @@ class AsterlythClient {
       'Content-Type': 'application/json'
     };
 
-    const res = await fetch(`${this.baseUrl}${endpoint}`, {
-      method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(this.timeoutMs)
-    });
+    const retryable = new Set([429, 502, 503, 504]);
+    let attempt = 0;
+    while (true) {
+      attempt += 1;
+      try {
+        const res = await fetch(`${this.baseUrl}${endpoint}`, {
+          method,
+          headers,
+          body: body ? JSON.stringify(body) : undefined,
+          signal: AbortSignal.timeout(this.timeoutMs)
+        });
 
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = new Error(data.error || `ASTERLYTH API error (${res.status})`);
-      err.status = res.status;
-      err.data = data;
-      throw err;
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (retryable.has(res.status) && attempt <= this.maxRetries) {
+            const retryAfterSec = Number(res.headers.get('retry-after'));
+            const delayMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0
+              ? Math.min(5000, retryAfterSec * 1000)
+              : Math.min(5000, 250 * (2 ** (attempt - 1)));
+            await new Promise(resolve => setTimeout(resolve, delayMs));
+            continue;
+          }
+          const err = new Error(data.error || `ASTERLYTH API error (${res.status})`);
+          err.status = res.status;
+          err.data = data;
+          throw err;
+        }
+        return data;
+      } catch (err) {
+        if (err?.status !== undefined || attempt > this.maxRetries) throw err;
+        await new Promise(resolve => setTimeout(resolve, Math.min(5000, 250 * (2 ** (attempt - 1)))));
+      }
     }
-    return data;
   }
 
   /**
@@ -109,6 +128,33 @@ class AsterlythClient {
     const clean = String(userId || '').trim();
     if (!clean) throw new Error('userId is required for deleteUser.');
     return this._request('DELETE', `/api/v1/users/${encodeURIComponent(clean)}`);
+  }
+
+  /**
+   * Fetch the linked device/account cluster for a given userId.
+   * @param {string} userId
+   */
+  getCluster(userId) {
+    const clean = String(userId || '').trim();
+    if (!clean) throw new Error('userId is required for getCluster.');
+    return this._request('GET', `/api/v1/cluster?userId=${encodeURIComponent(clean)}`);
+  }
+
+  /**
+   * Express/Connect middleware to verify incoming ASTERLYTH webhook signatures.
+   * @param {{ secret: string, maxAgeSeconds?: number }} options
+   */
+  static webhookMiddleware({ secret, maxAgeSeconds = 300 } = {}) {
+    return (req, res, next) => {
+      const signature = req.headers?.['x-asterlyth-signature'];
+      const timestamp = req.headers?.['x-asterlyth-timestamp'];
+      const payload = req.rawBody ?? (typeof req.body === 'string' || Buffer.isBuffer(req.body) ? req.body : JSON.stringify(req.body || {}));
+      const ok = AsterlythClient.verifyWebhookSignature({ payload, signature, secret, timestamp, maxAgeSeconds });
+      if (!ok) {
+        return res.status(401).json({ success: false, error: 'Invalid webhook signature.' });
+      }
+      return next();
+    };
   }
 
   /**

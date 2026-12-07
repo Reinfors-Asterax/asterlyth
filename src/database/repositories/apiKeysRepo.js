@@ -6,11 +6,13 @@ const VALID_MEMBER_ROLES = ['owner', 'developer', 'viewer'];
 function createApiKeysRepo(db) {
   const KEY_CACHE_TTL_MS = 15000;
   const ANALYTICS_CACHE_TTL_MS = 30000;
+  const MAX_CACHE_ENTRIES = 1000;
   const apiKeyCache = new Map();
   const siteKeyCache = new Map();
   const idCache = new Map();
   const analyticsCache = new Map();
   const statsCache = new Map();
+  const roleCache = new Map();
 
   function getCached(cache, key) {
     const entry = cache.get(key);
@@ -23,7 +25,21 @@ function createApiKeysRepo(db) {
   }
 
   function setCached(cache, key, value, ttlMs = KEY_CACHE_TTL_MS) {
+    if (!cache.has(key) && cache.size >= MAX_CACHE_ENTRIES) {
+      cache.delete(cache.keys().next().value);
+    }
     cache.set(key, { value, expiresAt: Date.now() + ttlMs });
+  }
+
+  function invalidateRoleCache(projectId) {
+    if (!projectId) {
+      roleCache.clear();
+      return;
+    }
+    const prefix = `${projectId}:`;
+    for (const k of roleCache.keys()) {
+      if (k.startsWith(prefix)) roleCache.delete(k);
+    }
   }
 
   function invalidateApiKeyCache(id) {
@@ -31,9 +47,11 @@ function createApiKeysRepo(db) {
       apiKeyCache.clear();
       siteKeyCache.clear();
       idCache.clear();
+      roleCache.clear();
       return;
     }
     idCache.delete(id);
+    invalidateRoleCache(id);
     for (const [k, entry] of apiKeyCache.entries()) {
       if (entry.value?.id === id) apiKeyCache.delete(k);
     }
@@ -86,11 +104,37 @@ function createApiKeysRepo(db) {
          AND (d.id IS NULL OR COALESCE(d.status, 'active') = 'active')`,
       [cleanKey]
     );
-    if (!row || !row.api_key) return null;
-    const left = Buffer.from(String(row.api_key));
-    const right = Buffer.from(cleanKey);
-    if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
-    const formatted = formatApiKeyRow(row);
+    if (row && row.api_key) {
+      const left = Buffer.from(String(row.api_key));
+      const right = Buffer.from(cleanKey);
+      if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
+      const formatted = formatApiKeyRow(row);
+      setCached(apiKeyCache, cleanKey, formatted);
+      return formatted;
+    }
+
+    const sub = await db.queryOne(
+      `SELECT pk.id AS sub_id, pk.api_key AS sub_api_key, pk.scopes AS sub_scopes, k.*
+       FROM project_api_keys pk
+       JOIN api_keys k ON k.id = pk.project_id
+       LEFT JOIN developers d ON d.id = k.developer_id
+       WHERE pk.api_key = ?
+         AND pk.status = 'active'
+         AND k.status = 'active'
+         AND (d.id IS NULL OR COALESCE(d.status, 'active') = 'active')`,
+      [cleanKey]
+    );
+    if (!sub || !sub.sub_api_key) return null;
+    const subLeft = Buffer.from(String(sub.sub_api_key));
+    const subRight = Buffer.from(cleanKey);
+    if (subLeft.length !== subRight.length || !crypto.timingSafeEqual(subLeft, subRight)) return null;
+
+    void db.execute('UPDATE project_api_keys SET last_used_at = ? WHERE id = ?', [new Date().toISOString(), sub.sub_id]).catch(() => {});
+    const formatted = {
+      ...formatApiKeyRow(sub),
+      scopes: parseApiKeyScopes(sub.sub_scopes),
+      subKeyId: sub.sub_id
+    };
     setCached(apiKeyCache, cleanKey, formatted);
     return formatted;
   }
@@ -129,14 +173,23 @@ function createApiKeysRepo(db) {
 
   async function getProjectRole(projectId, developerId) {
     if (!projectId || !developerId) return null;
+    const cacheKey = `${projectId}:${developerId}`;
+    const cached = getCached(roleCache, cacheKey);
+    if (cached !== undefined) return cached;
+
     const project = await db.queryOne('SELECT developer_id FROM api_keys WHERE id = ?', [projectId]);
     if (!project) return null;
-    if (project.developer_id === developerId) return 'owner';
+    if (project.developer_id === developerId) {
+      setCached(roleCache, cacheKey, 'owner');
+      return 'owner';
+    }
     const member = await db.queryOne(
       'SELECT role FROM project_members WHERE project_id = ? AND developer_id = ?',
       [projectId, developerId]
     );
-    return member?.role && VALID_MEMBER_ROLES.includes(member.role) ? member.role : null;
+    const role = member?.role && VALID_MEMBER_ROLES.includes(member.role) ? member.role : null;
+    setCached(roleCache, cacheKey, role);
+    return role;
   }
 
   async function listProjectMembers(projectId) {
@@ -200,6 +253,7 @@ function createApiKeysRepo(db) {
     );
     if (existing) {
       await db.execute('UPDATE project_members SET role = ? WHERE id = ?', [cleanRole, existing.id]);
+      invalidateRoleCache(projectId);
       return { id: existing.id, projectId, developerId, role: cleanRole };
     }
     const id = crypto.randomUUID();
@@ -208,6 +262,7 @@ function createApiKeysRepo(db) {
       'INSERT INTO project_members (id, project_id, developer_id, role, created_at) VALUES (?, ?, ?, ?, ?)',
       [id, projectId, developerId, cleanRole, createdAt]
     );
+    invalidateRoleCache(projectId);
     return { id, projectId, developerId, role: cleanRole, createdAt };
   }
 
@@ -216,11 +271,13 @@ function createApiKeysRepo(db) {
     const existing = await db.queryOne('SELECT id FROM project_members WHERE id = ? AND project_id = ?', [memberId, projectId]);
     if (!existing) return null;
     await db.execute('UPDATE project_members SET role = ? WHERE id = ? AND project_id = ?', [role, memberId, projectId]);
+    invalidateRoleCache(projectId);
     return db.queryOne('SELECT id, project_id AS projectId, developer_id AS developerId, role, created_at AS createdAt FROM project_members WHERE id = ?', [memberId]);
   }
 
   async function removeProjectMember(projectId, memberId) {
     const res = await db.execute('DELETE FROM project_members WHERE id = ? AND project_id = ?', [memberId, projectId]);
+    if (res.affectedRows > 0) invalidateRoleCache(projectId);
     return res.affectedRows > 0;
   }
 
@@ -364,6 +421,9 @@ function createApiKeysRepo(db) {
         SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END) AS passed,
         SUM(CASE WHEN status = 'review' THEN 1 ELSE 0 END) AS review,
         SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
+        SUM(CASE WHEN shadow = 1 THEN 1 ELSE 0 END) AS shadowCount,
+        SUM(CASE WHEN shadow = 1 AND would_decide = 'block' THEN 1 ELSE 0 END) AS wouldBlockCount,
+        SUM(CASE WHEN shadow = 1 AND would_decide = 'challenge' THEN 1 ELSE 0 END) AS wouldChallengeCount,
         ROUND(AVG(risk_score), 1) AS avgRiskScore
       FROM verifications
       WHERE site_id = ? AND verified_at >= ?
@@ -387,6 +447,9 @@ function createApiKeysRepo(db) {
         passed: Number(hit?.passed || 0),
         review: Number(hit?.review || 0),
         blocked: Number(hit?.blocked || 0),
+        shadowCount: Number(hit?.shadowCount || 0),
+        wouldBlockCount: Number(hit?.wouldBlockCount || 0),
+        wouldChallengeCount: Number(hit?.wouldChallengeCount || 0),
         avgRiskScore: Number(hit?.avgRiskScore || 0)
       });
     }
@@ -406,6 +469,9 @@ function createApiKeysRepo(db) {
         SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
         SUM(CASE WHEN is_vpn = 1 THEN 1 ELSE 0 END) AS vpnCount,
         SUM(CASE WHEN is_alt = 1 THEN 1 ELSE 0 END) AS altCount,
+        SUM(CASE WHEN shadow = 1 THEN 1 ELSE 0 END) AS shadowCount,
+        SUM(CASE WHEN shadow = 1 AND would_decide = 'block' THEN 1 ELSE 0 END) AS wouldBlockCount,
+        SUM(CASE WHEN shadow = 1 AND would_decide = 'challenge' THEN 1 ELSE 0 END) AS wouldChallengeCount,
         ROUND(AVG(risk_score), 1) AS avgRiskScore
       FROM verifications
       WHERE site_id = ?
@@ -418,10 +484,123 @@ function createApiKeysRepo(db) {
       blocked: Number(row?.blocked || 0),
       vpnCount: Number(row?.vpnCount || 0),
       altCount: Number(row?.altCount || 0),
+      shadowCount: Number(row?.shadowCount || 0),
+      wouldBlockCount: Number(row?.wouldBlockCount || 0),
+      wouldChallengeCount: Number(row?.wouldChallengeCount || 0),
       avgRiskScore: Number(row?.avgRiskScore || 0)
     };
     setCached(statsCache, siteId, result, ANALYTICS_CACHE_TTL_MS);
     return result;
+  }
+
+  async function getSiteStatsBatch(siteIds = []) {
+    const uniqueIds = [...new Set((siteIds || []).filter(Boolean))];
+    const map = new Map();
+    const missing = [];
+    for (const id of uniqueIds) {
+      const cached = getCached(statsCache, id);
+      if (cached !== undefined) {
+        map.set(id, cached);
+      } else {
+        missing.push(id);
+      }
+    }
+    if (missing.length > 0) {
+      const placeholders = missing.map(() => '?').join(', ');
+      const rows = await db.queryAll(`
+        SELECT
+          site_id AS siteId,
+          COUNT(*) AS total,
+          SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END) AS passed,
+          SUM(CASE WHEN status = 'review' THEN 1 ELSE 0 END) AS review,
+          SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
+          SUM(CASE WHEN is_vpn = 1 THEN 1 ELSE 0 END) AS vpnCount,
+          SUM(CASE WHEN is_alt = 1 THEN 1 ELSE 0 END) AS altCount,
+          SUM(CASE WHEN shadow = 1 THEN 1 ELSE 0 END) AS shadowCount,
+          SUM(CASE WHEN shadow = 1 AND would_decide = 'block' THEN 1 ELSE 0 END) AS wouldBlockCount,
+          SUM(CASE WHEN shadow = 1 AND would_decide = 'challenge' THEN 1 ELSE 0 END) AS wouldChallengeCount,
+          ROUND(AVG(risk_score), 1) AS avgRiskScore
+        FROM verifications
+        WHERE site_id IN (${placeholders})
+        GROUP BY site_id
+      `, missing);
+      const byId = new Map(rows.map(r => [r.siteId, r]));
+      for (const id of missing) {
+        const row = byId.get(id);
+        const stats = {
+          total: Number(row?.total || 0),
+          passed: Number(row?.passed || 0),
+          review: Number(row?.review || 0),
+          blocked: Number(row?.blocked || 0),
+          vpnCount: Number(row?.vpnCount || 0),
+          altCount: Number(row?.altCount || 0),
+          shadowCount: Number(row?.shadowCount || 0),
+          wouldBlockCount: Number(row?.wouldBlockCount || 0),
+          wouldChallengeCount: Number(row?.wouldChallengeCount || 0),
+          avgRiskScore: Number(row?.avgRiskScore || 0)
+        };
+        setCached(statsCache, id, stats, ANALYTICS_CACHE_TTL_MS);
+        map.set(id, stats);
+      }
+    }
+    return map;
+  }
+
+  async function createProjectSubKey(projectId, developerId, { name, scopes = ['*'] } = {}) {
+    const role = await getProjectRole(projectId, developerId);
+    if (role !== 'owner') return null;
+    const cleanName = String(name || '').trim().slice(0, 100);
+    if (cleanName.length < 2) {
+      throw new Error('Key name must be at least 2 characters.');
+    }
+    const id = `pk_${crypto.randomBytes(12).toString('hex')}`;
+    const apiKey = generateApiKey();
+    const normalizedScopes = parseApiKeyScopes(scopes);
+    const createdAt = new Date().toISOString();
+    await db.execute(
+      'INSERT INTO project_api_keys (id, project_id, name, api_key, scopes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [id, projectId, cleanName, apiKey, JSON.stringify(normalizedScopes), 'active', createdAt]
+    );
+    return {
+      id,
+      projectId,
+      name: cleanName,
+      apiKey,
+      scopes: normalizedScopes,
+      status: 'active',
+      lastUsedAt: null,
+      createdAt
+    };
+  }
+
+  async function listProjectSubKeys(projectId) {
+    const rows = await db.queryAll(
+      `SELECT id, project_id, name, api_key, scopes, status, last_used_at, created_at
+       FROM project_api_keys
+       WHERE project_id = ?
+       ORDER BY created_at DESC`,
+      [projectId]
+    );
+    return rows.map(r => ({
+      id: r.id,
+      projectId: r.project_id,
+      name: r.name,
+      apiKeyMasked: r.api_key ? `${String(r.api_key).slice(0, 12)}...${String(r.api_key).slice(-4)}` : '',
+      scopes: parseApiKeyScopes(r.scopes),
+      status: r.status,
+      lastUsedAt: r.last_used_at || null,
+      createdAt: r.created_at
+    }));
+  }
+
+  async function revokeProjectSubKey(projectId, developerId, keyId) {
+    const role = await getProjectRole(projectId, developerId);
+    if (role !== 'owner') return null;
+    const row = await db.queryOne('SELECT id, api_key FROM project_api_keys WHERE id = ? AND project_id = ?', [keyId, projectId]);
+    if (!row) return false;
+    await db.execute('UPDATE project_api_keys SET status = ? WHERE id = ? AND project_id = ?', ['revoked', keyId, projectId]);
+    if (row.api_key) apiKeyCache.delete(row.api_key);
+    return true;
   }
 
   return {
@@ -431,6 +610,7 @@ function createApiKeysRepo(db) {
     findApiKeyById,
     listApiKeysByDeveloper,
     getProjectRole,
+    invalidateRoleCache,
     listProjectMembers,
     addProjectMember,
     updateProjectMemberRole,
@@ -438,12 +618,16 @@ function createApiKeysRepo(db) {
     createProjectInvite,
     findValidProjectInvite,
     acceptProjectInvite,
+    createProjectSubKey,
+    listProjectSubKeys,
+    revokeProjectSubKey,
     updateApiKeyProject,
     rotateApiKey,
     rotateWebhookSecret,
     deleteApiKeyProject,
     getDailyAnalytics,
     getSiteStats,
+    getSiteStatsBatch,
     invalidateApiKeyCache
   };
 }

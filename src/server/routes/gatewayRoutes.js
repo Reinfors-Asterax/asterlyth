@@ -73,13 +73,10 @@ function createGatewayRouter({ db, verificationService }) {
 
   function setDeviceCookie(req, res, signedToken) {
     const isProd = String(process.env.NODE_ENV || '').toLowerCase() === 'production';
-    const host = String(req.get('host') || '').split(',')[0].trim().toLowerCase();
-    const hostname = host.startsWith('[') ? host.slice(1, host.indexOf(']') > -1 ? host.indexOf(']') : undefined) : host.split(':')[0];
-    const isLoopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
     res.cookie(DEVICE_COOKIE_NAME, signedToken, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: Boolean(req.secure) || (isProd && !isLoopback),
+      secure: Boolean(req.secure) || isProd,
       path: '/',
       maxAge: 30 * 24 * 60 * 60 * 1000
     });
@@ -97,18 +94,17 @@ function createGatewayRouter({ db, verificationService }) {
       if (!session || session.expired) {
         return res.status(404).json({ success: false, code: 'SESSION_EXPIRED', error: 'Verification session not found or expired.' });
       }
+      apiKeyRecord = await db.findApiKeyById(session.apiKeyId);
+      if (apiKeyRecord && !isOriginAllowed(req.headers.origin, apiKeyRecord.settings?.allowedOrigins)) {
+        return res.status(403).json({ success: false, code: 'ORIGIN_NOT_ALLOWED', error: 'Origin is not in this project allowlist.' });
+      }
       if (session.status !== 'pending') {
         return res.status(409).json({
           success: false,
           code: 'SESSION_COMPLETED',
           status: session.status,
-          result: session.result,
           error: 'Verification session has already been completed.'
         });
-      }
-      apiKeyRecord = await db.findApiKeyById(session.apiKeyId);
-      if (apiKeyRecord && !isOriginAllowed(req.headers.origin, apiKeyRecord.settings?.allowedOrigins)) {
-        return res.status(403).json({ success: false, code: 'ORIGIN_NOT_ALLOWED', error: 'Origin is not in this project allowlist.' });
       }
     } else if (siteKey) {
       apiKeyRecord = await db.findApiKeyBySiteKey(siteKey);

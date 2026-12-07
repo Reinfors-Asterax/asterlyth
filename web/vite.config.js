@@ -16,6 +16,16 @@ export default defineConfig(({ mode }) => {
     resolve: {
       dedupe: ['react', 'react-dom']
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            react: ['react', 'react-dom'],
+            icons: ['lucide-react']
+          }
+        }
+      }
+    },
     server: {
       port: 5173,
       proxy: {

@@ -41,7 +41,7 @@ function createDashboardRouter({
         const originHost = new URL(originHeader).host.toLowerCase();
         const requestHost = String(req.get('host') || '').split(',')[0].trim().toLowerCase();
         const configuredHost = getBaseUrl ? new URL(getBaseUrl(req)).host.toLowerCase() : '';
-        const bothLoopback = isLoopbackHost(originHost) && isLoopbackHost(requestHost);
+        const bothLoopback = !isProduction && isLoopbackHost(originHost) && isLoopbackHost(requestHost);
         if (!bothLoopback && originHost !== requestHost && (!configuredHost || originHost !== configuredHost)) {
           return res.status(403).json({ success: false, error: 'Invalid request origin.' });
         }

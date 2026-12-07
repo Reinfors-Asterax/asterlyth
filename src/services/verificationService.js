@@ -198,12 +198,12 @@ function createVerificationService({
     return true;
   }
 
-  function createChallengeContext({ sessionId = null, userAgent = '', existingDeviceId = null, apiKeyRecord = null, session = null, velocityBoost = 0 } = {}) {
+  function createChallengeContext({ sessionId = null, userAgent = '', existingDeviceId = null, apiKeyRecord = null, session = null, velocityBoost = 0, powDifficulty: overridePowDifficulty = null, stepUp = false } = {}) {
     const jti = crypto.randomBytes(12).toString('base64url');
     const siteSettings = apiKeyRecord?.settings || {};
     const sessionPolicy = session?.policy || {};
     const powEnabled = sessionPolicy.powEnabled ?? siteSettings.powEnabled ?? true;
-    const baseDifficulty = Number(sessionPolicy.powDifficulty ?? siteSettings.powDifficulty ?? powDifficulty);
+    const baseDifficulty = Number(overridePowDifficulty ?? sessionPolicy.powDifficulty ?? siteSettings.powDifficulty ?? powDifficulty);
     const effectiveDifficulty = Math.max(1, Math.min(6, baseDifficulty + Math.max(0, Number(velocityBoost) || 0)));
     const powChallenge = powEnabled ? crypto.randomBytes(16).toString('hex') : null;
     const serverDeviceId = existingDeviceId || crypto.randomBytes(24).toString('base64url');
@@ -217,6 +217,7 @@ function createVerificationService({
       serverDeviceId,
       powChallenge,
       powDifficulty: effectiveDifficulty,
+      stepUp: Boolean(stepUp),
       iat: issuedAt,
       exp: issuedAt + NONCE_TTL_MS
     }, challengeNonceKey, 'nonce');
@@ -268,14 +269,39 @@ function createVerificationService({
       };
       if (signature) headers['X-ASTERLYTH-Signature'] = signature;
 
-      const res = await pinnedFetch(check.url, {
-        method: 'POST',
-        headers,
-        body: payloadString,
-        signal: AbortSignal.timeout(8000)
-      }, { resolvedIp: check.resolvedIp, family: check.family });
-      await recordAttempt({ statusCode: res.status, success: res.ok, errorMessage: res.ok ? null : `HTTP ${res.status}` });
-      return { sent: true, status: res.status, ok: res.ok };
+      const baseDelayMs = process.env.NODE_ENV === 'test' ? 25 : 500;
+      const maxAttempts = 3;
+      let lastRes = null;
+      let lastErr = null;
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+          const res = await pinnedFetch(check.url, {
+            method: 'POST',
+            headers,
+            body: payloadString,
+            signal: AbortSignal.timeout(8000)
+          }, { resolvedIp: check.resolvedIp, family: check.family });
+          lastRes = res;
+          lastErr = null;
+          if (res.ok || (res.status < 500 && res.status !== 429)) {
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+        if (attempt < maxAttempts) {
+          await new Promise(resolve => setTimeout(resolve, baseDelayMs * (2 ** (attempt - 1))));
+        }
+      }
+      if (lastErr && !lastRes) {
+        throw lastErr;
+      }
+      await recordAttempt({
+        statusCode: lastRes.status,
+        success: lastRes.ok,
+        errorMessage: lastRes.ok ? null : `HTTP ${lastRes.status}`
+      });
+      return { sent: true, status: lastRes.status, ok: lastRes.ok };
     } catch (err) {
       await recordAttempt({ statusCode: 0, success: false, errorMessage: err.message });
       return { sent: false, error: err.message };
@@ -389,8 +415,8 @@ function createVerificationService({
       const powHash = crypto.createHash('sha256').update(`${nonceData.powChallenge}:${powSolution}`).digest('hex');
       if (!powHash.startsWith('0'.repeat(diff))) {
         void abuseDetector.recordInvalidPowAttempt({
-          developerId: nonceData?.developerId || siteId || null,
-          siteId
+          developerId: nonceData?.developerId || nonceData?.apiKeyId || null,
+          siteId: nonceData?.apiKeyId || null
         });
         return { httpStatus: 403, success: false, code: 'POW_INVALID', error: 'Proof-of-Work challenge solution is invalid.' };
       }
@@ -522,13 +548,24 @@ function createVerificationService({
     const mediaCapabilitiesHash = scopeIdentifier(siteId, 'media-capabilities-hash', rawMediaCapabilitiesHash);
     const webglCaps = scopeIdentifier(siteId, 'webgl-caps', gl);
 
-    // 8. VPN / Proxy / Tor / Datacenter check
+    // 8. VPN / Proxy / Tor / Datacenter check (overlap independent DB pre-checks)
     const allowExternalIpLookup = siteSettings.allowExternalIpLookup !== undefined
       ? Boolean(siteSettings.allowExternalIpLookup)
       : Boolean(process.env.ASTERAX_IP_API_URL);
-    const vpnResult = typeof checkVpn.inspect === 'function'
-      ? await checkVpn.inspect(ipAddress, { webrtcIp, proxycheckMode: allowExternalIpLookup ? 'network' : 'cache-only', offlineOnly: !allowExternalIpLookup })
-      : await checkVpn(ipAddress, { webrtcIp, proxycheckMode: allowExternalIpLookup ? 'network' : 'cache-only', offlineOnly: !allowExternalIpLookup });
+    const vpnPromise = typeof checkVpn.inspect === 'function'
+      ? checkVpn.inspect(ipAddress, { webrtcIp, proxycheckMode: allowExternalIpLookup ? 'network' : 'cache-only', offlineOnly: !allowExternalIpLookup })
+      : checkVpn(ipAddress, { webrtcIp, proxycheckMode: allowExternalIpLookup ? 'network' : 'cache-only', offlineOnly: !allowExternalIpLookup });
+    const whitelistPromise = db.findMatchingWhitelist(siteId, {
+      ipAddress,
+      deviceFingerprint,
+      legacyDeviceFingerprint: rawDeviceFingerprint,
+      userId
+    });
+
+    const [vpnResult, whitelistMatch] = await Promise.all([
+      vpnPromise,
+      whitelistPromise
+    ]);
     const isVpn = Boolean(typeof vpnResult === 'object' ? (vpnResult?.blocked ?? vpnResult?.isVpn ?? vpnResult?.vpn) : vpnResult);
     const subnetPrefix = getSubnetPrefix(ipAddress);
     const networkHash = subnetPrefix ? scopeIdentifier(siteId, 'network-hash', `${subnetPrefix}|${vpnResult?.asn || ''}`) : '';
@@ -543,7 +580,7 @@ function createVerificationService({
       webglCaps: gl
     };
 
-    const [candidates, velocityData, prevVerification, whitelistMatch] = await Promise.all([
+    const [candidates, velocityData, prevVerification] = await Promise.all([
       !siteSettings.zeroRetention
         ? db.findCandidateRecords(siteId, userId, {
             deviceFingerprint,
@@ -569,13 +606,7 @@ function createVerificationService({
         : Promise.resolve(null),
       !siteSettings.zeroRetention && userId && !String(userId).startsWith('anon_') && vpnResult?.countryCode && typeof db.getLatestPassedVerificationByUser === 'function'
         ? db.getLatestPassedVerificationByUser(siteId, userId)
-        : Promise.resolve(null),
-      db.findMatchingWhitelist(siteId, {
-        ipAddress,
-        deviceFingerprint,
-        legacyDeviceFingerprint: rawDeviceFingerprint,
-        userId
-      })
+        : Promise.resolve(null)
     ]);
 
     const highestMatch = findHighestRisk({
@@ -736,7 +767,7 @@ function createVerificationService({
         status = 'blocked';
         outcomeReason = 'Elevated risk score blocked by project review policy.';
       } else if (reviewPolicy === 'step_up') {
-        if (params.step_up_completed) {
+        if (params.step_up_completed && nonceData.stepUp === true) {
           status = 'passed';
           outcomeReason = 'Passed step-up verification challenge.';
         } else if (policyMode === 'observe') {
@@ -745,12 +776,16 @@ function createVerificationService({
           outcomeReason = `Elevated risk score (${totalRiskScore}) would trigger step-up challenge.`;
         } else {
           const stepUpChallenge = createChallengeContext({
+            sessionId: nonceData.sessionId || session?.id || null,
+            existingDeviceId: effectiveDeviceId,
             apiKeyRecord: {
               ...apiKeyRecord,
               settings: { ...(apiKeyRecord?.settings || {}), powEnabled: true }
             },
+            session,
             userAgent,
-            powDifficulty: Math.max(4, Number(powDifficulty || 4))
+            powDifficulty: Math.max(4, Number(powDifficulty || 4)),
+            stepUp: true
           });
           return {
             httpStatus: 200,
@@ -931,10 +966,13 @@ function createVerificationService({
     const thresholdPct = Number(siteSettings.spikeAlertThresholdPercent || 30);
     if (blockPct < thresholdPct) return;
 
+    const check = await assertPublicWebhookDestination(siteSettings.alertWebhookUrl);
+    if (!check.ok) return;
+
     spikeAlertCooldowns.set(siteId, now + 10 * 60_000);
     const siteName = apiKeyRecord?.siteName || siteId;
     const message = `[ASTERLYTH] Attack Spike Alert on ${siteName}: ${blocked}/${total} (${blockPct}%) verifications blocked in the last 10 minutes (threshold: ${thresholdPct}%).`;
-    await fetch(siteSettings.alertWebhookUrl, {
+    await pinnedFetch(check.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -947,7 +985,7 @@ function createVerificationService({
         }]
       }),
       signal: AbortSignal.timeout(5000)
-    });
+    }, { resolvedIp: check.resolvedIp, family: check.family });
   }
 
   return {

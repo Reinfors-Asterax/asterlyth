@@ -566,7 +566,7 @@
         ? `?siteKey=${encodeURIComponent(siteKey)}`
         : '';
     const ctxUrl = `${cleanBase}/api/gateway/context${query}`;
-    const ctxRes = await fetch(ctxUrl, { credentials: 'include' });
+    const ctxRes = await fetch(ctxUrl, { credentials: 'same-origin' });
     const ctx = await ctxRes.json();
     if (!ctxRes.ok || !ctx.success) {
       throw new Error(ctx.error || 'Failed to initialize verification context.');
@@ -591,7 +591,7 @@
     progress('submitting');
     const verifyRes = await fetch(`${cleanBase}/api/gateway/verify`, {
       method: 'POST',
-      credentials: 'include',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...signals,
@@ -617,7 +617,7 @@
       const stepUpPow = await showStepUpModal(data.stepUpChallenge);
       const stepUpRes = await fetch(`${cleanBase}/api/gateway/verify`, {
         method: 'POST',
-        credentials: 'include',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...signals,
@@ -768,13 +768,21 @@
     return 'en';
   }
 
+  function sanitizeBaseUrl(raw) {
+    const trimmed = String(raw || '').trim().replace(/\/+$/, '');
+    if (!trimmed) return '';
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+    throw new Error('Invalid Asterlyth baseUrl scheme.');
+  }
+
   // Standalone Turnstile-style Shadow DOM widget
   function render(target, options = {}) {
     const el = typeof target === 'string' ? document.querySelector(target) : target;
     if (!el) throw new Error('Asterlyth widget container not found.');
     const siteKey = options.siteKey || el.getAttribute('data-sitekey');
     if (!siteKey) throw new Error('siteKey is required to render Asterlyth widget.');
-    const baseUrl = (options.baseUrl || el.getAttribute('data-baseurl') || '').replace(/\/+$/, '');
+    const baseUrl = sanitizeBaseUrl(options.baseUrl || el.getAttribute('data-baseurl') || '');
     const inputName = options.inputName || el.getAttribute('data-input-name') || 'asterlyth-token';
     const mode = (options.mode || el.getAttribute('data-mode') || 'managed').toLowerCase(); // managed | interactive
     const theme = (options.theme || el.getAttribute('data-theme') || 'auto').toLowerCase(); // auto | light | dark
@@ -950,12 +958,12 @@
         </div>
         <div class="brand">
           <span class="brand-row">
-            <img src="${logoSrc}" alt="" width="14" height="14" style="border-radius:3px;object-fit:cover;background:#141210" />
+            <img class="brand-logo" alt="" width="14" height="14" style="border-radius:3px;object-fit:cover;background:#141210" />
             Asterlyth
           </span>
           <span class="links">
-            <a href="${privacyHref}" target="_blank" rel="noopener">${txt.privacy}</a> &middot;
-            <a href="${termsHref}" target="_blank" rel="noopener">${txt.terms}</a>
+            <a class="privacy-link" target="_blank" rel="noopener">${txt.privacy}</a> &middot;
+            <a class="terms-link" target="_blank" rel="noopener">${txt.terms}</a>
           </span>
         </div>
         <label class="notice"><input class="consent" type="checkbox" /><span>${txt.consent}</span></label>
@@ -963,6 +971,12 @@
     `;
 
     const trigger = shadow.querySelector('.trigger');
+    const brandLogo = shadow.querySelector('.brand-logo');
+    const privacyLink = shadow.querySelector('.privacy-link');
+    const termsLink = shadow.querySelector('.terms-link');
+    if (brandLogo) brandLogo.src = logoSrc;
+    if (privacyLink) privacyLink.href = privacyHref;
+    if (termsLink) termsLink.href = termsHref;
     const label = shadow.querySelector('.label');
     const consentBox = shadow.querySelector('.consent');
     trigger.disabled = true;
@@ -1101,7 +1115,7 @@
 
   function openModal({ baseUrl = '', sessionId, onComplete, onError } = {}) {
     if (!sessionId) throw new Error('sessionId is required for openModal.');
-    const cleanBase = String(baseUrl || '').replace(/\/+$/, '');
+    const cleanBase = sanitizeBaseUrl(baseUrl);
     const url = `${cleanBase}/verify?session=${encodeURIComponent(sessionId)}&embed=popup`;
 
     const width = 480;
