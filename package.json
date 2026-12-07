@@ -11,6 +11,7 @@
     "dev:api": "node --watch src/index.js",
     "build:web": "npm --prefix web run build",
     "dev:web": "npm --prefix web run dev",
+    "deploy": "npm run build:web && pm2 restart asterlyth",
     "test": "node --test",
     "key:create": "node scripts/create-api-key.js"
   },
