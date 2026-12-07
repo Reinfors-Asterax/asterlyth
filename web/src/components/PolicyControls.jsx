@@ -103,22 +103,22 @@ export function PolicyModeToggle({ value = 'enforce', onChange }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
-            {t('policyMode.title')}
+            {t.policyMode.title}
           </div>
           <div className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5 leading-relaxed">
-            {t('policyMode.description')}
+            {t.policyMode.description}
           </div>
         </div>
       </div>
 
       <div
         role="group"
-        aria-label={t('policyMode.title')}
+        aria-label={t.policyMode.title}
         className="grid grid-cols-2 gap-1 rounded-lg bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-1"
       >
         {[
-          { id: 'enforce', label: t('policyMode.enforce') },
-          { id: 'observe', label: t('policyMode.observe') }
+          { id: 'enforce', label: t.policyMode.enforce },
+          { id: 'observe', label: t.policyMode.observe }
         ].map(opt => {
           const active = mode === opt.id;
           return (
@@ -143,7 +143,7 @@ export function PolicyModeToggle({ value = 'enforce', onChange }) {
 
       {mode === 'observe' && (
         <div className="px-3 py-2 rounded-lg bg-[#b45309]/10 dark:bg-[#e0a458]/10 border border-[#b45309]/25 dark:border-[#e0a458]/25 text-xs text-[#9a4d05] dark:text-[#e0a458]">
-          {t('policyMode.observeHint')}
+          {t.policyMode.observeHint}
         </div>
       )}
     </div>

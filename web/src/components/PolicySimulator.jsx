@@ -322,11 +322,11 @@ export function PolicySimulator({
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || t('replay24h.error'));
+        throw new Error(data.error || t.replay24h.error);
       }
       setReplayResult(data);
     } catch (err) {
-      setReplayError(err.message || t('replay24h.error'));
+      setReplayError(err.message || t.replay24h.error);
     } finally {
       setReplayLoading(false);
     }
@@ -510,10 +510,10 @@ export function PolicySimulator({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-xs font-semibold text-[#1c1814] dark:text-[#f3ede2]">
-                {t('replay24h.title')}
+                {t.replay24h.title}
               </div>
               <div className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5">
-                {t('replay24h.subtitle')}
+                {t.replay24h.subtitle}
               </div>
             </div>
             <button
@@ -523,7 +523,7 @@ export function PolicySimulator({
               className="inline-flex items-center gap-1.5 min-h-8 px-3 py-1.5 rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] disabled:opacity-50 transition-colors cursor-pointer shrink-0"
             >
               <History className={`w-3.5 h-3.5 ${replayLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-              <span>{replayLoading ? t('replay24h.running') : t('replay24h.button')}</span>
+              <span>{replayLoading ? t.replay24h.running : t.replay24h.button}</span>
             </button>
           </div>
 
@@ -537,30 +537,30 @@ export function PolicySimulator({
             <div className="rounded-lg border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#faf7f2] dark:bg-[#141210] p-3.5 space-y-2.5">
               {replayResult.totalEvaluated === 0 ? (
                 <div className="text-xs text-[#635b50] dark:text-[#948b7e]">
-                  {t('replay24h.empty')}
+                  {t.replay24h.empty}
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   <div className="rounded-md bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-2.5">
-                    <div className="text-[11px] text-[#635b50] dark:text-[#948b7e]">{t('replay24h.totalEvaluated')}</div>
+                    <div className="text-[11px] text-[#635b50] dark:text-[#948b7e]">{t.replay24h.totalEvaluated}</div>
                     <div className="text-base font-semibold font-mono tabular-nums text-[#1c1814] dark:text-[#f3ede2] mt-0.5">
                       {replayResult.totalEvaluated}
                     </div>
                   </div>
                   <div className="rounded-md bg-[#fffdf9] dark:bg-[#1c1916] border border-[#b91c1c]/20 dark:border-[#e5484d]/25 p-2.5">
-                    <div className="text-[11px] text-[#b91c1c] dark:text-[#ff8585]">{t('replay24h.newlyBlocked')}</div>
+                    <div className="text-[11px] text-[#b91c1c] dark:text-[#ff8585]">{t.replay24h.newlyBlocked}</div>
                     <div className="text-base font-semibold font-mono tabular-nums text-[#b91c1c] dark:text-[#ff8585] mt-0.5">
                       {replayResult.newlyBlocked}
                     </div>
                   </div>
                   <div className="rounded-md bg-[#fffdf9] dark:bg-[#1c1916] border border-[#b45309]/20 dark:border-[#e0a458]/25 p-2.5">
-                    <div className="text-[11px] text-[#9a4d05] dark:text-[#e0a458]">{t('replay24h.newlyChallenged')}</div>
+                    <div className="text-[11px] text-[#9a4d05] dark:text-[#e0a458]">{t.replay24h.newlyChallenged}</div>
                     <div className="text-base font-semibold font-mono tabular-nums text-[#9a4d05] dark:text-[#e0a458] mt-0.5">
                       {replayResult.newlyChallenged}
                     </div>
                   </div>
                   <div className="rounded-md bg-[#fffdf9] dark:bg-[#1c1916] border border-[#156946]/20 dark:border-[#4cc38a]/25 p-2.5">
-                    <div className="text-[11px] text-[#156946] dark:text-[#4cc38a]">{t('replay24h.newlyAllowed')}</div>
+                    <div className="text-[11px] text-[#156946] dark:text-[#4cc38a]">{t.replay24h.newlyAllowed}</div>
                     <div className="text-base font-semibold font-mono tabular-nums text-[#156946] dark:text-[#4cc38a] mt-0.5">
                       {replayResult.newlyAllowed}
                     </div>
