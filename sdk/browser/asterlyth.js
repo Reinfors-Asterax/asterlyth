@@ -69,7 +69,6 @@
       return Promise.resolve(null);
     }
 
-    // Prefer off-main-thread WebWorker so host page UI stays responsive
     if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof crypto?.subtle?.digest === 'function') {
       return new Promise(resolve => {
         let settled = false;
@@ -96,7 +95,6 @@
 
         const fallbackOrFail = () => {
           if (settled) return;
-          // Only fall back to main thread for reasonable difficulty to avoid freezing the tab
           if (safeDifficulty <= 4) {
             cleanup();
             settled = true;
@@ -318,7 +316,6 @@
 
   function inspectApiIntegrity() {
     const reasons = [];
-    // Detect headless / browser automation frameworks
     try {
       if (navigator.webdriver) reasons.push('webdriver');
       if (window.__playwright || window.__pw_manual || window.__puppeteer_evaluation_script__) reasons.push('automation_runtime');
@@ -776,7 +773,6 @@
     throw new Error('Invalid Asterlyth baseUrl scheme.');
   }
 
-  // Standalone Turnstile-style Shadow DOM widget
   function render(target, options = {}) {
     const el = typeof target === 'string' ? document.querySelector(target) : target;
     if (!el) throw new Error('Asterlyth widget container not found.');
@@ -1019,7 +1015,6 @@
           if (data.verificationToken) {
             hidden.value = data.verificationToken;
           }
-          // Never treat "review" as a successful pass in the widget UI
           if (status === 'passed') {
             setState('passed', txt.passed);
           } else if (status === 'review') {

@@ -241,7 +241,7 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
         delivered: false,
         status: 0,
         latencyMs,
-        error: err.message
+        error: err?.name === 'TimeoutError' ? 'Webhook request timed out.' : 'Webhook delivery failed.'
       });
     }
   });
@@ -329,7 +329,7 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
         delivered: false,
         status: 0,
         latencyMs,
-        error: err.message,
+        error: err?.name === 'TimeoutError' ? 'Webhook request timed out.' : 'Webhook delivery failed.',
         delivery: recorded
       });
     }
@@ -485,7 +485,10 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
       if (!created) return res.status(404).json({ success: false, error: 'Project not found.' });
       return res.status(201).json({ success: true, key: created });
     } catch (err) {
-      return res.status(400).json({ success: false, error: err.message });
+      if (err?.code === 'VALIDATION_ERROR') {
+        return res.status(400).json({ success: false, code: 'VALIDATION_ERROR', error: err.message });
+      }
+      return res.status(500).json({ success: false, code: 'INTERNAL_ERROR', error: 'Failed to create API key.' });
     }
   });
 

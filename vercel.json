@@ -24,7 +24,7 @@
       ]
     },
     {
-      "source": "/(index.html|dashboard|verify|privacy|terms)?",
+      "source": "/(index.html|dashboard|login|signup|docs|security|verify|privacy|terms)?",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, must-revalidate" },
         { "key": "X-Content-Type-Options", "value": "nosniff" },

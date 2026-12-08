@@ -1,39 +1,108 @@
-function createMailer({ resendApiKey = '', emailFrom = '', baseUrl = '' } = {}) {
+function parseSender(fromHeader) {
+  const raw = String(fromHeader || '').trim();
+  const match = raw.match(/^(.*?)\s*<([^<>]+)>$/);
+  if (match) {
+    const name = match[1].trim().replace(/^["']|["']$/g, '');
+    const email = match[2].trim();
+    return name ? { name, email } : { email };
+  }
+  return { email: raw };
+}
+
+function isResendFallbackEligible(status, errText) {
+  if (status === 429) return true;
+  if (status >= 500 && status < 600) return true;
+  return /daily_quota_exceeded|monthly_quota_exceeded/i.test(String(errText || ''));
+}
+
+function createMailer({ resendApiKey = '', brevoApiKey = '', emailFrom = '', baseUrl = '' } = {}) {
   const apiKey = String(resendApiKey || '').trim();
+  const brevoKey = String(brevoApiKey || '').trim();
   const from = String(emailFrom || 'ASTERLYTH Security <onboarding@resend.dev>').trim();
+  const brevoSender = parseSender(from);
   const publicBaseUrl = String(baseUrl || process.env.PUBLIC_BASE_URL || 'https://asterlyth.asterax.xyz').replace(/\/+$/, '');
+
+  async function sendViaBrevo({ recipient, subject, html, text }) {
+    try {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({
+          sender: brevoSender,
+          to: [{ email: recipient }],
+          subject,
+          htmlContent: html,
+          textContent: text
+        })
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        console.error(`[ASTERLYTH Mailer] Brevo API error (${res.status}):`, errText);
+        return { delivered: false, mode: 'brevo_error' };
+      }
+
+      console.log(`[ASTERLYTH Mailer] Delivered via Brevo -> ${recipient}`);
+      return { delivered: true, mode: 'brevo' };
+    } catch (err) {
+      console.error('[ASTERLYTH Mailer] Brevo network error:', err?.message || err);
+      return { delivered: false, mode: 'brevo_error' };
+    }
+  }
 
   async function sendEmail({ to, subject, html, text, consoleNote }) {
     const recipient = String(to || '').trim();
     if (!recipient) return { delivered: false, mode: 'noop' };
 
-    if (!apiKey) {
+    if (!apiKey && !brevoKey) {
       console.log(`[ASTERLYTH Mailer] RESEND_API_KEY not set. ${consoleNote || subject} -> ${recipient}`);
       return { delivered: false, mode: 'console' };
     }
 
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        from,
-        to: [recipient],
-        subject,
-        html,
-        text
-      })
-    });
+    if (apiKey) {
+      try {
+        const res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            from,
+            to: [recipient],
+            subject,
+            html,
+            text
+          })
+        });
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      console.error(`[ASTERLYTH Mailer] Resend API error (${res.status}):`, errText);
-      return { delivered: false, mode: 'resend_error' };
+        if (res.ok) {
+          console.log(`[ASTERLYTH Mailer] Delivered via Resend -> ${recipient}`);
+          return { delivered: true, mode: 'resend' };
+        }
+
+        const errText = await res.text().catch(() => '');
+        console.error(`[ASTERLYTH Mailer] Resend API error (${res.status}):`, errText);
+
+        if (brevoKey && isResendFallbackEligible(res.status, errText)) {
+          return sendViaBrevo({ recipient, subject, html, text });
+        }
+
+        return { delivered: false, mode: 'resend_error' };
+      } catch (err) {
+        console.error('[ASTERLYTH Mailer] Resend network error:', err?.message || err);
+        if (brevoKey) {
+          return sendViaBrevo({ recipient, subject, html, text });
+        }
+        return { delivered: false, mode: 'resend_error' };
+      }
     }
 
-    return { delivered: true, mode: 'resend' };
+    return sendViaBrevo({ recipient, subject, html, text });
   }
 
   function escapeHtml(val) {

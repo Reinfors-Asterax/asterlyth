@@ -10,14 +10,21 @@ export default defineConfig(({ mode }) => {
   const backendPort = Number(env.PORT || process.env.PORT) || 3000;
   const backendOrigin = `http://127.0.0.1:${backendPort}`;
 
+  const rootDir = fs.realpathSync.native(import.meta.dirname);
+
   return {
-    root: fs.realpathSync.native(import.meta.dirname),
+    root: rootDir,
     plugins: [react(), tailwindcss()],
     resolve: {
       dedupe: ['react', 'react-dom']
     },
     build: {
+      sourcemap: false,
       rollupOptions: {
+        input: {
+          main: path.resolve(rootDir, 'index.html'),
+          admin: path.resolve(rootDir, 'admin.html')
+        },
         output: {
           manualChunks: {
             react: ['react', 'react-dom'],

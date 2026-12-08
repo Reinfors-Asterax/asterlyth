@@ -73,6 +73,11 @@ function createVerificationsRepo(db) {
       );
       const next = row?.matched_user_id ? String(row.matched_user_id).trim() : '';
       if (!next || visited.has(next)) break;
+      const targetExists = await db.queryOne(
+        'SELECT 1 AS ok FROM verifications WHERE site_id = ? AND user_id = ? LIMIT 1',
+        [siteId, next]
+      );
+      if (!targetExists) break;
       visited.add(next);
       current = next;
     }
@@ -121,19 +126,20 @@ function createVerificationsRepo(db) {
     const verifiedAt = entry.verifiedAt || new Date().toISOString();
     const info = await db.execute(`
       INSERT INTO verifications (
-        site_id, user_id, ip_address, ip_subnet, asn, device_fingerprint,
+        site_id, user_id, ip_address, ip_subnet, asn, country_code, device_fingerprint,
         hardware_hash, render_hash, network_hash,
         gpu_model, gpu_hash, cpu_hash, screen_res, cpu_cores, platform,
         audio_hash, webgl_caps, environment_hash, media_capabilities_hash,
         server_device_id, browser_signals_json, is_vpn, is_alt, is_mobile,
         matched_user_id, risk_score, risk_signals_json, status, shadow, would_decide, outcome_reason, verified_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       entry.siteId,
       entry.userId,
       entry.ipAddress,
       entry.ipSubnet || null,
       entry.asn || null,
+      entry.countryCode || null,
       entry.deviceFingerprint,
       entry.hardwareHash || null,
       entry.renderHash || null,
@@ -163,13 +169,17 @@ function createVerificationsRepo(db) {
       verifiedAt
     ]);
 
+    if (typeof db.onVerificationRecorded === 'function') {
+      db.onVerificationRecorded(entry.siteId);
+    }
+
     return { id: info.insertId, verifiedAt };
   }
 
   async function listVerifications(siteId, { userId = null, search = null, status = null, minRiskScore = null, flag = null, from = null, to = null, limit = 50, offset = 0, beforeId = null } = {}) {
     const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
     const safeOffset = Math.max(0, Number(offset) || 0);
-    const cols = `id, site_id, user_id, ip_address, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, risk_score, risk_signals_json, status, shadow, would_decide, outcome_reason, verified_at`;
+    const cols = `id, site_id, user_id, ip_address, asn, country_code, device_fingerprint, gpu_model, screen_res, cpu_cores, platform, browser_signals_json, is_vpn, is_alt, is_mobile, matched_user_id, risk_score, risk_signals_json, status, shadow, would_decide, outcome_reason, verified_at`;
     const conditions = ['site_id = ?'];
     const params = [siteId];
 

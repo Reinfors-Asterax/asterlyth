@@ -28,16 +28,16 @@ export const NAV_GROUPS = [
         label: 'Overview',
         labelId: 'Ringkasan',
         icon: Activity,
-        subtitle: 'Traffic, pass rate, and recent verification activity.',
-        subtitleId: 'Trafik, rasio lolos, dan aktivitas verifikasi terbaru.'
+        subtitle: 'Traffic, pass rate, and recent checks.',
+        subtitleId: 'Trafik, rasio lolos, dan cek terbaru.'
       },
       {
         id: 'logs',
         label: 'Activity Logs',
         labelId: 'Log Aktivitas',
         icon: Search,
-        subtitle: 'Review verification records and inspect individual sessions.',
-        subtitleId: 'Tinjau catatan verifikasi dan periksa detail setiap sesi.'
+        subtitle: 'Inspect individual verification attempts.',
+        subtitleId: 'Periksa detail setiap percobaan verifikasi.'
       }
     ]
   },
@@ -50,16 +50,16 @@ export const NAV_GROUPS = [
         label: 'Protection Rules',
         labelId: 'Aturan Proteksi',
         icon: Sliders,
-        subtitle: 'Configure thresholds, PoW difficulty, and signal weights.',
-        subtitleId: 'Atur ambang batas, tingkat PoW, dan bobot sinyal deteksi.'
+        subtitle: 'Set block rules and risk thresholds.',
+        subtitleId: 'Atur batas blokir dan ambang risiko.'
       },
       {
         id: 'whitelist',
         label: 'Allowlist',
         labelId: 'Daftar Izin',
         icon: ShieldCheck,
-        subtitle: 'Bypass checks for trusted IPs, devices, and user IDs.',
-        subtitleId: 'Lewati pemeriksaan untuk IP, perangkat, dan ID pengguna tepercaya.'
+        subtitle: 'Skip checks for trusted IPs and users.',
+        subtitleId: 'Lewati cek untuk IP dan pengguna tepercaya.'
       }
     ]
   },
@@ -72,8 +72,8 @@ export const NAV_GROUPS = [
         label: 'API Keys & SDK',
         labelId: 'API Key & SDK',
         icon: KeyRound,
-        subtitle: 'Manage credentials, webhooks, and integration snippets.',
-        subtitleId: 'Kelola kredensial, webhook, dan cuplikan integrasi SDK.'
+        subtitle: 'Keys, webhooks, and install snippets.',
+        subtitleId: 'Kunci API, webhook, dan cuplikan kode.'
       }
     ]
   }

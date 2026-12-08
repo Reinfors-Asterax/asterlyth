@@ -25,7 +25,12 @@ const DEFAULT_SCORING_WEIGHTS = {
   osFontMismatch: 15,
   clientHintMismatch: 15,
   languageMismatch: 5,
-  powTimingAnomaly: 15
+  powTimingAnomaly: 15,
+  edgeLegacyTls: 25,
+  edgeHttp1Anomaly: 15,
+  edgeProtoMismatch: 20,
+  edgeJa4hMissingFetchMetadata: 20,
+  edgeDatacenterAsOrg: 15
 };
 
 function resolveWeights(custom = {}) {
@@ -91,7 +96,151 @@ function checkPowSolveTiming({ powDifficulty = 4, powSolution = '', solveMs = 0,
   return signals;
 }
 
-function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clientHintPlatform = '', clientHintUa = '', clientHintMobile = '', acceptLanguage = '', weights = null } = {}) {
+function isLegacyTlsVersion(tlsVersion = '', ja4 = '') {
+  const tls = String(tlsVersion || '').trim();
+  if (tls) {
+    if (/^ssl/i.test(tls)) return true;
+    const match = tls.match(/(\d+)(?:\.(\d+))?/);
+    if (!match) return false;
+    const major = Number(match[1]);
+    const minor = Number(match[2] ?? 0);
+    return major < 1 || (major === 1 && minor < 2);
+  }
+  const j = String(ja4 || '').trim();
+  if (!j) return false;
+  return /_SSLv[23]_/i.test(j) || /_TLSv1(?:\.[01])?_/i.test(j) || /^[tq](?:0\d|10|11|s[23])/i.test(j);
+}
+
+function isHttp1Protocol(httpProto = '', ja4 = '') {
+  const proto = String(httpProto || '').trim();
+  if (proto) {
+    return /^(?:http\/)?1(?:\.[01])?$/i.test(proto);
+  }
+  const j = String(ja4 || '').trim();
+  return Boolean(j && /_HTTP\/1(?:\.[01])?$/i.test(j));
+}
+
+function isTls12Version(tlsVersion = '', ja4 = '') {
+  const tls = String(tlsVersion || '').trim();
+  if (tls) {
+    const match = tls.match(/(\d+)\.(\d+)/);
+    if (match) return Number(match[1]) === 1 && Number(match[2]) === 2;
+  }
+  const j = String(ja4 || '').trim();
+  return Boolean(j && (/_TLSv1\.2_/i.test(j) || /^[tq]12/i.test(j)));
+}
+
+function isBrowserUserAgent(userAgent = '') {
+  const ua = String(userAgent || '').trim();
+  if (!ua) return false;
+  if (/\b(curl|wget|python-requests|python-urllib|httpx|aiohttp|go-http-client|node-fetch|undici|axios|postmanruntime|insomnia|chatgpt-user|gptbot|claude-web|anthropic-ai|perplexitybot|googlebot|bingbot)\b/i.test(ua)) {
+    return false;
+  }
+  if (!/Mozilla\/5\.0/i.test(ua)) return false;
+  const hasOs = /Windows NT|Macintosh|Mac OS X|Linux|Android|iPhone|iPad|iPod|CrOS/i.test(ua);
+  const hasEngine = /(?:Chrome|CriOS|Firefox|FxiOS|Edg|EdgA|EdgiOS|OPR|Safari)\//i.test(ua);
+  return hasOs && hasEngine;
+}
+
+function isModernBrowserUserAgent(userAgent = '') {
+  if (!isBrowserUserAgent(userAgent)) return false;
+  const ua = String(userAgent);
+  const edgeMatch = ua.match(/Edg(?:e|A|iOS)?\/(\d+)/i);
+  if (edgeMatch) return Number(edgeMatch[1]) >= 79;
+  const oprMatch = ua.match(/OPR\/(\d+)/i);
+  if (oprMatch) return Number(oprMatch[1]) >= 60;
+  const chromeMatch = ua.match(/(?:Chrome|CriOS)\/(\d+)/i);
+  if (chromeMatch) return Number(chromeMatch[1]) >= 76;
+  const firefoxMatch = ua.match(/(?:Firefox|FxiOS)\/(\d+)/i);
+  if (firefoxMatch) return Number(firefoxMatch[1]) >= 70;
+  const safariMatch = ua.match(/Version\/(\d+)(?:\.\d+)?.*Safari\//i);
+  if (safariMatch) return Number(safariMatch[1]) >= 13;
+  return false;
+}
+
+const DATACENTER_AS_ORG_RE = /\b(amazon|aws|digital\s*ocean|ovh|hetzner|vultr|choopa|linode)\b|\bconstant\s+company\b|\bakamai\s+connected\s+cloud\b/i;
+
+function isDatacenterAsOrg(asOrg = '') {
+  const clean = String(asOrg || '').trim();
+  return Boolean(clean && DATACENTER_AS_ORG_RE.test(clean));
+}
+
+function hasSecFetchMetadata(headers = null) {
+  if (!headers || typeof headers !== 'object') return false;
+  const present = new Set();
+  for (const [key, value] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (lower.startsWith('sec-fetch-') && String(Array.isArray(value) ? value[0] : (value ?? '')).trim() !== '') {
+      present.add(lower);
+    }
+  }
+  return present.has('sec-fetch-site') && present.has('sec-fetch-mode') && present.has('sec-fetch-dest');
+}
+
+function evaluateEdgeFingerprint(edgeFingerprint = null, { weights = null, userAgent = '', headers = null, hasSecFetchHeaders = null } = {}) {
+  if (!edgeFingerprint || edgeFingerprint.edgeVerified !== true) return [];
+  const w = resolveWeights(weights);
+  const signals = [];
+  const details = [edgeFingerprint.ja4, edgeFingerprint.tlsVersion, edgeFingerprint.httpProto]
+    .filter(Boolean)
+    .join(' | ');
+  signals.push({
+    points: 0,
+    code: 'edge_ja4_verified',
+    label: details ? `Verified edge fingerprint (${details})` : 'Verified edge fingerprint'
+  });
+
+  const isHttp1 = isHttp1Protocol(edgeFingerprint.httpProto, edgeFingerprint.ja4);
+  const isTls12 = isTls12Version(edgeFingerprint.tlsVersion, edgeFingerprint.ja4);
+
+  if (isLegacyTlsVersion(edgeFingerprint.tlsVersion, edgeFingerprint.ja4) && w.edgeLegacyTls > 0) {
+    signals.push({
+      points: w.edgeLegacyTls,
+      code: 'edge_legacy_tls',
+      label: `Legacy TLS version (${edgeFingerprint.tlsVersion || 'TLS < 1.2'}) observed at edge`
+    });
+  }
+  if (isHttp1 && w.edgeHttp1Anomaly > 0) {
+    signals.push({
+      points: w.edgeHttp1Anomaly,
+      code: 'edge_http1_anomaly',
+      label: `Legacy HTTP/1.x protocol (${edgeFingerprint.httpProto || 'HTTP/1.1'}) observed at edge`
+    });
+  }
+  if (isModernBrowserUserAgent(userAgent) && (isHttp1 || isTls12) && w.edgeProtoMismatch > 0) {
+    const reasons = [isTls12 ? (edgeFingerprint.tlsVersion || 'TLSv1.2') : null, isHttp1 ? (edgeFingerprint.httpProto || 'HTTP/1.1') : null].filter(Boolean);
+    signals.push({
+      points: w.edgeProtoMismatch,
+      code: 'edge_proto_mismatch',
+      label: `Modern browser User-Agent arrived over ${reasons.join(' / ')}`
+    });
+  }
+
+  let missingFetchMetadata = false;
+  if (typeof hasSecFetchHeaders === 'boolean') {
+    missingFetchMetadata = !hasSecFetchHeaders;
+  } else if (headers && typeof headers === 'object') {
+    missingFetchMetadata = !hasSecFetchMetadata(headers);
+  }
+  if (missingFetchMetadata && isBrowserUserAgent(userAgent) && w.edgeJa4hMissingFetchMetadata > 0) {
+    signals.push({
+      points: w.edgeJa4hMissingFetchMetadata,
+      code: 'edge_ja4h_missing_fetch_metadata',
+      label: 'Browser User-Agent request missing sec-fetch-* headers'
+    });
+  }
+
+  if (isDatacenterAsOrg(edgeFingerprint.asOrg) && w.edgeDatacenterAsOrg > 0) {
+    signals.push({
+      points: w.edgeDatacenterAsOrg,
+      code: 'edge_datacenter_as_org',
+      label: `Datacenter/cloud hosting AS organization (${edgeFingerprint.asOrg}) observed at edge`
+    });
+  }
+  return signals;
+}
+
+function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clientHintPlatform = '', clientHintUa = '', clientHintMobile = '', acceptLanguage = '', weights = null, edgeFingerprint = null, headers = null, hasSecFetchHeaders = null } = {}) {
   const w = resolveWeights(weights);
   const reasons = [];
   const riskSignals = [];
@@ -271,6 +420,10 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
     }
   }
 
+  for (const edgeSig of evaluateEdgeFingerprint(edgeFingerprint, { weights: w, userAgent, headers, hasSecFetchHeaders })) {
+    riskSignals.push(edgeSig);
+  }
+
   return {
     valid: reasons.length === 0,
     reasons: [...new Set(reasons)],
@@ -416,6 +569,8 @@ module.exports = {
   getSubnetPrefix,
   checkTimezoneConsistency,
   checkPowSolveTiming,
+  evaluateEdgeFingerprint,
+  hasSecFetchMetadata,
   resolveWeights,
   expectedIntegrityHash,
   validateBrowserSignals,

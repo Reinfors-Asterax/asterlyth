@@ -7,6 +7,7 @@ const { createApiV1Router } = require('./routes/apiV1Routes');
 const { createGatewayRouter } = require('./routes/gatewayRoutes');
 const { createDashboardRouter } = require('./routes/dashboardRoutes');
 const { createAdminRouter } = require('./routes/adminRoutes');
+const { createEdgeFingerprintMiddleware } = require('./edgeFingerprint');
 const { createMailer } = require('../services/mailer');
 
 function createRateLimiter({ db, keySecret, windowMs, max, prefix, shouldSkip = null }) {
@@ -29,7 +30,12 @@ function createRateLimiter({ db, keySecret, windowMs, max, prefix, shouldSkip = 
       }
     }
     const now = Date.now();
-    const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
+    const ip = String(
+      (req.edgeFingerprint?.edgeVerified && req.edgeFingerprint?.edgeClientIp) ||
+      req.ip ||
+      req.socket?.remoteAddress ||
+      'unknown'
+    );
     const key = crypto.createHmac('sha256', keySecret).update(`${prefix}:${ip}`).digest('hex');
 
     if (memBuckets) {
@@ -81,8 +87,10 @@ function createApp({
   superadminEmail = '',
   adminPortalPath = '/_asterlyth-ops',
   cronSecret = process.env.CRON_SECRET || '',
+  edgeFingerprintSecret = '',
   sessionSecret = '',
   resendApiKey = '',
+  brevoApiKey = '',
   emailFrom = '',
   mailer = null,
   allowRegistration = true,
@@ -90,6 +98,7 @@ function createApp({
   requireAuthVerification = requireAuthPow
 }) {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
 
   // Daily background retention cleanup (UU PDP Art. 43 / GDPR Art. 5(1)(e) / PDPA) & scheduled account deletion purge
@@ -143,12 +152,13 @@ function createApp({
   });
 
   app.use(compression({ threshold: 1024 }));
+  app.use(createEdgeFingerprintMiddleware(edgeFingerprintSecret));
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
   app.use((err, _req, res, next) => {
     if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
-      return res.status(400).json({ success: false, error: 'Invalid JSON payload.' });
+      return res.status(400).json({ success: false, code: 'INVALID_JSON', error: 'Invalid JSON payload.' });
     }
     return next(err);
   });
@@ -229,14 +239,18 @@ function createApp({
     return res.status(503).send('Frontend not built. Run "npm run build:web".');
   };
 
-  // Hosted landing page, legal pages, verification UI & Developer Dashboard (React + Tailwind)
+  // Hosted landing page, developer docs, security, legal pages, auth, verification UI & Developer Dashboard (React + Tailwind)
   app.get('/', serveReactApp);
+  app.get('/docs', serveReactApp);
+  app.get('/security', serveReactApp);
+  app.get('/login', serveReactApp);
+  app.get('/signup', serveReactApp);
   app.get('/privacy', serveReactApp);
   app.get('/terms', serveReactApp);
   app.get('/verify', serveReactApp);
   app.get('/dashboard', serveReactApp);
 
-  const resolvedMailer = mailer || createMailer({ resendApiKey, emailFrom });
+  const resolvedMailer = mailer || createMailer({ resendApiKey, brevoApiKey, emailFrom });
   const sharedSessionSecret = String(sessionSecret || '').trim() || crypto.randomBytes(32).toString('hex');
 
   // Rate-limited API routes
@@ -272,7 +286,7 @@ function createApp({
   app.use('/api/dashboard/auth/admin-session', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'admin_session' }));
   app.use('/api/dashboard', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 180, prefix: 'dashboard' }));
 
-  app.use('/api/gateway', createGatewayRouter({ db, verificationService }));
+  app.use('/api/gateway', createGatewayRouter({ db, verificationService, edgeFingerprintSecret }));
   app.use('/api/v1', createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret }));
   const dashboardRouter = createDashboardRouter({
     db,
@@ -297,18 +311,13 @@ function createApp({
   const normalizedAdminPath = String(adminPortalPath || '/_asterlyth-ops').trim().replace(/\/+$/, '');
   if (cleanAdminSecret && normalizedAdminPath.startsWith('/')) {
     const serveAdminPortalApp = (_req, res) => {
-      const reactEntry = path.join(webDistDir, 'index.html');
+      const adminEntry = path.join(webDistDir, 'admin.html');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      if (!fs.existsSync(reactEntry)) {
+      if (!fs.existsSync(adminEntry)) {
         return res.status(503).send('Frontend not built. Run "npm run build:web".');
       }
-      const html = fs.readFileSync(reactEntry, 'utf8');
-      const injected = html.includes('</head>')
-        ? html.replace('</head>', '<meta name="asterlyth-view" content="admin-portal" /></head>')
-        : `<meta name="asterlyth-view" content="admin-portal" />${html}`;
-      res.type('html');
-      return res.send(injected);
+      return res.sendFile(adminEntry);
     };
 
     app.get(normalizedAdminPath, serveAdminPortalApp);
@@ -326,13 +335,21 @@ function createApp({
     );
   }
 
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ success: false, code: 'NOT_FOUND', error: 'Endpoint not found.' });
+  });
+
   app.use((err, _req, res, _next) => {
     console.error('[ASTERLYTH] Unhandled route error:', err);
     if (res.headersSent) return;
     const status = Number(err?.status || err?.statusCode) || 500;
+    const isProd = String(process.env.NODE_ENV || '').toLowerCase() === 'production';
     res.status(status).json({
       success: false,
-      error: status >= 500 ? 'Internal server error.' : (err?.message || 'Request failed.')
+      code: status >= 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST',
+      error: status >= 500
+        ? 'Internal server error.'
+        : (isProd ? 'Request failed.' : (err?.message || 'Request failed.'))
     });
   });
 

@@ -8,19 +8,18 @@ ensurePopoverPolyfill();
 
 const LandingPage = lazy(() => import('./pages/LandingPage.jsx'));
 const LegalPage = lazy(() => import('./pages/LegalPage.jsx'));
+const DocsPage = lazy(() => import('./pages/DocsPage.jsx'));
+const SecurityPage = lazy(() => import('./pages/SecurityPage.jsx'));
 const App = lazy(() => import('./App.jsx'));
 const VerifyPage = lazy(() => import('./pages/VerifyPage.jsx'));
-const AdminPortalPage = lazy(() => import('./pages/AdminPortalPage.jsx'));
 
 const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
-const injectedView = typeof document !== 'undefined'
-  ? document.querySelector('meta[name="asterlyth-view"]')?.getAttribute('content')
-  : null;
 
 function renderRoute() {
-  if (injectedView === 'admin-portal') return <AdminPortalPage />;
   if (pathname.startsWith('/verify')) return <VerifyPage />;
-  if (pathname.startsWith('/dashboard')) return <App />;
+  if (pathname.startsWith('/dashboard') || pathname.startsWith('/login') || pathname.startsWith('/signup')) return <App />;
+  if (pathname.startsWith('/docs')) return <DocsPage />;
+  if (pathname.startsWith('/security')) return <SecurityPage />;
   if (pathname.startsWith('/privacy')) return <LegalPage doc="privacy" />;
   if (pathname.startsWith('/terms')) return <LegalPage doc="terms" />;
   return <LandingPage />;

@@ -819,6 +819,17 @@ input[type="range"].asterlyth-range::-moz-range-thumb {
   border-block-end: 2px solid light-dark(#156946, #4cc38a);
 }
 
+/* Scrollspy indicator synced via aria-current="location" */
+.ast-toc-link[aria-current="location"] {
+  color: light-dark(#156946, #4cc38a);
+  font-weight: 500;
+}
+
+.ast-toc-link[aria-current="location"] .ast-toc-indicator {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
 /* Below-the-fold rendering optimization */
 .landing-section-auto {
   content-visibility: auto;

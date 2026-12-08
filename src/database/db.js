@@ -56,6 +56,7 @@ function createDatabase(configOrPath = {}) {
   const rateLimitsRepo = createRateLimitsRepo(db);
   const developersRepo = createDevelopersRepo(db);
   const apiKeysRepo = createApiKeysRepo(db);
+  db.onVerificationRecorded = apiKeysRepo.invalidateSiteAnalyticsCache;
   const sessionsRepo = createSessionsRepo(db);
   const verificationsRepo = createVerificationsRepo(db);
   const adminRepo = createAdminRepo(db, {

@@ -1,10 +1,15 @@
 const express = require('express');
 const { isOriginAllowed } = require('../../services/verificationService');
+const { hasSecFetchMetadata } = require('../../services/browserSignalValidation');
+const { extractEdgeFingerprint } = require('../edgeFingerprint');
 
 const DEVICE_COOKIE_NAME = 'aa_device';
 
-// Prefer Vercel's trusted edge header when deployed on Vercel; otherwise fall back to Express req.ip
-function getRequestIp(req) {
+// Prefer verified Cloudflare edge IP, then Vercel's trusted edge header, otherwise Express req.ip
+function getRequestIp(req, edgeFingerprint = null) {
+  if (edgeFingerprint?.edgeVerified && edgeFingerprint?.edgeClientIp) {
+    return edgeFingerprint.edgeClientIp;
+  }
   const vercelIp = process.env.VERCEL === '1'
     ? (req.headers['x-vercel-forwarded-for'] || req.headers['x-real-ip'] || '')
     : '';
@@ -13,7 +18,7 @@ function getRequestIp(req) {
   return String(raw).replace(/^::ffff:/i, '');
 }
 
-function createGatewayRouter({ db, verificationService }) {
+function createGatewayRouter({ db, verificationService, edgeFingerprintSecret = '' }) {
   const router = express.Router();
 
   // Allow cross-origin SDK calls from client websites without credentialed reflection on arbitrary origins
@@ -99,12 +104,14 @@ function createGatewayRouter({ db, verificationService }) {
     }
 
     const existingDeviceId = readDeviceId(req);
+    const edgeFingerprint = req.edgeFingerprint || extractEdgeFingerprint(req, edgeFingerprintSecret);
     const challenge = verificationService.createChallengeContext({
       sessionId,
       userAgent: req.headers['user-agent'] || '',
       existingDeviceId,
       apiKeyRecord,
-      session
+      session,
+      edgeFingerprint
     });
 
     setDeviceCookie(req, res, challenge.signedDeviceToken);
@@ -129,6 +136,8 @@ function createGatewayRouter({ db, verificationService }) {
   router.post('/verify', async (req, res) => {
     try {
       const cookieDeviceId = readDeviceId(req);
+      const edgeFingerprint = req.edgeFingerprint || extractEdgeFingerprint(req, edgeFingerprintSecret);
+      const hasSecFetchHeaders = hasSecFetchMetadata(req.headers);
       const outcome = await verificationService.processVerification({
         params: req.body || {},
         userAgent: req.headers['user-agent'] || '',
@@ -136,9 +145,11 @@ function createGatewayRouter({ db, verificationService }) {
         clientHintUa: req.headers['sec-ch-ua'] || '',
         clientHintMobile: req.headers['sec-ch-ua-mobile'] || '',
         acceptLanguage: req.headers['accept-language'] || '',
-        ipAddress: getRequestIp(req),
+        ipAddress: getRequestIp(req, edgeFingerprint),
         cookieDeviceId,
-        origin: req.headers.origin || ''
+        origin: req.headers.origin || '',
+        edgeFingerprint,
+        hasSecFetchHeaders
       });
 
       return res.status(outcome.httpStatus || 200).json(outcome);

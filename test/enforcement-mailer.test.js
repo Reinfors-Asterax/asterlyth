@@ -87,3 +87,91 @@ test('mailer renders branded 560px dark-mode-safe HTML templates for deletion, c
     global.fetch = origFetch;
   }
 });
+
+test('mailer falls back to Brevo seamlessly on Resend 429 rate-limit without throwing', async () => {
+  const calls = [];
+  const origFetch = global.fetch;
+  global.fetch = async (url, init) => {
+    calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+    if (url === 'https://api.resend.com/emails') {
+      return {
+        ok: false,
+        status: 429,
+        text: async () => JSON.stringify({ name: 'daily_quota_exceeded', message: 'Daily email sending quota exceeded' })
+      };
+    }
+    if (url === 'https://api.brevo.com/v3/smtp/email') {
+      return {
+        ok: true,
+        status: 201,
+        text: async () => JSON.stringify({ messageId: '<brevo-test-id>' })
+      };
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+
+  try {
+    const mailer = createMailer({
+      resendApiKey: 're_test_123',
+      brevoApiKey: 'xkeysib_test_456',
+      emailFrom: 'ASTERLYTH Security <security@asterax.xyz>'
+    });
+
+    const result = await mailer.sendEmailVerification({
+      to: 'dev@example.com',
+      name: 'Rizky',
+      verifyUrl: 'https://asterlyth.asterax.xyz/verify?token=abc'
+    });
+
+    assert.equal(result.delivered, true);
+    assert.equal(result.mode, 'brevo');
+    assert.equal(calls.length, 2);
+
+    assert.equal(calls[0].url, 'https://api.resend.com/emails');
+    assert.equal(calls[0].body.from, 'ASTERLYTH Security <security@asterax.xyz>');
+
+    assert.equal(calls[1].url, 'https://api.brevo.com/v3/smtp/email');
+    assert.equal(calls[1].headers['api-key'], 'xkeysib_test_456');
+    assert.deepEqual(calls[1].body.sender, { name: 'ASTERLYTH Security', email: 'security@asterax.xyz' });
+    assert.deepEqual(calls[1].body.to, [{ email: 'dev@example.com' }]);
+    assert.equal(calls[1].body.subject, calls[0].body.subject);
+    assert.equal(calls[1].body.htmlContent, calls[0].body.html);
+    assert.equal(calls[1].body.textContent, calls[0].body.text);
+  } finally {
+    global.fetch = origFetch;
+  }
+});
+
+test('mailer does not fall back to Brevo on Resend 400/422 invalid recipient errors', async () => {
+  const calls = [];
+  const origFetch = global.fetch;
+  global.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return {
+      ok: false,
+      status: 422,
+      text: async () => JSON.stringify({ name: 'validation_error', message: 'Invalid recipient' })
+    };
+  };
+
+  try {
+    const mailer = createMailer({
+      resendApiKey: 're_test_123',
+      brevoApiKey: 'xkeysib_test_456',
+      emailFrom: 'ASTERLYTH Security <security@asterax.xyz>'
+    });
+
+    const result = await mailer.sendPasswordReset({
+      to: 'bad-recipient',
+      name: 'Rizky',
+      resetUrl: 'https://asterlyth.asterax.xyz/reset?token=xyz'
+    });
+
+    assert.equal(result.delivered, false);
+    assert.equal(result.mode, 'resend_error');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://api.resend.com/emails');
+  } finally {
+    global.fetch = origFetch;
+  }
+});

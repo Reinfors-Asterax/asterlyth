@@ -77,18 +77,26 @@ export function SiteFooter({ lang, setLang, t }) {
             <ul className="space-y-2.5">
               <li>
                 <a
-                  href="/#quickstart"
+                  href="/docs"
                   className="text-[#d6cfc4] hover:text-[#f3ede2] transition-colors"
                 >
-                  {f.links.sdkIntegration}
+                  {f.links.docs || 'Documentation'}
                 </a>
               </li>
               <li>
                 <a
-                  href="/#quickstart"
+                  href="/docs#api-reference"
                   className="text-[#d6cfc4] hover:text-[#f3ede2] transition-colors"
                 >
                   {f.links.restApi}
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/security"
+                  className="text-[#d6cfc4] hover:text-[#f3ede2] transition-colors"
+                >
+                  {f.links.security || 'Security'}
                 </a>
               </li>
               <li>
@@ -175,6 +183,18 @@ export function SiteFooter({ lang, setLang, t }) {
             <span>
               © {new Date().getFullYear()} {f.copyright}
             </span>
+            <a
+              href="/docs"
+              className="hover:text-[#f3ede2] transition-colors"
+            >
+              {f.links.docs || 'Docs'}
+            </a>
+            <a
+              href="/security"
+              className="hover:text-[#f3ede2] transition-colors"
+            >
+              {f.links.security || 'Security'}
+            </a>
             <a
               href="/privacy"
               className="hover:text-[#f3ede2] transition-colors"

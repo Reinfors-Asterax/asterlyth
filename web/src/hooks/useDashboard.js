@@ -42,10 +42,17 @@ export function useDashboard() {
   const [resetToken, setResetToken] = useState(() => (
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('reset') || '' : ''
   ));
-  const [authMode, setAuthMode] = useState(() => (
-    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('reset') ? 'reset' : 'login'
-  ));
-  const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' });
+  const [authMode, setAuthMode] = useState(() => {
+    if (typeof window === 'undefined') return 'login';
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('reset')) return 'reset';
+    if (window.location.pathname.startsWith('/signup')) return 'register';
+    return 'login';
+  });
+  const [authForm, setAuthForm] = useState(() => {
+    const email = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('email') || '' : '';
+    return { name: '', email, password: '' };
+  });
   const [authError, setAuthError] = useState('');
   const [authNotice, setAuthNotice] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -115,9 +122,9 @@ export function useDashboard() {
     }
   }
 
-  async function loadProjectLogs(projectId, search = '', { status = statusFilter, filters = logFilters, offset = 0, beforeId = null, append = false } = {}) {
+  async function loadProjectLogs(projectId, search = '', { status = statusFilter, filters = logFilters, offset = 0, beforeId = null, append = false, silent = false } = {}) {
     if (!projectId) return;
-    setLogsLoading(true);
+    if (!silent) setLogsLoading(true);
     try {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
       if (beforeId) params.set('beforeId', String(beforeId));
@@ -133,9 +140,9 @@ export function useDashboard() {
       setHasMoreLogs(Boolean(res.hasMore));
       setProjects(prev => prev.map(p => (p.id === projectId ? { ...p, stats: res.stats } : p)));
     } catch (err) {
-      notify(err.message);
+      if (!silent) notify(err.message);
     } finally {
-      setLogsLoading(false);
+      if (!silent) setLogsLoading(false);
     }
   }
 
@@ -211,6 +218,34 @@ export function useDashboard() {
       loadAnalytics(activeProject.id, analyticsDays);
     }
   }, [analyticsDays]);
+
+  // Live-refresh overview stats, chart analytics, and activity logs every 5s while tab is visible
+  useEffect(() => {
+    if (!developer || !activeProject?.id) return;
+    const projectId = activeProject.id;
+
+    const refreshLive = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      loadAnalytics(projectId, analyticsDays);
+      if (logs.length <= PAGE_SIZE) {
+        loadProjectLogs(projectId, userFilter, { status: statusFilter, filters: logFilters, silent: true });
+      }
+    };
+
+    const timer = setInterval(refreshLive, 5000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshLive();
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+    };
+  }, [developer?.id, activeProject?.id, analyticsDays, userFilter, statusFilter, logFilters, logs.length]);
 
   function handleLoadMoreLogs() {
     if (!activeProject || logsLoading || !hasMoreLogs) return;
@@ -314,17 +349,32 @@ export function useDashboard() {
 
       const pow = await solveDashboardAuthPow();
       const endpoint = authMode === 'login' ? '/api/dashboard/auth/login' : '/api/dashboard/auth/register';
-      await api(endpoint, {
+      const fallbackName = authForm.email ? authForm.email.split('@')[0] : 'Developer';
+      const res = await api(endpoint, {
         method: 'POST',
         body: JSON.stringify(
           authMode === 'login'
             ? { email: authForm.email, password: authForm.password, ...pow }
-            : { ...authForm, verificationToken, ...pow }
+            : { ...authForm, name: authForm.name || fallbackName, verificationToken, ...pow }
         )
       });
+      if (res?.requiresOtp) {
+        setAuthMode('otp');
+        setAuthNotice(res.message || 'Enter the 6-digit verification code sent to your email.');
+        return;
+      }
+      const nextParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('next') : '';
+      if (nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')) {
+        window.location.assign(nextParam);
+        return;
+      }
       await loadDashboard();
     } catch (err) {
-      setAuthError(err.message);
+      if (authMode === 'login' && (!err.status || err.status === 401 || err.status === 400 || err.status === 404)) {
+        setAuthError('Invalid email or password');
+      } else {
+        setAuthError(err.message);
+      }
     } finally {
       setAuthLoading(false);
     }

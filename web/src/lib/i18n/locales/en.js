@@ -7,6 +7,8 @@ export default {
       howItWorks: 'How it works',
       sdk: 'SDK',
       faq: 'FAQ',
+      docs: 'Docs',
+      security: 'Security',
       dashboard: 'Dashboard',
       openDashboard: 'Open Dashboard',
       menu: 'Menu',
@@ -16,7 +18,7 @@ export default {
       eyebrow: 'Form widget + REST API',
       title: 'Stop alt accounts and VPN abuse at signup.',
       subtitle:
-        'Catch headless browsers, repeat devices, and VPN signups with one small widget and REST API.',
+        'Block fake accounts, bots, and VPN signups.',
       primaryCta: 'Open Dashboard',
       secondaryCta: 'Quick Start',
       statusPill: 'Gateway Online · Stateless & HMAC-Blinded',
@@ -47,7 +49,7 @@ export default {
     },
     sdkTabs: {
       heading: 'Drop it into any form',
-      subheading: 'Add the script and data-asterlyth-protect to your form, then verify the one-time token on /api/v1/siteverify.',
+      subheading: 'Embed the widget, then verify tokens on your backend.',
       tablistLabel: 'SDK integration examples',
       tabs: [
         { id: 'html', label: '2-Line Form Guard' },
@@ -58,7 +60,7 @@ export default {
     privacyBento: {
       eyebrow: 'Privacy & Data Handling',
       heading: 'Built for UU PDP and GDPR',
-      subheading: 'Block abusive signups without keeping raw personal data or loading third-party trackers.',
+      subheading: 'Block abusive signups without keeping personal data.',
       pipeline: {
         label: 'Storage pipeline',
         modeHmac: 'Masked + HMAC',
@@ -75,17 +77,17 @@ export default {
         {
           tag: 'Zero-Retention',
           title: 'Stateless mode',
-          description: 'Run checks without saving IP addresses or device logs. Set retention windows per project, or wipe every record for a User ID in one click.'
+          description: 'Verify users without storing IPs or device logs.'
         },
         {
           tag: 'HMAC-Blinded',
           title: 'Keyed hashes and IP masking',
-          description: 'User IDs and device digests are hashed with one-way HMAC-SHA256 before hitting the database. IP addresses are masked automatically or omitted in Zero-Retention mode.'
+          description: 'Identifiers are hashed and IPs masked before storage.'
         },
         {
           tag: 'UU PDP & GDPR',
           title: 'Consent-first and self-hosted',
-          description: 'Interactive mode waits for user consent before reading browser signals, and your forms load no third-party CAPTCHA scripts or cross-site cookies.'
+          description: 'Zero third-party trackers or cross-site cookies.'
         }
       ]
     },
@@ -94,85 +96,77 @@ export default {
       items: [
         {
           q: 'How does ASTERLYTH work without image puzzles?',
-          a: 'Real visitors pass in one click without solving picture grids or distorted text. Behind the scenes, asterlyth.js runs silent browser integrity checks and an async WebCrypto SHA-256 Proof-of-Work challenge in a WebWorker, resolving each request to an allow, challenge, or block verdict.'
+          a: 'Visitors pass in one click while silent checks filter bots.'
         },
         {
           q: "Can't a bot just click the checkbox automatically?",
-          a: 'Clicking the box only starts the check; automated scripts still fail the hidden verification behind it. The server validates the browser signals, Proof-of-Work solution, and device correlation before redeeming the single-use token through POST /api/v1/siteverify.'
+          a: 'Hidden integrity checks fail bots before redeeming the token.'
         },
         {
           q: 'Does it depend on any external CAPTCHA service?',
-          a: 'No. Everything runs on your own infrastructure with zero third-party ad networks or external CAPTCHA services. Your browser script (asterlyth.js) and verification API (POST /api/v1/siteverify) are served directly from your ASTERLYTH deployment, using only first-party security tokens—and optional offline MMDB databases so even IP checks need zero outside API calls.'
+          a: 'No. Everything runs self-hosted with zero third-party trackers.'
         },
         {
           q: 'Should I pair it with an edge CDN or WAF in production?',
-          a: 'Yes, placing an edge reverse proxy, CDN, or WAF in front of your server absorbs large volumetric DDoS floods before they reach your app. ASTERLYTH then inspects login and signup requests at the application layer to catch automated accounts and spoofed browsers.'
+          a: 'Yes. CDNs absorb DDoS; ASTERLYTH stops fake signups.'
         },
         {
           q: 'How is user data stored and deleted?',
-          a: 'You can turn on Zero-Retention mode to skip saving verification logs completely. When logging is enabled, IP addresses are masked to 203.0.xxx.0/24, User IDs and device identifiers are hashed with HMAC-SHA256, old records expire automatically, and any User ID can be erased in one click.'
+          a: 'IPs are masked, IDs hashed, and records deleted in one click.'
         }
       ]
     },
     features: {
       heading: 'Four checks, tuned per website',
-      subheading:
-        'Each website project has its own risk weights and thresholds, so you decide when to allow, review, or block.',
+      subheading: 'Set custom risk rules for each site.',
       items: [
         {
           tag: 'browser',
           title: 'Browser Integrity',
-          description:
-            'Catches headless browsers and tampered environments before a signup form can submit. The asterlyth.js widget inspects WebGL, GPU, OS, and runtime API consistency on the client.'
+          description: 'Stop headless browsers and spoofed environments at signup.'
         },
         {
           tag: 'rate-limit',
-          title: 'Proof-of-Work',
-          description:
-            'Slows down automated bulk signups on a single machine while keeping normal browsers responsive. Each challenge runs an async WebCrypto SHA-256 computation inside a background WebWorker.'
+          title: 'Adaptive Challenge',
+          description: 'Slow automated bulk signups without delaying real visitors.'
         },
         {
           tag: 'device',
           title: 'Alt Account Detection',
-          description:
-            'Flags repeat registrations from the same device even when emails change or cookies are cleared. Identifiers are matched using HMAC-SHA256 hardware digests, signed device cookies, and masked subnet history.'
+          description: 'Catch repeat signups even when cookies are cleared.'
         },
         {
           tag: 'network',
           title: 'VPN and Proxy Blocking',
-          description:
-            'Identifies VPNs, proxies, Tor exit nodes, and datacenter IP ranges during verification. Lookups run against a local MMDB database when configured or cached IP intelligence responses.'
+          description: 'Block VPNs, proxies, Tor exits, and datacenter IPs.'
         }
       ]
     },
     steps: {
       heading: 'Integrate in three steps',
-      subheading: 'Works with standard HTML forms or hosted redirect flows.',
+      subheading: 'Works with any form or hosted redirect.',
       items: [
         {
           step: '01',
           badge: 'ast_live_...',
           title: 'Create a project',
-          description:
-            'Register your site in the dashboard to isolate its keys and risk thresholds. Each project gets its own Site Key, API Key, and retention policy.'
+          description: 'Register your site to get isolated keys and rules.'
         },
         {
           step: '02',
           badge: 'asterlyth.js',
           title: 'Add the widget',
-          description:
-            'Drop one script tag into your login or signup form with zero layout changes. Loading asterlyth.js collects browser signals and writes a single-use token into a hidden form field.'
+          description: 'Drop one script tag into your signup form.'
         },
         {
           step: '03',
           badge: 'POST /api/v1/siteverify',
           title: 'Verify on submit',
-          description:
-            'Check every form submission on your backend before creating an account or session. Send the token to POST /api/v1/siteverify and allow, require 2FA, or reject based on the verdict.'
+          description: 'Check the token on your backend before creating accounts.'
         }
       ],
       ctaTitle: 'Create a project and get your keys',
-      ctaSubtitle: 'Open the dashboard to register a site, copy your Site Key, and set your risk rules.'
+      ctaSubtitle: 'Register a site and copy your keys.'
     },
     footer: {
       dashboard: 'Dashboard',
@@ -188,6 +182,8 @@ export default {
         features: 'Features',
         howItWorks: 'How it works',
         sdkIntegration: 'SDK Integration',
+        docs: 'Documentation',
+        security: 'Security Architecture',
         restApi: 'REST API',
         hostedVerify: 'Hosted Verify',
         status: 'System Status',
@@ -264,7 +260,7 @@ export default {
               },
               {
                 label: 'Optional external lookups',
-                text: 'External IP intelligence lookups are disabled by default and can be enabled per site; when enabled, the full IP may be sent to configured providers such as ProxyCheck.'
+                text: 'External IP intelligence lookups are disabled by default and can be enabled per site; when enabled, the connection IP may be checked against configured IP intelligence providers.'
               },
               {
                 label: 'Explicit check gating',
@@ -518,12 +514,12 @@ export default {
       verifySuccess: 'Email verified! You can now create projects and API keys.',
       verifyInvalid: 'Verification link is invalid or has expired.',
       gateNotice: 'Verify your email address first to create a project or API key.',
-      widgetTitle: 'ASTGAT Security Verification',
+      widgetTitle: 'Asterlyth Security Check',
       widgetPrompt: 'Click to verify you are human',
       widgetChecking: 'Verifying device...',
       widgetVerified: 'Verified',
       widgetBlocked: 'Verification blocked or failed. Please try again.',
-      widgetRequired: 'Please complete the ASTGAT security verification first.'
+      widgetRequired: 'Please complete security verification first.'
     },
     sdkBlindIds: {
       toggleLabel: 'Zero-PII Pre-Blinded IDs (Client-side SHA-256)',

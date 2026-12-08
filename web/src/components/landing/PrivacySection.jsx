@@ -136,24 +136,24 @@ export function PrivacySection({ t, privacyMode, setPrivacyMode, handleStagePoin
                       {t.privacyBento.pipeline.persistedLabel}
                     </span>
                     <span key={`count-${privacyMode}`} className="landing-value-swap font-mono text-[11px] text-[#1c1814] dark:text-[#d4d4d8]">
-                      {privacyMode === 'hmac' ? 'verifications' : '0 rows persisted'}
+                      {privacyMode === 'hmac' ? '1 masked record' : '0 rows persisted'}
                     </span>
                   </div>
                   <dl key={`rows-${privacyMode}`} className="landing-value-swap space-y-2 font-mono text-xs">
                     <div className="flex items-center justify-between gap-4 py-1 border-b border-[#1c1814]/6 dark:border-white/5">
-                      <dt className="text-[#6b6257] dark:text-[#8e8e93]">ip_subnet</dt>
+                      <dt className="text-[#6b6257] dark:text-[#8e8e93]">network</dt>
                       <dd className={privacyMode === 'hmac' ? 'text-[#1c1814] dark:text-[#e4e4e7] truncate' : 'text-[#6b6257] dark:text-[#71717a] italic'}>
-                        {privacyMode === 'hmac' ? '203.0.xxx.0/24' : t.privacyBento.pipeline.omitted}
+                        {privacyMode === 'hmac' ? 'masked_prefix' : t.privacyBento.pipeline.omitted}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-4 py-1 border-b border-[#1c1814]/6 dark:border-white/5">
-                      <dt className="text-[#6b6257] dark:text-[#8e8e93]">user_hash</dt>
+                      <dt className="text-[#6b6257] dark:text-[#8e8e93]">userRef</dt>
                       <dd className={privacyMode === 'hmac' ? 'text-[#1c1814] dark:text-[#e4e4e7] truncate' : 'text-[#6b6257] dark:text-[#71717a] italic'}>
                         {privacyMode === 'hmac' ? 'hmac_sha256(9f4a...c81e)' : t.privacyBento.pipeline.omitted}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-4 py-1">
-                      <dt className="text-[#6b6257] dark:text-[#8e8e93]">device_hash</dt>
+                      <dt className="text-[#6b6257] dark:text-[#8e8e93]">deviceRef</dt>
                       <dd className={privacyMode === 'hmac' ? 'text-[#1c1814] dark:text-[#e4e4e7] truncate' : 'text-[#6b6257] dark:text-[#71717a] italic'}>
                         {privacyMode === 'hmac' ? 'hmac_sha256(3b1d...72a0)' : t.privacyBento.pipeline.omitted}
                       </dd>

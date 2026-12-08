@@ -63,7 +63,7 @@ function parseAdminPortalPath(value = process.env.ADMIN_PORTAL_PATH) {
   if (!/^\/[a-zA-Z0-9/_-]{3,80}$/.test(normalized)) {
     throw new Error('ADMIN_PORTAL_PATH must be a valid path (3-80 chars: letters, numbers, -, _, /).');
   }
-  const reserved = ['/', '/dashboard', '/verify', '/privacy', '/terms', '/api', '/sdk', '/assets', '/health'];
+  const reserved = ['/', '/dashboard', '/login', '/signup', '/docs', '/security', '/verify', '/privacy', '/terms', '/api', '/sdk', '/assets', '/health'];
   if (reserved.some(prefix => normalized === prefix || normalized.startsWith(`${prefix}/`))) {
     throw new Error('ADMIN_PORTAL_PATH must not conflict with public application routes.');
   }
@@ -108,6 +108,7 @@ function loadConfig() {
   if (isProduction && !cronSecret) {
     console.warn('[ASTERLYTH] CRON_SECRET is not set in production; cron endpoints will be disabled.');
   }
+  const edgeFingerprintSecret = String(process.env.EDGE_FINGERPRINT_SECRET || '').trim();
 
   return Object.freeze({
     mode,
@@ -132,11 +133,13 @@ function loadConfig() {
     superadminEmail: String(process.env.SUPERADMIN_EMAIL || '').trim().toLowerCase(),
     adminPortalPath: parseAdminPortalPath(),
     resendApiKey: String(process.env.RESEND_API_KEY || '').trim(),
+    brevoApiKey: String(process.env.BREVO_API_KEY || '').trim(),
     emailFrom: String(process.env.EMAIL_FROM || '').trim(),
     allowRegistration: parseBoolean('ALLOW_REGISTRATION', true),
     asteraxIpApiUrl: String(process.env.ASTERAX_IP_API_URL || '').trim() ? parseUrl('ASTERAX_IP_API_URL') : '',
     asteraxIpApiKey: String(process.env.ASTERAX_IP_API_KEY || '').trim(),
-    cronSecret
+    cronSecret,
+    edgeFingerprintSecret
   });
 }
 

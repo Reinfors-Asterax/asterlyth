@@ -28,7 +28,8 @@ const app = createApp({
   resendApiKey: config.resendApiKey,
   emailFrom: config.emailFrom,
   allowRegistration: config.allowRegistration,
-  cronSecret: config.cronSecret
+  cronSecret: config.cronSecret,
+  edgeFingerprintSecret: config.edgeFingerprintSecret
 });
 
 let server = null;

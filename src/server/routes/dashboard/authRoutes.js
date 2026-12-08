@@ -106,7 +106,7 @@ function createAuthMiddlewareAndRouter({
       return res.status(403).json({
         success: false,
         code: 'VERIFICATION_REQUIRED',
-        error: 'Please complete the ASTGAT security verification first.'
+        error: 'Please complete the security verification first.'
       });
     }
     const selfProject = await ensureSelfVerifyProject();

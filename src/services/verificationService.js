@@ -132,7 +132,7 @@ function createVerificationService({
   function pseudonymizeUserId(siteId, userId) {
     const cleanUserId = String(userId || '').trim();
     if (!cleanUserId) return '';
-    if (/^(usr|bld)_[a-f0-9]{64}$/i.test(cleanUserId)) return cleanUserId;
+    if (/^(usr|bld|anon_p)_[a-f0-9]{64}$/i.test(cleanUserId)) return cleanUserId;
     return `usr_${crypto.createHmac('sha256', privacyIdentifierKey)
       .update(`${siteId}\u0000external-user-id\u0000${cleanUserId}`)
       .digest('hex')}`;
@@ -198,7 +198,7 @@ function createVerificationService({
     return true;
   }
 
-  function createChallengeContext({ sessionId = null, userAgent = '', existingDeviceId = null, apiKeyRecord = null, session = null, velocityBoost = 0, powDifficulty: overridePowDifficulty = null, stepUp = false } = {}) {
+  function createChallengeContext({ sessionId = null, userAgent = '', existingDeviceId = null, apiKeyRecord = null, session = null, velocityBoost = 0, powDifficulty: overridePowDifficulty = null, stepUp = false, edgeFingerprint = null } = {}) {
     const jti = crypto.randomBytes(12).toString('base64url');
     const siteSettings = apiKeyRecord?.settings || {};
     const sessionPolicy = session?.policy || {};
@@ -387,8 +387,11 @@ function createVerificationService({
     acceptLanguage = '',
     ipAddress = '127.0.0.1',
     cookieDeviceId = null,
-    origin = ''
+    origin = '',
+    edgeFingerprint = null,
+    hasSecFetchHeaders = null
   }) {
+    const verifiedEdge = edgeFingerprint && edgeFingerprint.edgeVerified === true ? edgeFingerprint : null;
     ipAddress = String(ipAddress || '127.0.0.1').trim().replace(/^::ffff:/i, '') || '127.0.0.1';
     const nonce = cleanSignal(params.csrf_nonce, 2048);
     const nonceData = verifyDomainToken(nonce, challengeNonceKey, 'nonce');
@@ -489,7 +492,9 @@ function createVerificationService({
       clientHintUa,
       clientHintMobile,
       acceptLanguage,
-      weights: customWeights
+      weights: customWeights,
+      edgeFingerprint: verifiedEdge,
+      hasSecFetchHeaders
     });
     if (!signalValidation.valid) {
       return {
@@ -526,7 +531,20 @@ function createVerificationService({
       canvasHash: cleanSignal(params.canvas_hash, 64),
       wasmState: cleanSignal(params.wasm_state, 32),
       fontProfile: cleanSignal(params.font_profile, 120),
-      timingJitter: Math.max(0, Math.min(Number(params.timing_jitter) || 0, 10000))
+      timingJitter: Math.max(0, Math.min(Number(params.timing_jitter) || 0, 10000)),
+      ...(verifiedEdge
+        ? {
+            edge: {
+              verified: true,
+              ja4: cleanSignal(verifiedEdge.ja4, 200) || null,
+              tlsVersion: cleanSignal(verifiedEdge.tlsVersion, 32) || null,
+              httpProto: cleanSignal(verifiedEdge.httpProto, 32) || null,
+              asOrg: cleanSignal(verifiedEdge.asOrg, 200) || null,
+              tcpRtt: Number.isFinite(verifiedEdge.tcpRtt) ? verifiedEdge.tcpRtt : null,
+              ja4h: cleanSignal(verifiedEdge.ja4h, 256) || null
+            }
+          }
+        : {})
     };
 
     // 7. Alt / Multi-account Risk Scoring (scoped to the website/apiKeyId)
@@ -571,8 +589,10 @@ function createVerificationService({
       whitelistPromise
     ]);
     const isVpn = Boolean(typeof vpnResult === 'object' ? (vpnResult?.blocked ?? vpnResult?.isVpn ?? vpnResult?.vpn) : vpnResult);
+    const effectiveAsn = vpnResult?.asn || verifiedEdge?.asn || null;
+    const effectiveCountryCode = vpnResult?.countryCode || verifiedEdge?.countryCode || null;
     const subnetPrefix = getSubnetPrefix(ipAddress);
-    const networkHash = subnetPrefix ? scopeIdentifier(siteId, 'network-hash', `${subnetPrefix}|${vpnResult?.asn || ''}`) : '';
+    const networkHash = subnetPrefix ? scopeIdentifier(siteId, 'network-hash', `${subnetPrefix}|${effectiveAsn || ''}`) : '';
 
     const legacyIdentifiers = {
       deviceFingerprint: rawDeviceFingerprint,
@@ -601,14 +621,14 @@ function createVerificationService({
             legacyIdentifiers
           })
         : Promise.resolve([]),
-      !siteSettings.zeroRetention && typeof db.getSubnetAsnVelocity === 'function' && (subnetPrefix || vpnResult?.asn)
+      !siteSettings.zeroRetention && typeof db.getSubnetAsnVelocity === 'function' && (subnetPrefix || effectiveAsn)
         ? db.getSubnetAsnVelocity(siteId, {
             ipSubnet: subnetPrefix || null,
-            asn: vpnResult?.asn || null,
+            asn: effectiveAsn,
             windowMinutes: 15
           })
         : Promise.resolve(null),
-      !siteSettings.zeroRetention && userId && !String(userId).startsWith('anon_') && vpnResult?.countryCode && typeof db.getLatestPassedVerificationByUser === 'function'
+      !siteSettings.zeroRetention && userId && !String(userId).startsWith('anon_') && effectiveCountryCode && typeof db.getLatestPassedVerificationByUser === 'function'
         ? db.getLatestPassedVerificationByUser(siteId, userId)
         : Promise.resolve(null)
     ]);
@@ -700,10 +720,10 @@ function createVerificationService({
     const softProxyRiskScore = softProxySignals.reduce((sum, s) => sum + s.points, 0);
 
     let geoVelocitySignals = [];
-    if (prevVerification && vpnResult?.countryCode) {
+    if (prevVerification && effectiveCountryCode) {
       const geoCheck = evaluateGeoVelocity({
         userId,
-        countryCode: vpnResult.countryCode,
+        countryCode: effectiveCountryCode,
         prevVerification
       });
       if (geoCheck.flagged) {
@@ -845,7 +865,8 @@ function createVerificationService({
       userId,
       ipAddress: storedIp,
       ipSubnet: subnetPrefix || null,
-      asn: vpnResult?.asn || null,
+      asn: effectiveAsn,
+      countryCode: effectiveCountryCode,
       deviceFingerprint,
       hardwareHash: hardwareHash || null,
       renderHash: renderHash || null,
@@ -901,6 +922,19 @@ function createVerificationService({
       },
       matchedUserId,
       deviceFingerprint,
+      edgeFingerprint: verifiedEdge
+        ? {
+            edgeVerified: true,
+            ja4: cleanSignal(verifiedEdge.ja4, 200) || null,
+            tlsVersion: cleanSignal(verifiedEdge.tlsVersion, 32) || null,
+            httpProto: cleanSignal(verifiedEdge.httpProto, 32) || null,
+            asn: cleanSignal(verifiedEdge.asn, 64) || null,
+            asOrg: cleanSignal(verifiedEdge.asOrg, 200) || null,
+            countryCode: cleanSignal(verifiedEdge.countryCode, 16) || null,
+            tcpRtt: Number.isFinite(verifiedEdge.tcpRtt) ? verifiedEdge.tcpRtt : null,
+            ja4h: cleanSignal(verifiedEdge.ja4h, 256) || null
+          }
+        : null,
       completedAt: new Date().toISOString()
     };
 

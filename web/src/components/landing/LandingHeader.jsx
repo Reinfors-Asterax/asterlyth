@@ -70,6 +70,24 @@ export function LandingHeader({ lang, setLang, theme, toggleTheme, t, preloadDas
                 {t.nav.faq}
               </a>
             </li>
+            <li>
+              <a
+                href="/docs"
+                onClick={() => document.getElementById(menuId)?.hidePopover?.()}
+                className="block px-3 py-1.5 rounded-lg text-sm font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] transition-colors"
+              >
+                {t.nav.docs || 'Docs'}
+              </a>
+            </li>
+            <li>
+              <a
+                href="/security"
+                onClick={() => document.getElementById(menuId)?.hidePopover?.()}
+                className="block px-3 py-1.5 rounded-lg text-sm font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] transition-colors"
+              >
+                {t.nav.security || 'Security'}
+              </a>
+            </li>
             <li className="md:hidden pt-2 mt-2 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10">
               <a
                 href="/dashboard"

@@ -31,6 +31,19 @@ function createApiKeysRepo(db) {
     cache.set(key, { value, expiresAt: Date.now() + ttlMs });
   }
 
+  function invalidateSiteAnalyticsCache(siteId) {
+    if (!siteId) {
+      analyticsCache.clear();
+      statsCache.clear();
+      return;
+    }
+    statsCache.delete(siteId);
+    const prefix = `${siteId}:`;
+    for (const k of analyticsCache.keys()) {
+      if (k.startsWith(prefix)) analyticsCache.delete(k);
+    }
+  }
+
   function invalidateRoleCache(projectId) {
     if (!projectId) {
       roleCache.clear();
@@ -555,7 +568,9 @@ function createApiKeysRepo(db) {
     if (role !== 'owner') return null;
     const cleanName = String(name || '').trim().slice(0, 100);
     if (cleanName.length < 2) {
-      throw new Error('Key name must be at least 2 characters.');
+      const err = new Error('Key name must be at least 2 characters.');
+      err.code = 'VALIDATION_ERROR';
+      throw err;
     }
     const id = `pk_${crypto.randomBytes(12).toString('hex')}`;
     const apiKey = generateApiKey();
@@ -632,7 +647,8 @@ function createApiKeysRepo(db) {
     getDailyAnalytics,
     getSiteStats,
     getSiteStatsBatch,
-    invalidateApiKeyCache
+    invalidateApiKeyCache,
+    invalidateSiteAnalyticsCache
   };
 }
 
