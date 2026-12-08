@@ -345,6 +345,34 @@
       if (Object.prototype.hasOwnProperty.call(navigator, 'hardwareConcurrency')) reasons.push('hardware_concurrency_override');
       if (Object.prototype.hasOwnProperty.call(glPrototype || {}, 'getParameter') &&
         Object.getOwnPropertyDescriptor(glPrototype, 'getParameter')?.writable === false) reasons.push('webgl_descriptor');
+
+      const wdInstanceDesc = Object.getOwnPropertyDescriptor(navigator, 'webdriver');
+      if (wdInstanceDesc) reasons.push('webdriver_instance_descriptor');
+      const wdProtoDesc = Object.getOwnPropertyDescriptor(window.Navigator?.prototype || {}, 'webdriver');
+      if (wdProtoDesc && ('value' in wdProtoDesc || (wdProtoDesc.get && !isNative(wdProtoDesc.get)))) {
+        reasons.push('webdriver_proto_descriptor');
+      }
+
+      const toStr = Function.prototype.toString;
+      const toStrDesc = Object.getOwnPropertyDescriptor(Function.prototype, 'toString');
+      if (!toStrDesc || typeof toStrDesc.value !== 'function' || toStrDesc.get || toStrDesc.set) {
+        reasons.push('function_tostring_proxy');
+      } else if (
+        'prototype' in toStr ||
+        Object.getPrototypeOf(toStr) !== Function.prototype ||
+        toStr.name !== 'toString' ||
+        toStr.length !== 0 ||
+        cleanToString.call(toStr) !== toStr.call(toStr)
+      ) {
+        reasons.push('function_tostring_proxy');
+      } else {
+        try {
+          toStr.call({});
+          reasons.push('function_tostring_proxy');
+        } catch (err) {
+          if (!(err instanceof TypeError)) reasons.push('function_tostring_proxy');
+        }
+      }
     } catch {
       // Optional APIs
     } finally {
@@ -387,32 +415,32 @@
     const renderHash = await digest(`RND:${runtime.canvasHash}|${audio}|${runtime.fontProfile}`);
 
     return {
-      fp: `hw_${hardware.slice(0, 20)}`,
-      hardware_hash: hardwareHash,
-      render_hash: renderHash,
-      gpu,
-      gpu_hash: `gpu_${(await digest(`GPU:${gpu}`)).slice(0, 16)}`,
-      cpu_hash: `cpu_${(await digest(`CPU:${cpu}|GL:${gl}|AUDIO:${audio}`)).slice(0, 16)}`,
-      screen: `${screen.width}x${screen.height}`,
-      cpu,
-      plat: platform,
-      audio,
-      gl,
-      webgl_renderer: webgl.renderer,
-      webgl_extensions: webgl.extensions,
-      canvas_hash: runtime.canvasHash,
-      wasm_state: runtime.wasmState,
-      font_profile: runtime.fontProfile,
-      timing_jitter: runtime.timingJitter.toFixed(4),
-      signal_version: '2',
-      env_hash: await digest(env),
-      tz: timezone,
-      tz_offset: tzOffset,
-      media_hash: mediaHash,
-      integrity_state: integrityState,
-      integrity_hash: await digest(`${nonce}|${integrityState}`),
-      webrtc_ip: '',
-      is_mobile: mobileHardware(gpu) ? '1' : '0'
+      s0: `hw_${hardware.slice(0, 20)}`,
+      s1: hardwareHash,
+      s2: renderHash,
+      s3: gpu,
+      s4: `gpu_${(await digest(`GPU:${gpu}`)).slice(0, 16)}`,
+      s5: `cpu_${(await digest(`CPU:${cpu}|GL:${gl}|AUDIO:${audio}`)).slice(0, 16)}`,
+      s6: `${screen.width}x${screen.height}`,
+      s7: cpu,
+      s8: platform,
+      s9: audio,
+      s10: gl,
+      s11: webgl.renderer,
+      s12: webgl.extensions,
+      s13: runtime.canvasHash,
+      s14: runtime.wasmState,
+      s15: runtime.fontProfile,
+      s16: runtime.timingJitter.toFixed(4),
+      s17: '2',
+      s18: await digest(env),
+      s19: timezone,
+      s20: tzOffset,
+      s21: mediaHash,
+      s22: integrityState,
+      s23: await digest(`${nonce}|${integrityState}`),
+      s24: '',
+      s25: mobileHardware(gpu) ? '1' : '0'
     };
   }
 
@@ -530,13 +558,48 @@
       ? Math.round(behaviorState.keyM2 / (behaviorState.keyCount - 1))
       : 0;
     return {
-      pointerMoves: behaviorState.pointerMoves,
-      directionChanges: behaviorState.directionChanges,
-      keyCount: behaviorState.keyCount,
-      keystrokeVariance: variance,
-      scrollCount: behaviorState.scrollCount,
-      touchCount: behaviorState.touchCount,
-      timeToVerifyMs: Math.max(0, Date.now() - PAGE_LOAD_TS)
+      b0: behaviorState.pointerMoves,
+      b1: behaviorState.directionChanges,
+      b2: behaviorState.keyCount,
+      b3: variance,
+      b4: behaviorState.scrollCount,
+      b5: behaviorState.touchCount,
+      b6: Math.max(0, Date.now() - PAGE_LOAD_TS)
+    };
+  }
+
+  function toBase64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function encryptEnvelope(payload, nonce) {
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.digest('SHA-256', enc.encode(`asterlyth-payload-v1:${nonce}`));
+    const key = await crypto.subtle.importKey('raw', keyMaterial, { name: 'AES-GCM' }, false, ['encrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const plaintext = enc.encode(JSON.stringify(payload || {}));
+    const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext));
+    const combined = new Uint8Array(iv.length + encrypted.length);
+    combined.set(iv, 0);
+    combined.set(encrypted, iv.length);
+    return { d: toBase64Url(combined), s: nonce };
+  }
+
+  function packPayload({ signals = {}, siteKey, userId, blinded, action, detectedAction, csrfNonce, powSolution, deviceToken, stepUpCompleted, behavior } = {}) {
+    return {
+      ...signals,
+      m0: siteKey || undefined,
+      m1: userId,
+      m2: blinded || undefined,
+      m3: action,
+      m4: detectedAction,
+      m5: csrfNonce,
+      m6: powSolution,
+      m7: deviceToken,
+      m8: stepUpCompleted ? true : undefined,
+      m9: behavior
     };
   }
 
@@ -586,22 +649,24 @@
       : undefined;
 
     progress('submitting');
+    const packed = packPayload({
+      signals,
+      siteKey,
+      userId: effectiveUserId,
+      blinded: isBlinded,
+      action: explicitAction,
+      detectedAction,
+      csrfNonce: ctx.nonce,
+      powSolution,
+      deviceToken: ctx.deviceToken,
+      behavior: getBehaviorSummary()
+    });
+    const envelope = await encryptEnvelope(packed, ctx.nonce);
     const verifyRes = await fetch(`${cleanBase}/api/gateway/verify`, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...signals,
-        siteKey: siteKey || undefined,
-        userId: effectiveUserId,
-        blinded: isBlinded || undefined,
-        action: explicitAction,
-        detected_action: detectedAction,
-        csrf_nonce: ctx.nonce,
-        pow_solution: powSolution,
-        device_token: ctx.deviceToken,
-        behavior: getBehaviorSummary()
-      })
+      body: JSON.stringify(envelope)
     });
 
     const data = await verifyRes.json();
@@ -612,23 +677,25 @@
     if (data.status === 'step_up' && data.stepUpChallenge && typeof document !== 'undefined') {
       progress('step_up');
       const stepUpPow = await showStepUpModal(data.stepUpChallenge);
+      const stepUpPacked = packPayload({
+        signals,
+        siteKey,
+        userId: effectiveUserId,
+        blinded: isBlinded,
+        action: explicitAction,
+        detectedAction,
+        csrfNonce: data.stepUpChallenge.nonce,
+        powSolution: stepUpPow,
+        stepUpCompleted: true,
+        deviceToken: ctx.deviceToken,
+        behavior: getBehaviorSummary()
+      });
+      const stepUpEnvelope = await encryptEnvelope(stepUpPacked, data.stepUpChallenge.nonce);
       const stepUpRes = await fetch(`${cleanBase}/api/gateway/verify`, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...signals,
-          siteKey: siteKey || undefined,
-          userId: effectiveUserId,
-          blinded: isBlinded || undefined,
-          action: explicitAction,
-          detected_action: detectedAction,
-          csrf_nonce: data.stepUpChallenge.nonce,
-          pow_solution: stepUpPow,
-          step_up_completed: true,
-          device_token: ctx.deviceToken,
-          behavior: getBehaviorSummary()
-        })
+        body: JSON.stringify(stepUpEnvelope)
       });
       const stepUpData = await stepUpRes.json();
       if (!stepUpRes.ok && !stepUpData.result) {
@@ -1133,6 +1200,8 @@
     digest,
     solvePoW,
     collectSignals,
+    packPayload,
+    encryptEnvelope,
     verify,
     blindUserId,
     render,

@@ -10,6 +10,7 @@ const crypto = require('node:crypto');
 const { validateBrowserSignals, findHighestRisk, getSubnetPrefix, checkTimezoneConsistency, checkPowSolveTiming } = require('./browserSignalValidation');
 const { evaluateGeoVelocity } = require('./geoVelocity');
 const { assertPublicWebhookDestination, pinnedFetch } = require('./urlSafety');
+const { decodeTelemetryPayload, decryptTelemetryEnvelope } = require('../config/telemetryKeys');
 
 const NONCE_TTL_MS = 5 * 60 * 1000;
 const TOKEN_TTL_MS = 10 * 60 * 1000;
@@ -391,6 +392,27 @@ function createVerificationService({
     edgeFingerprint = null,
     hasSecFetchHeaders = null
   }) {
+    if (params && typeof params === 'object' && ('d' in params || 's' in params)) {
+      if (typeof params.d !== 'string' || typeof params.s !== 'string') {
+        return { httpStatus: 403, success: false, code: 'INVALID_PAYLOAD_ENVELOPE', error: 'Verification payload envelope is malformed.' };
+      }
+      const preNonce = verifyDomainToken(cleanSignal(params.s, 2048), challengeNonceKey, 'nonce');
+      if (!preNonce || !preNonce.jti) {
+        return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is invalid or expired.' };
+      }
+      const decrypted = decryptTelemetryEnvelope(params.d, params.s);
+      if (!decrypted) {
+        return { httpStatus: 403, success: false, code: 'INVALID_PAYLOAD_ENVELOPE', error: 'Verification payload envelope could not be verified or decrypted.' };
+      }
+      const decodedEnvelope = decodeTelemetryPayload(decrypted);
+      if (decodedEnvelope.csrf_nonce && decodedEnvelope.csrf_nonce !== params.s) {
+        return { httpStatus: 403, success: false, code: 'INVALID_PAYLOAD_ENVELOPE', error: 'Verification payload nonce mismatch.' };
+      }
+      decodedEnvelope.csrf_nonce = params.s;
+      params = decodedEnvelope;
+    } else {
+      params = decodeTelemetryPayload(params);
+    }
     const verifiedEdge = edgeFingerprint && edgeFingerprint.edgeVerified === true ? edgeFingerprint : null;
     ipAddress = String(ipAddress || '127.0.0.1').trim().replace(/^::ffff:/i, '') || '127.0.0.1';
     const nonce = cleanSignal(params.csrf_nonce, 2048);

@@ -210,12 +210,29 @@ function createApp({
     }
   });
 
-  // Serve Browser Client SDK
+  app.get('/api/health', async (_req, res) => {
+    const timestamp = new Date().toISOString();
+    try {
+      if (db?.ready) await db.ready;
+      if (typeof db?.queryOne === 'function') {
+        await db.queryOne('SELECT 1 AS ok');
+      } else if (typeof db?.queryAll === 'function') {
+        await db.queryAll('SELECT 1 AS ok');
+      }
+      return res.status(200).json({ status: 'ok', db: 'connected', timestamp });
+    } catch {
+      return res.status(503).json({ status: 'error', db: 'disconnected', timestamp });
+    }
+  });
+
+  // Serve Browser Client SDK (prefer obfuscated production bundle in public/)
   const serveBrowserSdk = (_req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
-    res.sendFile(path.join(__dirname, '../../sdk/browser/asterlyth.js'));
+    const builtSdk = path.join(__dirname, '../../public/sdk/asterlyth.js');
+    const sourceSdk = path.join(__dirname, '../../src/sdk/asterlyth.js');
+    res.sendFile(fs.existsSync(builtSdk) ? builtSdk : sourceSdk);
   };
   app.get('/sdk/asterlyth.js', serveBrowserSdk);
 
@@ -256,6 +273,7 @@ function createApp({
   // Rate-limited API routes
   const rateLimitKeySecret = String(sessionSecret || 'asterlyth-rate-limit');
   app.use('/api/gateway', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 90, prefix: 'gateway' }));
+  app.use('/api/verify', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 90, prefix: 'gateway' }));
   app.use('/api/v1', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 180, prefix: 'apiv1' }));
   app.use('/api/dashboard/auth/login', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 20, prefix: 'auth_login' }));
   app.use('/api/dashboard/auth/register', createRateLimiter({
@@ -286,7 +304,14 @@ function createApp({
   app.use('/api/dashboard/auth/admin-session', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'admin_session' }));
   app.use('/api/dashboard', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 180, prefix: 'dashboard' }));
 
-  app.use('/api/gateway', createGatewayRouter({ db, verificationService, edgeFingerprintSecret }));
+  const gatewayRouter = createGatewayRouter({ db, verificationService, edgeFingerprintSecret });
+  app.use('/api/gateway', gatewayRouter);
+  app.get('/api/verify/init', (req, res, next) => {
+    const qsIdx = req.url.indexOf('?');
+    req.url = '/context' + (qsIdx >= 0 ? req.url.slice(qsIdx) : '');
+    gatewayRouter(req, res, next);
+  });
+  app.post('/api/verify', (req, res, next) => { req.url = '/verify'; gatewayRouter(req, res, next); });
   app.use('/api/v1', createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret }));
   const dashboardRouter = createDashboardRouter({
     db,

@@ -9,9 +9,11 @@
     "dev:all": "node scripts/dev-local.js",
     "dev:local": "node scripts/dev-local.js",
     "dev:api": "node --watch src/index.js",
+    "build:sdk": "node scripts/build-sdk.js",
     "build:web": "npm --prefix web run build",
+    "build": "npm run build:sdk && npm run build:web",
     "dev:web": "npm --prefix web run dev",
-    "deploy": "npm run build:web && pm2 restart asterlyth",
+    "deploy": "npm run build && pm2 restart asterlyth",
     "test": "node --test",
     "key:create": "node scripts/create-api-key.js"
   },
@@ -26,5 +28,9 @@
     "express": "^5.2.1",
     "mysql2": "^3.24.6"
   },
-  "license": "ISC"
+  "license": "ISC",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "javascript-obfuscator": "^5.11.0"
+  }
 }

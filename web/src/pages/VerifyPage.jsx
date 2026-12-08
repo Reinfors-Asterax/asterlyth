@@ -4,7 +4,26 @@ import { useLanguage } from '../lib/i18n';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { BrandLogo } from '../components/BrandLogo';
 import { CheckBadge } from '../components/ui/CheckBadge';
-import '../../../sdk/browser/asterlyth.js';
+
+function loadAstgatSdk() {
+  if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
+  if (window.AsterlythVerify) return Promise.resolve(window.AsterlythVerify);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-astgat-sdk="true"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.AsterlythVerify), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Failed to load verification SDK')), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = '/sdk/asterlyth.js';
+    script.async = true;
+    script.dataset.astgatSdk = 'true';
+    script.onload = () => resolve(window.AsterlythVerify);
+    script.onerror = () => reject(new Error('Failed to load verification SDK'));
+    document.head.appendChild(script);
+  });
+}
 
 export default function VerifyPage() {
   const params = new URLSearchParams(window.location.search);
@@ -37,23 +56,26 @@ export default function VerifyPage() {
       }
       if (ctx.siteName) setSiteName(ctx.siteName);
 
+      const sdk = await loadAstgatSdk();
       const [signals, powSolution] = await Promise.all([
-        window.AsterlythVerify.collectSignals(ctx.nonce),
+        sdk.collectSignals(ctx.nonce),
         ctx.powChallenge
-          ? window.AsterlythVerify.solvePoW(ctx.powChallenge, ctx.powDifficulty || 4)
+          ? sdk.solvePoW(ctx.powChallenge, ctx.powDifficulty || 4)
           : Promise.resolve('')
       ]);
 
+      const packed = sdk.packPayload({
+        signals,
+        csrfNonce: ctx.nonce,
+        powSolution,
+        deviceToken: ctx.deviceToken
+      });
+      const envelope = await sdk.encryptEnvelope(packed, ctx.nonce);
       const res = await fetch('/api/gateway/verify', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...signals,
-          csrf_nonce: ctx.nonce,
-          pow_solution: powSolution,
-          device_token: ctx.deviceToken
-        })
+        body: JSON.stringify(envelope)
       });
       const data = await res.json();
       if (!res.ok || !data.success) {

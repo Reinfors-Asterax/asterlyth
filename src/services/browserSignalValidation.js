@@ -30,6 +30,7 @@ const DEFAULT_SCORING_WEIGHTS = {
   edgeHttp1Anomaly: 15,
   edgeProtoMismatch: 20,
   edgeJa4hMissingFetchMetadata: 20,
+  edgeJa4hAnomaly: 15,
   edgeDatacenterAsOrg: 15
 };
 
@@ -165,6 +166,13 @@ function isDatacenterAsOrg(asOrg = '') {
   return Boolean(clean && DATACENTER_AS_ORG_RE.test(clean));
 }
 
+function hasJa4hMissingSecFetchSite(ja4h = '') {
+  const clean = String(ja4h || '').trim();
+  if (!clean) return false;
+  const partA = clean.split('_')[0];
+  return /sf0/i.test(partA);
+}
+
 function hasSecFetchMetadata(headers = null) {
   if (!headers || typeof headers !== 'object') return false;
   const present = new Set();
@@ -192,8 +200,9 @@ function evaluateEdgeFingerprint(edgeFingerprint = null, { weights = null, userA
 
   const isHttp1 = isHttp1Protocol(edgeFingerprint.httpProto, edgeFingerprint.ja4);
   const isTls12 = isTls12Version(edgeFingerprint.tlsVersion, edgeFingerprint.ja4);
+  const isLegacyTls = isLegacyTlsVersion(edgeFingerprint.tlsVersion, edgeFingerprint.ja4);
 
-  if (isLegacyTlsVersion(edgeFingerprint.tlsVersion, edgeFingerprint.ja4) && w.edgeLegacyTls > 0) {
+  if (isLegacyTls && w.edgeLegacyTls > 0) {
     signals.push({
       points: w.edgeLegacyTls,
       code: 'edge_legacy_tls',
@@ -207,8 +216,9 @@ function evaluateEdgeFingerprint(edgeFingerprint = null, { weights = null, userA
       label: `Legacy HTTP/1.x protocol (${edgeFingerprint.httpProto || 'HTTP/1.1'}) observed at edge`
     });
   }
-  if (isModernBrowserUserAgent(userAgent) && (isHttp1 || isTls12) && w.edgeProtoMismatch > 0) {
-    const reasons = [isTls12 ? (edgeFingerprint.tlsVersion || 'TLSv1.2') : null, isHttp1 ? (edgeFingerprint.httpProto || 'HTTP/1.1') : null].filter(Boolean);
+  if (isModernBrowserUserAgent(userAgent) && (isHttp1 || isTls12 || isLegacyTls) && w.edgeProtoMismatch > 0) {
+    const tlsReason = isLegacyTls ? (edgeFingerprint.tlsVersion || 'TLS < 1.2') : (isTls12 ? (edgeFingerprint.tlsVersion || 'TLSv1.2') : null);
+    const reasons = [tlsReason, isHttp1 ? (edgeFingerprint.httpProto || 'HTTP/1.1') : null].filter(Boolean);
     signals.push({
       points: w.edgeProtoMismatch,
       code: 'edge_proto_mismatch',
@@ -227,6 +237,13 @@ function evaluateEdgeFingerprint(edgeFingerprint = null, { weights = null, userA
       points: w.edgeJa4hMissingFetchMetadata,
       code: 'edge_ja4h_missing_fetch_metadata',
       label: 'Browser User-Agent request missing sec-fetch-* headers'
+    });
+  }
+  if (isBrowserUserAgent(userAgent) && hasJa4hMissingSecFetchSite(edgeFingerprint.ja4h) && w.edgeJa4hAnomaly > 0) {
+    signals.push({
+      points: w.edgeJa4hAnomaly,
+      code: 'edge_ja4h_anomaly',
+      label: 'Edge JA4H indicates missing sec-fetch-site (sf0) on browser-claimed request'
     });
   }
 
@@ -276,6 +293,9 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
     ]);
     const apiHookIndicators = new Set([
       'function_to_string',
+      'function_tostring_proxy',
+      'webdriver_instance_descriptor',
+      'webdriver_proto_descriptor',
       'webgl_get_parameter',
       'hardware_concurrency',
       'hardware_concurrency_override',

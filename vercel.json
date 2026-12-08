@@ -1,7 +1,7 @@
 {
   "version": 2,
   "regions": ["sin1"],
-  "buildCommand": "cd web && npm install --include=dev && npm run build",
+  "buildCommand": "npm run build",
   "outputDirectory": "web/dist",
   "crons": [
     {
@@ -11,7 +11,7 @@
   ],
   "functions": {
     "api/index.js": {
-      "includeFiles": "{web/dist/**,sdk/browser/**,Merged-IP.mmdb}"
+      "includeFiles": "{web/dist/**,public/**,src/sdk/**,Merged-IP.mmdb}"
     }
   },
   "headers": [
