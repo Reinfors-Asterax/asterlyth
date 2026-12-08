@@ -783,28 +783,29 @@ Body:
         )}
       </section>
 
-      <section className="rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] p-5 space-y-4">
+      <section className="lg:col-span-12 w-full min-w-0 rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] p-5 space-y-4">
         <div>
           <h3 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
             {isId ? 'Kunci API Terbatas (Scoped Keys)' : 'Named Scoped API Keys'}
           </h3>
           <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5">
-            {isId ? 'Buat kunci terpisah dengan izin khusus (mis. hanya analitik atau penghapusan).' : 'Issue separate keys with least-privilege scopes for analytics, live verification, or erasure.'}
+            {isId ? 'Buat kunci terpisah dengan izin khusus.' : 'Issue separate keys with least-privilege scopes.'}
           </p>
         </div>
 
-        <form onSubmit={handleCreateSubKey} className="flex flex-wrap gap-2">
+        <form onSubmit={handleCreateSubKey} className="flex flex-col sm:flex-row sm:items-center gap-2">
           <input
             type="text"
             value={newKeyName}
             onChange={e => setNewKeyName(e.target.value)}
             placeholder={isId ? 'Nama kunci (mis. Analytics Read)' : 'Key name (e.g. Analytics Read)'}
-            className="flex-1 min-w-44 h-9 px-3 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#1a1714] text-xs text-[#1c1814] dark:text-[#f3ede2]"
+            className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#1a1714] text-xs text-[#1c1814] dark:text-[#f3ede2]"
           />
           <select
+            aria-label={isId ? 'Cakupan kunci' : 'Key scope'}
             value={newKeyScope}
             onChange={e => setNewKeyScope(e.target.value)}
-            className="h-9 px-2.5 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#1a1714] text-xs text-[#1c1814] dark:text-[#f3ede2]"
+            className="w-full sm:w-auto min-w-0 h-9 px-2.5 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#1a1714] text-xs text-[#1c1814] dark:text-[#f3ede2]"
           >
             <option value="*">Full Access (*)</option>
             <option value="live_verify">live_verify</option>
@@ -813,7 +814,7 @@ Body:
           </select>
           <button
             type="submit"
-            className="h-9 px-3.5 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium cursor-pointer"
+            className="shrink-0 h-9 px-3.5 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium cursor-pointer"
           >
             {isId ? 'Buat Kunci' : 'Create Key'}
           </button>
