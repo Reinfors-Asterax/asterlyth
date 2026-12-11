@@ -474,10 +474,16 @@ function createVerificationsRepo(db) {
       return publicStatsCache.value;
     }
     const row = await db.queryOne(
-      `SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked FROM verifications`
+      `SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END) AS passed,
+        SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked
+      FROM verifications`
     );
     const value = {
       totalVerifications: Number(row?.total || 0),
+      passedVerifications: Number(row?.passed || 0),
+      blockedVerifications: Number(row?.blocked || 0),
       blockedCount: Number(row?.blocked || 0)
     };
     publicStatsCache = { value, expiresAt: Date.now() + 30_000 };

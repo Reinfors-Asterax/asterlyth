@@ -580,7 +580,6 @@ function scoreCandidate(current, record, weights = null, options = {}) {
   const fingerprintMatch = matchesIdentifier('deviceFingerprint', record.device_fingerprint);
   const hardwareMatch = matchesIdentifier('hardwareHash', record.hardware_hash);
   const renderMatch = matchesIdentifier('renderHash', record.render_hash);
-  const strong = Boolean(deviceCookieMatch || fingerprintMatch || (hardwareMatch && renderMatch));
   if (fingerprintMatch) add(w.deviceFingerprint, 'Browser hardware fingerprint match');
   if (matchesIdentifier('hardwareHash', record.hardware_hash)) add(w.hardwareHash, 'Hardware sub-hash match');
   if (matchesIdentifier('renderHash', record.render_hash)) add(w.renderHash, 'Render sub-hash match');
@@ -593,6 +592,12 @@ function scoreCandidate(current, record, weights = null, options = {}) {
   const ipMatch = same(current.ipAddress, record.ip_address);
   const subnetMatch = !ipMatch && sameSubnet(current.ipAddress, record.ip_address);
   const networkHashMatch = !ipMatch && !subnetMatch && matchesIdentifier('networkHash', record.network_hash);
+  const sharedNetwork = (ipMatch || subnetMatch) && !current.isVpn;
+  const strong = Boolean(
+    deviceCookieMatch ||
+    ((fingerprintMatch || hardwareMatch) && renderMatch) ||
+    (fingerprintMatch && sharedNetwork)
+  );
   if (networkHashMatch) add(w.networkHash, 'Network subnet/ASN sub-hash match');
 
   if (gpuMatch) add(w.gpuHash, 'GPU signature match');

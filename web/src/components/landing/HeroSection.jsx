@@ -114,14 +114,25 @@ export function HeroSection({
               className="landing-hero-enter mt-8 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-[#6b6257] dark:text-[#948b7e] tabular-nums"
             >
               <span className="inline-flex items-center gap-1.5">
+                <span className="landing-status-pulse w-1.5 h-1.5 rounded-full bg-[#6b6257] dark:bg-[#948b7e]" aria-hidden="true" />
+                <span
+                  key={`t-${telemetryTick.total}`}
+                  className={`text-[#1c1814] dark:text-[#f3ede2] font-medium ${telemetryTick.total > 0 ? 'landing-telemetry-tick' : ''}`}
+                >
+                  {numberFormatter.format(stats.total)}
+                </span>{' '}
+                <span className="lowercase">{t.hero.telemetryTotal}</span>
+              </span>
+              <span className="text-[#1c1814]/25 dark:text-[#f3ede2]/25" aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1.5">
                 <span className="landing-status-pulse w-1.5 h-1.5 rounded-full bg-[#156946] dark:bg-[#4cc38a]" aria-hidden="true" />
                 <span
-                  key={`v-${telemetryTick.verified}`}
-                  className={`text-[#1c1814] dark:text-[#f3ede2] font-medium ${telemetryTick.verified > 0 ? 'landing-telemetry-tick' : ''}`}
+                  key={`p-${telemetryTick.passed}`}
+                  className={`text-[#1c1814] dark:text-[#f3ede2] font-medium ${telemetryTick.passed > 0 ? 'landing-telemetry-tick' : ''}`}
                 >
-                  {numberFormatter.format(stats.verified)}
+                  {numberFormatter.format(stats.passed)}
                 </span>{' '}
-                <span className="lowercase">{t.hero.telemetryVerified}</span>
+                <span className="lowercase">{t.hero.telemetryPassed}</span>
               </span>
               <span className="text-[#1c1814]/25 dark:text-[#f3ede2]/25" aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1.5">

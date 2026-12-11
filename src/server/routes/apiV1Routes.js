@@ -380,16 +380,24 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
     try {
       const stats = typeof db.getPublicStats === 'function'
         ? await db.getPublicStats()
-        : { totalVerifications: 0, blockedCount: 0 };
+        : { totalVerifications: 0, passedVerifications: 0, blockedVerifications: 0, blockedCount: 0 };
       const payload = {
         success: true,
         totalVerifications: Number(stats?.totalVerifications || 0),
-        blockedCount: Number(stats?.blockedCount || 0)
+        passedVerifications: Number(stats?.passedVerifications || 0),
+        blockedVerifications: Number(stats?.blockedVerifications ?? stats?.blockedCount ?? 0),
+        blockedCount: Number(stats?.blockedVerifications ?? stats?.blockedCount ?? 0)
       };
       publicStatsCache = { data: payload, expiresAt: now + 30_000 };
       return res.json(payload);
     } catch {
-      return res.json({ success: true, totalVerifications: 0, blockedCount: 0 });
+      return res.json({
+        success: true,
+        totalVerifications: 0,
+        passedVerifications: 0,
+        blockedVerifications: 0,
+        blockedCount: 0
+      });
     }
   });
 

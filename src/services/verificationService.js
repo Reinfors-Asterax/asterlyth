@@ -725,6 +725,7 @@ function createVerificationService({
       environmentHash,
       mediaCapabilitiesHash,
       ipAddress,
+      isVpn,
       legacyIdentifiers
     }, candidates, customWeights, {
       capHardwareOnly: policy.capHardwareOnly,
@@ -935,7 +936,7 @@ function createVerificationService({
 
     const anchorMatch = selectAnchorMatch({
       serverDeviceId: effectiveDeviceId, deviceFingerprint, hardwareHash, renderHash, networkHash, gpuHash, cpuHash,
-      webglCaps, cpu, environmentHash, mediaCapabilitiesHash, ipAddress, legacyIdentifiers
+      webglCaps, cpu, environmentHash, mediaCapabilitiesHash, ipAddress, legacyIdentifiers, isVpn
     }, candidates, highestMatch, customWeights, {
       capHardwareOnly: policy.capHardwareOnly,
       hardwareOnlyCap: policy.hardwareOnlyCap

@@ -29,6 +29,20 @@ test('passive hardware and shared IP signals are not a strong link', () => {
   assert.equal(scoreCandidate(current, rec({})).strong, true);
 });
 
+test('same fingerprint on different IPs without renderHash is not strong', () => {
+  const r = scoreCandidate({ deviceFingerprint: 'fp', ipAddress: '8.8.8.8' },
+    { device_fingerprint: 'fp', ip_address: '1.1.1.1', verified_at: new Date().toISOString() });
+  assert.equal(r.strong, false);
+  assert.ok(r.score >= 30);
+});
+
+test('same fingerprint on same IP or /24 without renderHash is strong unless VPN', () => {
+  const rec2 = { device_fingerprint: 'fp', ip_address: '1.1.1.1', verified_at: '2020-01-01T00:00:00Z' };
+  assert.equal(scoreCandidate({ deviceFingerprint: 'fp', ipAddress: '1.1.1.1' }, rec2).strong, true);
+  assert.equal(scoreCandidate({ deviceFingerprint: 'fp', ipAddress: '1.1.1.9' }, rec2).strong, true);
+  assert.equal(scoreCandidate({ deviceFingerprint: 'fp', ipAddress: '1.1.1.9', isVpn: true }, rec2).strong, false);
+});
+
 test('resolveMatchedUserRoot walks to external root and prefers earliest row', async () => {
   const db = createDatabase(':memory:');
   try {
