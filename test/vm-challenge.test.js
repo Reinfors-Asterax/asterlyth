@@ -2,14 +2,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 const vm = require('node:vm');
+const zlib = require('node:zlib');
 const { createDatabase } = require('../src/database/db');
 const { createVerificationService } = require('../src/services/verificationService');
-const { MAX_ACTIVE_CHALLENGES, createChallengeService } = require('../src/services/challengeService');
+const {
+  MAX_ACTIVE_CHALLENGES,
+  AUTO_ROTATE_COOLDOWN_MS,
+  createChallengeService
+} = require('../src/services/challengeService');
 const { DEFAULT_OPCODE_MAP, DEFAULT_STREAM_KEY, decryptPayload, runVm } = require('../src/shared/vmEngine');
-const { createApp } = require('../src/server/app');
+const { createApp, loadSdkPoolCache, selectSdkPoolBundle } = require('../src/server/app');
 
 const noPoolDir = path.join(__dirname, '.vm-test-pool');
 const poolManifest = path.join(__dirname, '../public/sdk/pool/pool-manifest.json');
@@ -230,6 +236,69 @@ test('VM challenge store caps active entries and prunes expired records', async 
   time += 60_000;
   await service.createChallenge({ nonce: 'fresh-nonce', ...binding });
   assert.equal(service.getActiveCount(), 1);
+});
+
+test('SDK pool cache maps twelve real slots onto three decoy bundles', () => {
+  const fixturePoolDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asterlyth-sdk-pool-'));
+  try {
+    const slots = Array.from({ length: 12 }, (_value, slot) => ({ slot }));
+    fs.writeFileSync(
+      path.join(fixturePoolDir, 'pool-manifest.json'),
+      JSON.stringify({ slots, decoyPoolSize: 3 })
+    );
+    for (let slot = 0; slot < 12; slot += 1) {
+      fs.writeFileSync(path.join(fixturePoolDir, `asterlyth-${slot}.js`), `real-${slot}`);
+    }
+    for (let slot = 0; slot < 3; slot += 1) {
+      fs.writeFileSync(path.join(fixturePoolDir, `asterlyth-decoy-${slot}.js`), `decoy-${slot}`);
+    }
+
+    const pool = loadSdkPoolCache(fixturePoolDir);
+    assert.equal(pool.manifest.slots.length, 12);
+    assert.equal(pool.manifest.decoyPoolSize, 3);
+    assert.equal(Array.from(pool.bundles.values()).filter(bundle => bundle.decoy).length, 3);
+    assert.equal(
+      zlib.gunzipSync(selectSdkPoolBundle(pool, 11, false)).toString('utf8'),
+      'real-11'
+    );
+    assert.equal(
+      zlib.gunzipSync(selectSdkPoolBundle(pool, 11, true)).toString('utf8'),
+      'decoy-2'
+    );
+  } finally {
+    fs.rmSync(fixturePoolDir, { recursive: true, force: true });
+  }
+});
+
+test('security signal bursts trigger one SDK rotation per cooldown window', () => {
+  let time = 0;
+  const rotations = [];
+  const service = createChallengeService({
+    poolDir: noPoolDir,
+    now: () => time,
+    autoRotateBurstThreshold: 2,
+    isProduction: () => true,
+    onAutoRotate: details => rotations.push(details),
+    logSecurity: () => {}
+  });
+
+  assert.equal(service.recordSecuritySignal('VM_PROOF_INVALID').triggered, false);
+  assert.equal(service.recordSecuritySignal('honeypot_decoy_sdk').triggered, true);
+  assert.equal(rotations.length, 1);
+
+  time += 60_000;
+  service.recordSecuritySignal('UNAUTHORIZED_ORIGIN_CHALLENGE');
+  assert.equal(service.recordSecuritySignal('VM_PROOF_INVALID').triggered, false);
+  assert.equal(rotations.length, 1);
+
+  time = AUTO_ROTATE_COOLDOWN_MS - 1;
+  assert.equal(service.recordSecuritySignal('VM_PROOF_INVALID').triggered, false);
+  assert.equal(service.recordSecuritySignal('honeypot_decoy_sdk').triggered, false);
+  assert.equal(rotations.length, 1);
+
+  time = AUTO_ROTATE_COOLDOWN_MS;
+  assert.equal(service.recordSecuritySignal('VM_PROOF_INVALID').triggered, true);
+  assert.equal(rotations.length, 2);
 });
 
 test('100 challenge creations and VM proof executions stay below 250ms', async () => {

@@ -37,6 +37,11 @@ function loadSdkPoolCache(poolDir) {
   if (!Array.isArray(manifest.slots) || manifest.slots.length < 1 || manifest.slots.length > 254) {
     throw new Error('SDK VM pool manifest has an invalid slot list.');
   }
+  const decoyPoolSize = manifest.decoyPoolSize ?? manifest.slots.length;
+  if (!Number.isInteger(decoyPoolSize) || decoyPoolSize < 1 || decoyPoolSize > manifest.slots.length) {
+    throw new Error('SDK VM pool manifest has an invalid decoy pool size.');
+  }
+  manifest.decoyPoolSize = decoyPoolSize;
 
   const bundles = new Map();
   const seenSlots = new Set();
@@ -51,15 +56,25 @@ function loadSdkPoolCache(poolDir) {
         fs.readFileSync(path.join(resolvedPoolDir, `asterlyth-${entry.slot}.js`)),
         { level: zlib.constants.Z_BEST_SPEED }
       );
-      const decoy = zlib.gzipSync(
-        fs.readFileSync(path.join(resolvedPoolDir, `asterlyth-decoy-${entry.slot}.js`)),
-        { level: zlib.constants.Z_BEST_SPEED }
-      );
-      compressedBytes += real.length + decoy.length;
+      compressedBytes += real.length;
       if (compressedBytes > MAX_SDK_POOL_CACHE_BYTES) {
         throw new Error('Compressed SDK VM pool exceeds the 5 MiB cache limit.');
       }
-      bundles.set(entry.slot, { real, decoy });
+      bundles.set(entry.slot, { real, decoy: null });
+    }
+    for (let slot = 0; slot < manifest.slots.length; slot += 1) {
+      if (!seenSlots.has(slot)) throw new Error('SDK VM pool manifest slots must be contiguous.');
+    }
+    for (let slot = 0; slot < decoyPoolSize; slot += 1) {
+      const decoy = zlib.gzipSync(
+        fs.readFileSync(path.join(resolvedPoolDir, `asterlyth-decoy-${slot}.js`)),
+        { level: zlib.constants.Z_BEST_SPEED }
+      );
+      compressedBytes += decoy.length;
+      if (compressedBytes > MAX_SDK_POOL_CACHE_BYTES) {
+        throw new Error('Compressed SDK VM pool exceeds the 5 MiB cache limit.');
+      }
+      bundles.get(slot).decoy = decoy;
     }
   } catch (error) {
     if (error.code === 'ENOENT' && existing) return existing;
@@ -79,6 +94,11 @@ function loadSdkPoolCache(poolDir) {
   };
   sdkPoolCaches.set(resolvedPoolDir, cache);
   return cache;
+}
+
+function selectSdkPoolBundle(pool, slot, useDecoy) {
+  const bundleSlot = useDecoy ? slot % pool.manifest.decoyPoolSize : slot;
+  return pool.bundles.get(bundleSlot)?.[useDecoy ? 'decoy' : 'real'] || null;
 }
 
 function createRateLimiter({ db, keySecret, windowMs, max, prefix, shouldSkip = null, markScoped = false, rateLimitStore = 'auto' }) {
@@ -367,8 +387,7 @@ function createApp({
       const pool = loadSdkPoolCache(poolDir);
       if (pool) {
         const selected = pool.manifest.slots[crypto.randomInt(pool.manifest.slots.length)];
-        const variant = pool.bundles.get(selected.slot);
-        const bundle = variant?.[useDecoy ? 'decoy' : 'real'];
+        const bundle = selectSdkPoolBundle(pool, selected.slot, useDecoy);
         if (!bundle) throw new Error('Selected SDK VM pool bundle is unavailable.');
         res.setHeader('Cache-Control', 'no-store, max-age=0');
         res.setHeader('Vary', 'Sec-Fetch-Dest, Sec-Fetch-Site, User-Agent, Accept-Encoding');
@@ -572,5 +591,6 @@ function createApp({
 
 module.exports = {
   createApp,
-  loadSdkPoolCache
+  loadSdkPoolCache,
+  selectSdkPoolBundle
 };

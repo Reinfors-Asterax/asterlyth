@@ -1,8 +1,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const os = require('node:os');
 const esbuild = require('esbuild');
 const JavaScriptObfuscator = require('javascript-obfuscator');
+const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const { loadEnv } = require('../src/config/loadEnv');
 const { loadConfig } = require('../src/config/runtimeConfig');
 const { getEnvelopeSalt, DECOY_ENVELOPE_SALT, DECOY_POW_SALT } = require('../src/config/telemetryKeys');
@@ -26,6 +28,9 @@ const outDir = path.join(rootDir, 'public', 'sdk');
 const poolDir = path.join(outDir, 'pool');
 const stagingDir = path.join(outDir, '.pool-tmp');
 const previousPoolDir = path.join(outDir, '.pool-old');
+const buildLockFile = path.join(outDir, '.build.lock');
+const BUILD_LOCK_STALE_MS = 30 * 60 * 1000;
+const BUILD_CONCURRENCY = Math.min(2, Math.max(1, os.cpus().length - 1));
 const opcodeNames = [
   'LOAD_CONST',
   'LOAD_SIGNAL',
@@ -56,6 +61,16 @@ function parsePoolSize() {
   const size = Number(arg.slice('--pool-size='.length));
   if (!Number.isInteger(size) || size < 1 || size > 254) {
     throw new Error('--pool-size must be an integer between 1 and 254.');
+  }
+  return size;
+}
+
+function parseDecoyPoolSize(poolSize) {
+  const arg = process.argv.find(value => value.startsWith('--decoy-pool-size='));
+  if (!arg) return Math.min(3, poolSize);
+  const size = Number(arg.slice('--decoy-pool-size='.length));
+  if (!Number.isInteger(size) || size < 1 || size > poolSize) {
+    throw new Error(`--decoy-pool-size must be an integer between 1 and ${poolSize}.`);
   }
   return size;
 }
@@ -100,7 +115,7 @@ async function buildBundle(fileName, target, outFile, { slot, opcodeMap, streamK
     seed,
     identifierNamesGenerator: 'hexadecimal',
     stringArray: true,
-    stringArrayEncoding: ['rc4'],
+    stringArrayEncoding: ['base64'],
     stringArrayRotate: true,
     stringArrayShuffle: true,
     stringArrayCallsTransform: true,
@@ -113,7 +128,8 @@ async function buildBundle(fileName, target, outFile, { slot, opcodeMap, streamK
     domainLock: config.sdkDomainLock,
     debugProtection: false,
     selfDefending: false,
-    deadCodeInjection: false
+    deadCodeInjection: true,
+    deadCodeInjectionThreshold: 0.15
   });
   const code = obfuscated.getObfuscatedCode();
   atomicWrite(outFile, code);
@@ -122,59 +138,211 @@ async function buildBundle(fileName, target, outFile, { slot, opcodeMap, streamK
   return code;
 }
 
-function delay(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+function acquireBuildLock() {
+  const token = crypto.randomBytes(16).toString('hex');
+  const createLock = () => {
+    const fd = fs.openSync(buildLockFile, 'wx', 0o600);
+    try {
+      fs.writeFileSync(fd, token, 'utf8');
+    } catch (error) {
+      try {
+        fs.unlinkSync(buildLockFile);
+      } catch (cleanupError) {
+        if (cleanupError.code !== 'ENOENT') {
+          console.error('[ASTERLYTH] Unable to remove SDK build lock:', cleanupError.message);
+        }
+      }
+      throw error;
+    } finally {
+      fs.closeSync(fd);
+    }
+  };
+
+  try {
+    createLock();
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    let stat;
+    try {
+      stat = fs.statSync(buildLockFile);
+    } catch (statError) {
+      if (statError.code === 'ENOENT') {
+        createLock();
+        return () => {
+          try {
+            if (fs.readFileSync(buildLockFile, 'utf8') === token) fs.unlinkSync(buildLockFile);
+          } catch (cleanupError) {
+            if (cleanupError.code !== 'ENOENT') {
+              console.error('[ASTERLYTH] Unable to remove SDK build lock:', cleanupError.message);
+            }
+          }
+        };
+      }
+      throw statError;
+    }
+    if (Date.now() - stat.mtimeMs <= BUILD_LOCK_STALE_MS) {
+      throw new Error('Another SDK build is already in progress.');
+    }
+    fs.unlinkSync(buildLockFile);
+    createLock();
+  }
+
+  return () => {
+    try {
+      if (fs.readFileSync(buildLockFile, 'utf8') === token) fs.unlinkSync(buildLockFile);
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        console.error('[ASTERLYTH] Unable to remove SDK build lock:', error.message);
+      }
+    }
+  };
+}
+
+async function buildPoolSlot({ slot, opcodeMap, streamKey, decoyPoolSize }) {
+  const options = { slot, opcodeMap, streamKey };
+  await buildBundle(
+    `asterlyth-${slot}.js`,
+    SDK_TARGETS.real,
+    path.join(stagingDir, `asterlyth-${slot}.js`),
+    options
+  );
+  if (slot < decoyPoolSize) {
+    await buildBundle(
+      `asterlyth-decoy-${slot}.js`,
+      SDK_TARGETS.decoy,
+      path.join(stagingDir, `asterlyth-decoy-${slot}.js`),
+      options
+    );
+  }
+}
+
+function runWorkerPool(tasks, concurrency) {
+  if (tasks.length === 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const workers = [];
+    let nextTask = 0;
+    let completed = 0;
+    let settled = false;
+
+    const terminateWorkers = () => Promise.all(
+      workers.map(worker => worker.terminate().catch(() => 0))
+    );
+    const fail = error => {
+      if (settled) return;
+      settled = true;
+      terminateWorkers().finally(() => reject(error));
+    };
+    const dispatch = worker => {
+      const task = tasks[nextTask];
+      nextTask += 1;
+      if (task) worker.postMessage(task);
+    };
+
+    const workerCount = Math.min(concurrency, tasks.length);
+    for (let index = 0; index < workerCount; index += 1) {
+      const worker = new Worker(__filename, {
+        workerData: { asterlythBuildWorker: true }
+      });
+      workers.push(worker);
+      worker.on('message', result => {
+        if (!result.ok) {
+          fail(new Error(result.error));
+          return;
+        }
+        completed += 1;
+        if (completed === tasks.length) {
+          settled = true;
+          terminateWorkers().then(resolve, reject);
+          return;
+        }
+        dispatch(worker);
+      });
+      worker.on('error', fail);
+      worker.on('exit', code => {
+        if (!settled) fail(new Error(`SDK build worker exited unexpectedly with code ${code}.`));
+      });
+      dispatch(worker);
+    }
+  });
 }
 
 async function buildSdk() {
   const poolSize = parsePoolSize();
+  const decoyPoolSize = parseDecoyPoolSize(poolSize);
   const mode = String(process.env.SDK_BUILD_MODE || 'all').toLowerCase();
   if (!['all', 'real', 'decoy'].includes(mode)) throw new Error(`Unsupported SDK_BUILD_MODE: ${mode}`);
   fs.mkdirSync(outDir, { recursive: true });
-  if (!fs.existsSync(poolDir) && fs.existsSync(previousPoolDir)) {
-    fs.renameSync(previousPoolDir, poolDir);
-  } else {
-    fs.rmSync(previousPoolDir, { recursive: true, force: true });
-  }
-  fs.rmSync(stagingDir, { recursive: true, force: true });
-  fs.mkdirSync(stagingDir, { recursive: true });
-
-  const slots = [];
-  for (let slot = 0; slot < poolSize; slot += 1) {
-    const opcodeMap = createOpcodeMap();
-    const streamKey = crypto.randomBytes(32).toString('hex');
-    const options = { slot, opcodeMap, streamKey };
-    await buildBundle(`asterlyth-${slot}.js`, SDK_TARGETS.real, path.join(stagingDir, `asterlyth-${slot}.js`), options);
-    await buildBundle(`asterlyth-decoy-${slot}.js`, SDK_TARGETS.decoy, path.join(stagingDir, `asterlyth-decoy-${slot}.js`), options);
-    slots.push({ slot, opcodeMap, streamKey });
-    if (slot < poolSize - 1) await delay(100);
-  }
-
-  fs.writeFileSync(path.join(stagingDir, 'pool-manifest.json'), JSON.stringify({ slots }, null, 2), 'utf8');
-  if (fs.existsSync(poolDir)) fs.renameSync(poolDir, previousPoolDir);
+  const releaseBuildLock = acquireBuildLock();
   try {
-    fs.renameSync(stagingDir, poolDir);
-  } catch (error) {
-    if (fs.existsSync(previousPoolDir)) fs.renameSync(previousPoolDir, poolDir);
-    throw error;
-  }
+    if (!fs.existsSync(poolDir) && fs.existsSync(previousPoolDir)) {
+      fs.renameSync(previousPoolDir, poolDir);
+    } else {
+      fs.rmSync(previousPoolDir, { recursive: true, force: true });
+    }
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    fs.mkdirSync(stagingDir, { recursive: true });
 
-  const fallbackOptions = {
-    slot: -1,
-    opcodeMap: DEFAULT_OPCODE_MAP,
-    streamKey: DEFAULT_STREAM_KEY
-  };
-  if (mode !== 'decoy') {
-    await buildBundle('asterlyth.js', SDK_TARGETS.real, path.join(outDir, 'asterlyth.js'), fallbackOptions);
+    const slots = [];
+    for (let slot = 0; slot < poolSize; slot += 1) {
+      slots.push({
+        slot,
+        opcodeMap: createOpcodeMap(),
+        streamKey: crypto.randomBytes(32).toString('hex')
+      });
+    }
+    await runWorkerPool(
+      slots.map(({ slot, opcodeMap, streamKey }) => ({
+        slot,
+        opcodeMap,
+        streamKey,
+        decoyPoolSize
+      })),
+      BUILD_CONCURRENCY
+    );
+
+    fs.writeFileSync(
+      path.join(stagingDir, 'pool-manifest.json'),
+      JSON.stringify({ slots, decoyPoolSize }, null, 2),
+      'utf8'
+    );
+
+    const fallbackOptions = {
+      slot: -1,
+      opcodeMap: DEFAULT_OPCODE_MAP,
+      streamKey: DEFAULT_STREAM_KEY
+    };
+    if (mode !== 'decoy') {
+      await buildBundle('asterlyth.js', SDK_TARGETS.real, path.join(outDir, 'asterlyth.js'), fallbackOptions);
+    }
+    if (mode !== 'real') {
+      await buildBundle('asterlyth-decoy.js', SDK_TARGETS.decoy, path.join(outDir, 'asterlyth-decoy.js'), fallbackOptions);
+    }
+
+    if (fs.existsSync(poolDir)) fs.renameSync(poolDir, previousPoolDir);
+    try {
+      fs.renameSync(stagingDir, poolDir);
+    } catch (error) {
+      if (fs.existsSync(previousPoolDir)) fs.renameSync(previousPoolDir, poolDir);
+      throw error;
+    }
+
+    fs.rmSync(previousPoolDir, { recursive: true, force: true });
+    console.log(`[ASTERLYTH] Activated ${poolSize}-slot SDK VM pool with ${decoyPoolSize} decoys (${BUILD_CONCURRENCY} workers).`);
+  } finally {
+    releaseBuildLock();
   }
-  if (mode !== 'real') {
-    await buildBundle('asterlyth-decoy.js', SDK_TARGETS.decoy, path.join(outDir, 'asterlyth-decoy.js'), fallbackOptions);
-  }
-  fs.rmSync(previousPoolDir, { recursive: true, force: true });
-  console.log(`[ASTERLYTH] Activated ${poolSize}-slot SDK VM pool.`);
 }
 
-buildSdk().catch(err => {
-  console.error('[ASTERLYTH] SDK build failed:', err);
-  process.exit(1);
-});
+if (!isMainThread && workerData?.asterlythBuildWorker) {
+  parentPort.on('message', task => {
+    buildPoolSlot(task).then(
+      () => parentPort.postMessage({ ok: true, slot: task.slot }),
+      error => parentPort.postMessage({ ok: false, error: error.stack || error.message })
+    );
+  });
+} else if (isMainThread) {
+  buildSdk().catch(err => {
+    console.error('[ASTERLYTH] SDK build failed:', err);
+    process.exit(1);
+  });
+}

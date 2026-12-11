@@ -27,7 +27,10 @@ function getSdkBundles(decoy = false) {
     return [fs.readFileSync(decoy ? decoyFile : realFile, 'utf8')];
   }
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  return manifest.slots.map(({ slot }) => fs.readFileSync(path.join(
+  const slots = decoy
+    ? Array.from({ length: manifest.decoyPoolSize ?? manifest.slots.length }, (_value, slot) => slot)
+    : manifest.slots.map(({ slot }) => slot);
+  return slots.map(slot => fs.readFileSync(path.join(
     poolDir,
     decoy ? `asterlyth-decoy-${slot}.js` : `asterlyth-${slot}.js`
   ), 'utf8'));
@@ -37,7 +40,7 @@ async function assertSdkBundle(response, bundles) {
   assert.ok(bundles.includes(await response.text()));
 }
 
-test('SDK pool cache includes every real and decoy variant under the memory limit', { skip: !fs.existsSync(path.join(poolDir, 'pool-manifest.json')) }, () => {
+test('SDK pool cache includes every real and configured decoy variant under the memory limit', { skip: !fs.existsSync(path.join(poolDir, 'pool-manifest.json')) }, () => {
   const pool = loadSdkPoolCache(poolDir);
   assert.equal(loadSdkPoolCache(poolDir), pool);
   assert.equal(pool.manifest.slots.length, 12);
@@ -45,11 +48,17 @@ test('SDK pool cache includes every real and decoy variant under the memory limi
   for (const { slot } of pool.manifest.slots) {
     const cached = pool.bundles.get(slot);
     assert.ok(cached?.real);
+  }
+  for (let slot = 0; slot < pool.manifest.decoyPoolSize; slot += 1) {
+    const cached = pool.bundles.get(slot);
     assert.ok(cached?.decoy);
     assert.equal(
       zlib.gunzipSync(cached.decoy).toString('utf8'),
       fs.readFileSync(path.join(poolDir, `asterlyth-decoy-${slot}.js`), 'utf8')
     );
+  }
+  for (let slot = pool.manifest.decoyPoolSize; slot < pool.manifest.slots.length; slot += 1) {
+    assert.equal(pool.bundles.get(slot)?.decoy, null);
   }
 });
 

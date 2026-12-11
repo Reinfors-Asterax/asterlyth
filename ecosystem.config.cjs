@@ -22,7 +22,7 @@ module.exports = {
       exec_mode: 'fork',
       autorestart: false,
       watch: false,
-      cron_restart: '0 * * * *',
+      cron_restart: '0 */6 * * *',
       env_production: {
         NODE_ENV: 'production'
       }

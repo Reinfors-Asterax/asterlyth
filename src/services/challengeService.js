@@ -1,12 +1,113 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { DEFAULT_OPCODE_MAP, DEFAULT_STREAM_KEY, runVm } = require('../shared/vmEngine');
 const OPERATIONS = ['XOR_REG', 'ADD_MOD', 'ROTL_HEX', 'CONCAT', 'HASH_SHA256'];
 const MAX_ACTIVE_CHALLENGES = 10_000;
 const EXPIRY_PRUNE_BATCH_SIZE = 256;
+const AUTO_ROTATE_WINDOW_MS = 10 * 60 * 1000;
+const AUTO_ROTATE_COOLDOWN_MS = 30 * 60 * 1000;
+const AUTO_ROTATE_LOCK_STALE_MS = 15 * 60 * 1000;
+const DEFAULT_AUTO_ROTATE_BURST_THRESHOLD = 25;
+const MAX_AUTO_ROTATE_BURST_THRESHOLD = 10_000;
+const SECURITY_SIGNAL_TYPES = [
+  'VM_PROOF_INVALID',
+  'honeypot_decoy_sdk',
+  'UNAUTHORIZED_ORIGIN_CHALLENGE'
+];
+
+function resolveAutoRotateThreshold(value) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0
+    ? Math.min(parsed, MAX_AUTO_ROTATE_BURST_THRESHOLD)
+    : DEFAULT_AUTO_ROTATE_BURST_THRESHOLD;
+}
+
+function acquireRotationLock(lockFile, now = Date.now) {
+  fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+
+  const createLock = () => {
+    const token = crypto.randomBytes(16).toString('hex');
+    const fd = fs.openSync(lockFile, 'wx', 0o600);
+    try {
+      fs.writeFileSync(fd, token, 'utf8');
+    } catch (error) {
+      try {
+        fs.unlinkSync(lockFile);
+      } catch (cleanupError) {
+        if (cleanupError.code !== 'ENOENT') {
+          console.error('[ASTERLYTH SECURITY]', JSON.stringify({
+            event: 'auto_rotate_lock_cleanup_failed',
+            error: cleanupError.message
+          }));
+        }
+      }
+      throw error;
+    } finally {
+      fs.closeSync(fd);
+    }
+    return () => {
+      try {
+        if (fs.readFileSync(lockFile, 'utf8') === token) fs.unlinkSync(lockFile);
+      } catch (error) {
+        if (error.code !== 'ENOENT') {
+          console.error('[ASTERLYTH SECURITY]', JSON.stringify({
+            event: 'auto_rotate_lock_cleanup_failed',
+            error: error.message
+          }));
+        }
+      }
+    };
+  };
+
+  try {
+    return createLock();
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  }
+
+  let stat;
+  try {
+    stat = fs.statSync(lockFile);
+  } catch (error) {
+    if (error.code === 'ENOENT') return createLock();
+    throw error;
+  }
+  if (!stat.isFile() || now() - stat.mtimeMs <= AUTO_ROTATE_LOCK_STALE_MS) return null;
+  fs.unlinkSync(lockFile);
+  try {
+    return createLock();
+  } catch (error) {
+    if (error.code === 'EEXIST') return null;
+    throw error;
+  }
+}
+
+function spawnSdkRotation() {
+  const rootDir = path.resolve(__dirname, '../..');
+  const lockFile = path.join(rootDir, 'public', 'sdk', '.rotate.lock');
+  const releaseLock = acquireRotationLock(lockFile);
+  if (!releaseLock) return false;
+
+  try {
+    const child = spawn(process.execPath, [
+      path.join(rootDir, 'scripts', 'build-sdk.js'),
+      '--production'
+    ], {
+      cwd: rootDir,
+      detached: true,
+      stdio: 'ignore'
+    });
+    child.unref();
+    return { child, releaseLock };
+  } catch (error) {
+    releaseLock();
+    throw error;
+  }
+}
 
 function randomInt(max) {
   return crypto.randomInt(0, max);
@@ -80,7 +181,11 @@ function createChallengeService({
   poolDir = path.resolve(__dirname, '../../public/sdk/pool'),
   ttlMs = 60_000,
   now = Date.now,
-  maxActiveChallenges = MAX_ACTIVE_CHALLENGES
+  maxActiveChallenges = MAX_ACTIVE_CHALLENGES,
+  autoRotateBurstThreshold = resolveAutoRotateThreshold(process.env.AUTO_ROTATE_BURST_THRESHOLD),
+  isProduction = () => process.env.NODE_ENV === 'production',
+  onAutoRotate = spawnSdkRotation,
+  logSecurity = message => console.warn(message)
 } = {}) {
   const challenges = new Map();
   let pruneIterator = challenges.keys();
@@ -93,6 +198,120 @@ function createChallengeService({
   let cachedManifest = null;
   let cachedManifestMtimeMs = null;
   let cachedManifestSize = null;
+  const rotateThreshold = resolveAutoRotateThreshold(autoRotateBurstThreshold);
+  const signalQueues = new Map(SECURITY_SIGNAL_TYPES.map(type => [
+    type,
+    { timestamps: new Array(rotateThreshold), head: 0, size: 0 }
+  ]));
+  let isRotating = false;
+  let lastRotationAt = -Infinity;
+
+  function recordSecuritySignal(type, meta = {}) {
+    const queue = signalQueues.get(type);
+    if (!queue) return { accepted: false, triggered: false, count: 0 };
+
+    const timestamp = now();
+    const cutoff = timestamp - AUTO_ROTATE_WINDOW_MS;
+    for (const entry of signalQueues.values()) {
+      while (
+        entry.size > 0 &&
+        entry.timestamps[entry.head] <= cutoff
+      ) {
+        entry.head = (entry.head + 1) % rotateThreshold;
+        entry.size -= 1;
+      }
+    }
+
+    if (queue.size === rotateThreshold) {
+      queue.head = (queue.head + 1) % rotateThreshold;
+      queue.size -= 1;
+    }
+    queue.timestamps[(queue.head + queue.size) % rotateThreshold] = timestamp;
+    queue.size += 1;
+
+    const counts = Object.fromEntries(
+      Array.from(signalQueues, ([signalType, entry]) => [signalType, entry.size])
+    );
+    const count = Object.values(counts).reduce((total, value) => total + value, 0);
+    if (count < rotateThreshold || !isProduction()) {
+      return { accepted: true, triggered: false, count, counts };
+    }
+    if (isRotating || timestamp - lastRotationAt < AUTO_ROTATE_COOLDOWN_MS) {
+      return { accepted: true, triggered: false, count, counts, reason: 'cooldown' };
+    }
+
+    lastRotationAt = timestamp;
+    isRotating = true;
+    const siteId = String(meta?.siteId || '').slice(0, 64);
+    try {
+      const rotation = onAutoRotate({
+        count,
+        counts,
+        threshold: rotateThreshold,
+        windowMs: AUTO_ROTATE_WINDOW_MS,
+        cooldownMs: AUTO_ROTATE_COOLDOWN_MS,
+        siteId
+      });
+      if (rotation === false) {
+        isRotating = false;
+        return { accepted: true, triggered: false, count, counts, reason: 'lock_held' };
+      }
+
+      try {
+        logSecurity(`[ASTERLYTH SECURITY] ${JSON.stringify({
+          event: 'auto_rotate_triggered',
+          count,
+          counts,
+          threshold: rotateThreshold,
+          windowMs: AUTO_ROTATE_WINDOW_MS,
+          cooldownMs: AUTO_ROTATE_COOLDOWN_MS,
+          siteId: siteId || undefined
+        })}`);
+      } catch (error) {
+        console.error('[ASTERLYTH SECURITY]', JSON.stringify({
+          event: 'auto_rotate_log_failed',
+          error: error.message
+        }));
+      }
+
+      if (rotation?.child && typeof rotation.child.once === 'function') {
+        let finished = false;
+        const finish = error => {
+          if (finished) return;
+          finished = true;
+          isRotating = false;
+          try {
+            rotation.releaseLock?.();
+          } catch (releaseError) {
+            console.error('[ASTERLYTH SECURITY]', JSON.stringify({
+              event: 'auto_rotate_lock_cleanup_failed',
+              error: releaseError.message
+            }));
+          }
+          if (error) {
+            console.error('[ASTERLYTH SECURITY]', JSON.stringify({
+              event: 'auto_rotate_failed',
+              error: error.message
+            }));
+          }
+        };
+        rotation.child.once('error', finish);
+        rotation.child.once('exit', (code, signal) => {
+          finish(code === 0 ? null : new Error(`SDK rotation exited with code ${code} (${signal || 'no signal'}).`));
+        });
+      } else {
+        isRotating = false;
+      }
+      return { accepted: true, triggered: true, count, counts };
+    } catch (error) {
+      isRotating = false;
+      console.error('[ASTERLYTH SECURITY]', JSON.stringify({
+        event: 'auto_rotate_failed',
+        error: error.message
+      }));
+      return { accepted: true, triggered: false, count, counts, reason: 'spawn_failed' };
+    }
+  }
 
   function getSlot(buildSlot) {
     const requestedSlot = Number.isInteger(Number(buildSlot)) ? Number(buildSlot) : 0;
@@ -222,11 +441,14 @@ function createChallengeService({
     return challenges.size;
   }
 
-  return { createChallenge, verify, getActiveCount };
+  return { createChallenge, verify, getActiveCount, recordSecuritySignal };
 }
 
 module.exports = {
   MAX_ACTIVE_CHALLENGES,
+  AUTO_ROTATE_WINDOW_MS,
+  AUTO_ROTATE_COOLDOWN_MS,
+  DEFAULT_AUTO_ROTATE_BURST_THRESHOLD,
   createChallengeService,
   generateProgram,
   encodeProgram

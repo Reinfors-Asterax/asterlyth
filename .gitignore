@@ -47,6 +47,8 @@ Thumbs.db
 # Temporary SDK pool build directories
 public/sdk/.pool-tmp/
 public/sdk/.pool-old/
+public/sdk/.build.lock
+public/sdk/.rotate.lock
 
 # Generated SDK pool; rebuilt by npm run build
 public/sdk/pool/

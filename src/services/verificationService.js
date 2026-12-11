@@ -264,12 +264,18 @@ function createVerificationService({
       try {
         parsedOrigin = new URL(cleanOrigin);
       } catch {
+        vmChallengeService.recordSecuritySignal('UNAUTHORIZED_ORIGIN_CHALLENGE', {
+          siteId: nonceData.apiKeyId
+        });
         const error = new Error('Origin is invalid.');
         error.statusCode = 400;
         error.code = 'INVALID_ORIGIN';
         throw error;
       }
       if (!['http:', 'https:'].includes(parsedOrigin.protocol)) {
+        vmChallengeService.recordSecuritySignal('UNAUTHORIZED_ORIGIN_CHALLENGE', {
+          siteId: nonceData.apiKeyId
+        });
         const error = new Error('Origin is invalid.');
         error.statusCode = 400;
         error.code = 'INVALID_ORIGIN';
@@ -277,6 +283,11 @@ function createVerificationService({
       }
       const apiKeyRecord = await db.findApiKeyById(nonceData.apiKeyId);
       if (!apiKeyRecord || !isOriginAllowed(cleanOrigin, apiKeyRecord.settings?.allowedOrigins)) {
+        if (apiKeyRecord) {
+          vmChallengeService.recordSecuritySignal('UNAUTHORIZED_ORIGIN_CHALLENGE', {
+            siteId: nonceData.apiKeyId
+          });
+        }
         const error = new Error('Origin is not allowed for this verification site.');
         error.statusCode = 403;
         error.code = 'ORIGIN_NOT_ALLOWED';
@@ -502,6 +513,9 @@ function createVerificationService({
     const vmProof = cleanSignal(params.vm_proof, 128);
     if (vmChallengeId || vmProof || isProduction) {
       if (!vmChallengeId || !vmProof) {
+        vmChallengeService.recordSecuritySignal('VM_PROOF_INVALID', {
+          siteId: nonceData.apiKeyId
+        });
         return {
           httpStatus: 403,
           success: false,
@@ -527,6 +541,9 @@ function createVerificationService({
         ]
       });
       if (!vmProofValid) {
+        vmChallengeService.recordSecuritySignal('VM_PROOF_INVALID', {
+          siteId: nonceData.apiKeyId
+        });
         return {
           httpStatus: 403,
           success: false,
@@ -623,6 +640,9 @@ function createVerificationService({
     }
 
     if (apiKeyRecord && !isOriginAllowed(origin, apiKeyRecord.settings?.allowedOrigins)) {
+      vmChallengeService.recordSecuritySignal('UNAUTHORIZED_ORIGIN_CHALLENGE', {
+        siteId: apiKeyRecord.id
+      });
       return { httpStatus: 403, success: false, code: 'ORIGIN_NOT_ALLOWED', error: 'Origin is not in this project allowlist.' };
     }
 
@@ -659,6 +679,14 @@ function createVerificationService({
       secFetchDest,
       isDecoySalt
     });
+    const hasDecoyTaint = signalValidation.riskSignals.some(s => s.code === 'honeypot_decoy_sdk');
+    if (hasDecoyTaint) {
+      vmChallengeService.recordSecuritySignal('honeypot_decoy_sdk', {
+        siteId: apiKeyRecord?.id || nonceData.apiKeyId
+      });
+      console.warn('[ASTERLYTH TELEMETRY]', JSON.stringify({ event: 'taint', code: 'honeypot_decoy_sdk', sessionId: session?.sessionId || null, ip: ipAddress, asn: verifiedEdge?.asn ?? null }));
+    }
+
     if (!signalValidation.valid) {
       return {
         httpStatus: 403,
@@ -667,10 +695,6 @@ function createVerificationService({
         error: 'Browser integrity or device signals could not be verified.',
         reasons: signalValidation.reasons
       };
-    }
-
-    if (signalValidation.riskSignals.some(s => s.code === 'honeypot_decoy_sdk')) {
-      console.warn('[ASTERLYTH TELEMETRY]', JSON.stringify({ event: 'taint', code: 'honeypot_decoy_sdk', sessionId: session?.sessionId || null, ip: ipAddress, asn: verifiedEdge?.asn ?? null }));
     }
 
     const gpu = cleanSignal(params.gpu, 200);
