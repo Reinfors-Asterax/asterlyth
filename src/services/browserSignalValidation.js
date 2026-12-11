@@ -272,7 +272,7 @@ function evaluateEdgeFingerprint(edgeFingerprint = null, { weights = null, userA
   return signals;
 }
 
-function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clientHintPlatform = '', clientHintUa = '', clientHintMobile = '', acceptLanguage = '', weights = null, edgeFingerprint = null, headers = null, hasSecFetchHeaders = null, secFetchDest = undefined } = {}) {
+function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clientHintPlatform = '', clientHintUa = '', clientHintMobile = '', acceptLanguage = '', weights = null, edgeFingerprint = null, headers = null, hasSecFetchHeaders = null, secFetchDest = undefined, isDecoySalt = false } = {}) {
   const w = resolveWeights(weights);
   const reasons = [];
   const riskSignals = [];
@@ -349,7 +349,7 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
   if (params.render_hash && !/^[a-f0-9]{64}$/i.test(String(params.render_hash))) reasons.push('render_hash_invalid');
   if (params.media_hash && !/^[a-f0-9]{64}$/i.test(String(params.media_hash))) reasons.push('media_hash_invalid');
   if (!/^\d{2,5}x\d{2,5}$/.test(String(params.screen || ''))) reasons.push('screen_invalid');
-  if (params.signal_version === '2d') {
+  if (params.signal_version === '2d' || isDecoySalt) {
     addRisk(80, 'honeypot_decoy_sdk', 'Browser integrity anomaly');
   } else if (params.signal_version !== '2') {
     reasons.push('signal_version_invalid');

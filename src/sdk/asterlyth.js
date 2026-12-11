@@ -11,6 +11,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  const ENVELOPE_SALT = typeof __ASTERLYTH_ENVELOPE_SALT__ !== 'undefined' ? __ASTERLYTH_ENVELOPE_SALT__ : 'asterlyth-payload-v1:';
+  const POW_SALT = typeof __ASTERLYTH_POW_SALT__ !== 'undefined' ? __ASTERLYTH_POW_SALT__ : '';
+
   async function digest(text) {
     const bytes = new TextEncoder().encode(String(text));
     const result = await crypto.subtle.digest('SHA-256', bytes);
@@ -38,7 +41,7 @@
       }
       for (let i = 0; i < chunkSize; i++) {
         if (counter >= maxIterations) return null;
-        const data = encoder.encode(`${challenge}:${counter}`);
+        const data = encoder.encode(`${challenge}:${POW_SALT}${counter}`);
         const buf = await crypto.subtle.digest('SHA-256', data);
         const u8 = new Uint8Array(buf);
 
@@ -122,7 +125,7 @@
               const hasOddNibble = difficulty % 2 === 1;
               let counter = 0;
               while (counter < maxIterations) {
-                const data = encoder.encode(challenge + ':' + counter);
+                const data = encoder.encode(challenge + ':' + ${JSON.stringify(POW_SALT)} + counter);
                 const buf = await crypto.subtle.digest('SHA-256', data);
                 const u8 = new Uint8Array(buf);
                 let match = true;
@@ -604,7 +607,7 @@
 
   async function encryptEnvelope(payload, nonce) {
     const enc = new TextEncoder();
-    const keyMaterial = await crypto.subtle.digest('SHA-256', enc.encode(`asterlyth-payload-v1:${nonce}`));
+    const keyMaterial = await crypto.subtle.digest('SHA-256', enc.encode(`${ENVELOPE_SALT}${nonce}`));
     const key = await crypto.subtle.importKey('raw', keyMaterial, { name: 'AES-GCM' }, false, ['encrypt']);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const plaintext = enc.encode(JSON.stringify(payload || {}));

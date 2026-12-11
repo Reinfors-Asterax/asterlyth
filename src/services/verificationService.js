@@ -11,7 +11,7 @@ const { validateBrowserSignals, findHighestRisk, getSubnetPrefix, checkTimezoneC
 const publicSignals = (signals) => signals.map(s => (s.code === 'honeypot_decoy_sdk' ? { ...s, code: 'browser_integrity_anomaly', label: 'Browser integrity anomaly' } : s));
 const { evaluateGeoVelocity } = require('./geoVelocity');
 const { assertPublicWebhookDestination, pinnedFetch } = require('./urlSafety');
-const { decodeTelemetryPayload, decryptTelemetryEnvelope } = require('../config/telemetryKeys');
+const { decodeTelemetryPayload, decryptTelemetryEnvelopeWithMeta, DECOY_POW_SALT } = require('../config/telemetryKeys');
 
 const NONCE_TTL_MS = 5 * 60 * 1000;
 const TOKEN_TTL_MS = 10 * 60 * 1000;
@@ -407,6 +407,7 @@ function createVerificationService({
     hasSecFetchHeaders = null,
     secFetchDest = undefined
   }) {
+    let isDecoySalt = false;
     if (params && typeof params === 'object' && ('d' in params || 's' in params)) {
       if (typeof params.d !== 'string' || typeof params.s !== 'string') {
         return { httpStatus: 403, success: false, code: 'INVALID_PAYLOAD_ENVELOPE', error: 'Verification payload envelope is malformed.' };
@@ -415,11 +416,12 @@ function createVerificationService({
       if (!preNonce || !preNonce.jti) {
         return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is invalid or expired.' };
       }
-      const decrypted = decryptTelemetryEnvelope(params.d, params.s);
-      if (!decrypted) {
+      const envelopeResult = decryptTelemetryEnvelopeWithMeta(params.d, params.s);
+      if (!envelopeResult) {
         return { httpStatus: 403, success: false, code: 'INVALID_PAYLOAD_ENVELOPE', error: 'Verification payload envelope could not be verified or decrypted.' };
       }
-      const decodedEnvelope = decodeTelemetryPayload(decrypted);
+      isDecoySalt = envelopeResult.isDecoySalt;
+      const decodedEnvelope = decodeTelemetryPayload(envelopeResult.payload);
       if (decodedEnvelope.csrf_nonce && decodedEnvelope.csrf_nonce !== params.s) {
         return { httpStatus: 403, success: false, code: 'INVALID_PAYLOAD_ENVELOPE', error: 'Verification payload nonce mismatch.' };
       }
@@ -462,7 +464,8 @@ function createVerificationService({
         return { httpStatus: 403, success: false, code: 'POW_REQUIRED', error: 'Proof-of-Work challenge solution is required.' };
       }
       const diff = Math.max(1, Math.min(6, Number(nonceData.powDifficulty || 4)));
-      const powHash = crypto.createHash('sha256').update(`${nonceData.powChallenge}:${powSolution}`).digest('hex');
+      const powSalt = isDecoySalt && params.signal_version === '2d' ? DECOY_POW_SALT : '';
+      const powHash = crypto.createHash('sha256').update(`${nonceData.powChallenge}:${powSalt}${powSolution}`).digest('hex');
       if (!powHash.startsWith('0'.repeat(diff))) {
         void abuseDetector.recordInvalidPowAttempt({
           developerId: nonceData?.developerId || nonceData?.apiKeyId || null,
@@ -565,7 +568,8 @@ function createVerificationService({
       weights: customWeights,
       edgeFingerprint: verifiedEdge,
       hasSecFetchHeaders,
-      secFetchDest
+      secFetchDest,
+      isDecoySalt
     });
     if (!signalValidation.valid) {
       return {

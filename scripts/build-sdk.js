@@ -12,12 +12,27 @@ const config = loadConfig();
 const rootDir = path.resolve(__dirname, '..');
 const entryFile = path.join(rootDir, 'src', 'sdk', 'asterlyth.js');
 const outDir = path.join(rootDir, 'public', 'sdk');
-const SIGNAL_VERSIONS = { real: '2', decoy: '2d' };
+const SDK_TARGETS = {
+  real: {
+    signalVersion: '2',
+    envelopeSalt: 'asterlyth-payload-v1:',
+    powSalt: ''
+  },
+  decoy: {
+    signalVersion: '2d',
+    envelopeSalt: 'asterlyth-payload-v1-compat:',
+    powSalt: 'decoy-compat'
+  }
+};
 
-async function buildBundle(fileName, signalVersion) {
+async function buildBundle(fileName, { signalVersion, envelopeSalt, powSalt }) {
   const outFile = path.join(outDir, fileName);
   const result = await esbuild.build({
-    define: { __ASTERLYTH_SIGNAL_VERSION__: JSON.stringify(signalVersion) },
+    define: {
+      __ASTERLYTH_SIGNAL_VERSION__: JSON.stringify(signalVersion),
+      __ASTERLYTH_ENVELOPE_SALT__: JSON.stringify(envelopeSalt),
+      __ASTERLYTH_POW_SALT__: JSON.stringify(powSalt)
+    },
     entryPoints: [entryFile],
     bundle: true,
     minify: true,
@@ -61,8 +76,8 @@ async function buildBundle(fileName, signalVersion) {
 
 async function buildSdk() {
   const mode = String(process.env.SDK_BUILD_MODE || 'all').toLowerCase();
-  if (mode !== 'decoy') await buildBundle('asterlyth.js', SIGNAL_VERSIONS.real);
-  if (mode !== 'real') await buildBundle('asterlyth-decoy.js', SIGNAL_VERSIONS.decoy);
+  if (mode !== 'decoy') await buildBundle('asterlyth.js', SDK_TARGETS.real);
+  if (mode !== 'real') await buildBundle('asterlyth-decoy.js', SDK_TARGETS.decoy);
 }
 
 buildSdk().catch(err => {
