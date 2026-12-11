@@ -13,7 +13,7 @@
     "dev:api": "node --watch src/index.js",
     "build:sdk": "node scripts/build-sdk.js",
     "build:web": "npm --prefix web run build",
-    "build": "npm run build:sdk && npm run build:web",
+    "build": "node scripts/build-sdk.js --production && npm run build:web",
     "dev:web": "npm --prefix web run dev",
     "deploy": "npm run build && pm2 restart asterlyth",
     "test": "node --test",

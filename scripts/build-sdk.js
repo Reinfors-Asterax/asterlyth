@@ -7,6 +7,10 @@ const { loadEnv } = require('../src/config/loadEnv');
 const { loadConfig } = require('../src/config/runtimeConfig');
 const { getEnvelopeSalt, DECOY_ENVELOPE_SALT, DECOY_POW_SALT } = require('../src/config/telemetryKeys');
 
+if (process.argv.includes('--production')) {
+  process.env.NODE_ENV = 'production';
+}
+
 const rootDir = path.resolve(__dirname, '..');
 loadEnv(rootDir);
 const config = loadConfig();
