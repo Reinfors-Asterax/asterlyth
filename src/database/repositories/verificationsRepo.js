@@ -75,14 +75,16 @@ function createVerificationsRepo(db) {
                   WHERE t.site_id = ? AND t.user_id = v.matched_user_id
                 ) AS target_exists
          FROM verifications v
-         WHERE v.site_id = ? AND v.user_id = ? AND v.matched_user_id IS NOT NULL
+         WHERE v.site_id = ? AND v.user_id = ? AND v.matched_user_id IS NOT NULL AND v.is_alt = 1
+         ORDER BY v.id ASC
          LIMIT 1`,
         [siteId, siteId, current]
       );
       const next = row?.matched_user_id ? String(row.matched_user_id).trim() : '';
-      if (!next || visited.has(next) || !Number(row?.target_exists)) break;
+      if (!next || visited.has(next)) break;
       visited.add(next);
       current = next;
+      if (!Number(row?.target_exists)) break;
     }
     return current;
   }
@@ -181,7 +183,7 @@ function createVerificationsRepo(db) {
       entry.isVpn ? 1 : 0,
       entry.isAlt ? 1 : 0,
       entry.isMobile ? 1 : 0,
-      entry.matchedUserId || null,
+      entry.isAlt ? (entry.matchedUserId || null) : null,
       entry.riskScore || 0,
       entry.riskSignals ? JSON.stringify(entry.riskSignals) : null,
       entry.status,

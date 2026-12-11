@@ -577,7 +577,11 @@ function scoreCandidate(current, record, weights = null, options = {}) {
     .some(value => same(value, recordValue));
   const deviceCookieMatch = matchesIdentifier('serverDeviceId', record.server_device_id);
   if (deviceCookieMatch) add(w.serverDeviceId, 'Signed server device identity match');
-  if (matchesIdentifier('deviceFingerprint', record.device_fingerprint)) add(w.deviceFingerprint, 'Browser hardware fingerprint match');
+  const fingerprintMatch = matchesIdentifier('deviceFingerprint', record.device_fingerprint);
+  const hardwareMatch = matchesIdentifier('hardwareHash', record.hardware_hash);
+  const renderMatch = matchesIdentifier('renderHash', record.render_hash);
+  const strong = Boolean(deviceCookieMatch || fingerprintMatch || (hardwareMatch && renderMatch));
+  if (fingerprintMatch) add(w.deviceFingerprint, 'Browser hardware fingerprint match');
   if (matchesIdentifier('hardwareHash', record.hardware_hash)) add(w.hardwareHash, 'Hardware sub-hash match');
   if (matchesIdentifier('renderHash', record.render_hash)) add(w.renderHash, 'Render sub-hash match');
 
@@ -638,7 +642,17 @@ function scoreCandidate(current, record, weights = null, options = {}) {
     }
   }
 
-  return { record, score: finalScore, signals };
+  return { record, score: finalScore, signals, strong };
+}
+
+const ANCHOR_INELIGIBLE_STATUSES = ['review', 'step_up'];
+
+function selectAnchorMatch(current, candidates, highestMatch, weights = null, options = {}) {
+  const eligible = (candidates || []).filter(c => c.user_id && !ANCHOR_INELIGIBLE_STATUSES.includes(c.status));
+  const nonBlocked = findHighestRisk(current, eligible.filter(c => c.status !== 'blocked'), weights, options);
+  if (nonBlocked && nonBlocked.strong && nonBlocked.score >= 30) return nonBlocked;
+  if (highestMatch && eligible.includes(highestMatch.record)) return highestMatch;
+  return null;
 }
 
 function findHighestRisk(current, records, weights = null, options = {}) {
@@ -659,5 +673,6 @@ module.exports = {
   expectedIntegrityHash,
   validateBrowserSignals,
   scoreCandidate,
-  findHighestRisk
+  findHighestRisk,
+  selectAnchorMatch
 };

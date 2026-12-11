@@ -7,7 +7,7 @@
 // Nonces and vtk_ tokens are HMAC-signed so any serverless instance can validate them,
 // while db.claimOneTimeToken() prevents replay across cold starts.
 const crypto = require('node:crypto');
-const { validateBrowserSignals, findHighestRisk, getSubnetPrefix, checkTimezoneConsistency, checkPowSolveTiming } = require('./browserSignalValidation');
+const { validateBrowserSignals, findHighestRisk, selectAnchorMatch, getSubnetPrefix, checkTimezoneConsistency, checkPowSolveTiming } = require('./browserSignalValidation');
 const publicSignals = (signals) => signals.map(s => (s.code === 'honeypot_decoy_sdk' ? { ...s, code: 'browser_integrity_anomaly', label: 'Browser integrity anomaly' } : s));
 const { evaluateGeoVelocity } = require('./geoVelocity');
 const { assertPublicWebhookDestination, pinnedFetch } = require('./urlSafety');
@@ -451,7 +451,7 @@ function createVerificationService({
       return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is not bound to a session or site.' };
     }
 
-    // 1. Validate PoW before claiming the nonce? No — claim atomically first to prevent concurrent replay races!
+    // 1. Validate PoW before claiming the nonce? No â€” claim atomically first to prevent concurrent replay races!
     const claimedNonce = await claimAtomicOnce(`nonce:${nonceData.jti}`, nonceData.jti, nonceData.exp, usedNonceIds);
     if (!claimedNonce) {
       return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is invalid or already used.' };
@@ -857,7 +857,7 @@ function createVerificationService({
       outcomeReason = 'VPN, proxy, or datacenter network detected.';
     } else if (totalRiskScore >= policy.blockThreshold) {
       status = 'blocked';
-      isAlt = Boolean(highestMatch && collisionScore >= 40);
+      isAlt = Boolean(highestMatch?.strong && collisionScore >= 40);
       outcomeReason = isAlt
         ? `High-risk multi-account / device collision detected (score: ${totalRiskScore}).`
         : `High browser integrity risk score detected (${totalRiskScore}).`;
@@ -874,7 +874,7 @@ function createVerificationService({
           outcomeReason = 'Passed step-up verification challenge.';
         } else if (policyMode === 'observe') {
           status = 'step_up';
-          isAlt = Boolean(highestMatch && collisionScore >= 30);
+          isAlt = Boolean(highestMatch?.strong && collisionScore >= 30);
           outcomeReason = `Elevated risk score (${totalRiskScore}) would trigger step-up challenge.`;
         } else {
           const stepUpChallenge = createChallengeContext({
@@ -902,7 +902,7 @@ function createVerificationService({
         }
       } else {
         status = 'review';
-        isAlt = Boolean(highestMatch && collisionScore >= 30);
+        isAlt = Boolean(highestMatch?.strong && collisionScore >= 30);
         outcomeReason = `Elevated risk score (${totalRiskScore}) flagged for review.`;
       }
     }
@@ -933,7 +933,14 @@ function createVerificationService({
       ? (subnetPrefix || scopeIdentifier(siteId, 'ip', ipAddress))
       : (siteSettings.maskIpInLogs ? maskIpAddress(ipAddress) : ipAddress);
 
-    const directMatchUserId = isAlt ? (highestMatch?.record?.user_id || null) : null;
+    const anchorMatch = selectAnchorMatch({
+      serverDeviceId: effectiveDeviceId, deviceFingerprint, hardwareHash, renderHash, networkHash, gpuHash, cpuHash,
+      webglCaps, cpu, environmentHash, mediaCapabilitiesHash, ipAddress, legacyIdentifiers
+    }, candidates, highestMatch, customWeights, {
+      capHardwareOnly: policy.capHardwareOnly,
+      hardwareOnlyCap: policy.hardwareOnlyCap
+    });
+    const directMatchUserId = isAlt ? (anchorMatch?.record?.user_id || null) : null;
     const matchedUserRoot = directMatchUserId && typeof db.resolveMatchedUserRoot === 'function'
       ? await db.resolveMatchedUserRoot(siteId, directMatchUserId)
       : directMatchUserId;
