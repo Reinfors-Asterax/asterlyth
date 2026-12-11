@@ -2,13 +2,15 @@
 
 Standalone anti-bot, anti-alt, browser integrity, and VPN/proxy verification platform. Built with Node.js/Express, MariaDB or SQLite, and a React 19 + Tailwind v4 dashboard.
 
-## What's Inside
+## Features
 
-- **Drop-in Widget (`/sdk/asterlyth.js`)**: Shadow DOM verification widget with a background WebWorker SHA-256 Proof-of-Work challenge, automation checks, and hardware/browser signal collection. No third-party CAPTCHA provider required.
-- **Multi-Account / Alt Detection**: Per-project risk scoring across signed device cookies (`aa_device`), hardware fingerprints, GPU/CPU/environment/media hashes, and IP history.
-- **VPN / Proxy / Datacenter Detection**: Queries the Asterax IP Intelligence API with optional ProxyCheck fallback.
-- **Developer Dashboard (`/dashboard`)**: Manage multiple website projects, toggle and simulate protection rules, inspect audit logs, manage allowlists, test webhooks, and copy SDK snippets (including an AI prompt tab).
-- **Hosted Verify Page (`/verify`)**: Optional standalone verification page with English and Bahasa Indonesia auto-detection.
+- The browser widget at `/sdk/asterlyth.js` runs in a Shadow DOM, collects browser and device signals, and can solve a SHA-256 proof-of-work challenge in a Web Worker.
+- Verification combines per-project risk rules with signed device cookies (`aa_device`), device fingerprints, browser signals, and network history.
+- VPN, proxy, Tor, and datacenter checks use the configured Asterax IP Intelligence API, with optional local MMDB and ProxyCheck lookups.
+- The dashboard at `/dashboard` manages projects, policies, audit logs, allowlists, webhooks, and SDK snippets.
+- The hosted `/verify` page supports English and Bahasa Indonesia.
+- The browser SDK executes a per-challenge VM program. The server verifies the proof and enforces a 60-second, single-use challenge.
+- SDK builds produce 12 real variants, 3 decoy variants, and fallback bundles. The server selects a variant per request and uses decoy bundles for bot-like fetches.
 
 ## Project Structure
 
@@ -45,9 +47,13 @@ web/
 test/                          # Node built-in test runner suites (node --test)
 ```
 
+The browser SDK source is `src/sdk/asterlyth.js`; its shared VM implementation is in `src/shared/vmEngine.js`. `scripts/build-sdk.js` creates the obfuscated bundles and pool manifest under `public/sdk/`.
+
 ## Local Setup
 
-Requires **Node.js 22**.
+Requires Node.js 22 or newer and npm 10 or newer.
+
+From the repository root, run `npm install` before starting the application.
 
 ### Quick 3-Step Local Development (with Vercel Env)
 
@@ -65,6 +71,10 @@ npm run dev:local
 Open `http://localhost:5173/dashboard` (Vite proxies `/api`, `/sdk`, and `/health` to the local Express server).
 
 For production-style single-server runs (Express serving built `web/dist`), run `npm run build:web` then `npm start`.
+
+The `npm run build:web` command only builds the web app. For deployment output that includes the SDK pool, use `npm run build`, then start the server with `NODE_ENV=production`. The full build runs the SDK builder in production mode, which requires a strong `SESSION_SECRET` and a non-empty `ENVELOPE_SALT`. Run it in the deployment environment before starting the server.
+
+The sample `.env.example` uses MariaDB settings. For a local SQLite database, set `DB_TYPE=sqlite` and leave the remote database fields unused.
 
 ### Running Tests
 
@@ -94,6 +104,16 @@ See `.env.example` for the full list. The important ones:
 | `POW_DIFFICULTY` | `4` | Default SHA-256 leading hex zeroes (overridable per project in dashboard) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | *(empty)* | Password reset email delivery via Resend (prints link to console if empty) |
 | `ALLOW_REGISTRATION` | `true` | Set to `false` to lock down new developer signups |
+
+`ENVELOPE_SALT` must be set for a production SDK build. The value is embedded in the browser SDK, so treat it as public build data rather than a credential. `AUTO_ROTATE_BURST_THRESHOLD` defaults to `25`; in production, reaching that many security signals within 10 minutes can start an SDK rotation. Rotations have a 30-minute cooldown.
+
+## SDK pool and rotation
+
+`npm run build` generates the SDK pool in `public/sdk/pool/`. The directory is ignored by Git, so each deployment must build it before serving the pool. The SDK build uses at most two worker threads. You can pass `--pool-size=N` to `npm run build:sdk`; the default is 12 real variants, with 3 decoys by default. A one-slot build can be used for a faster local SDK build.
+
+The server caches compressed pool bundles in memory, up to 5 MiB, and checks the manifest timestamp to reload a newly activated pool. PM2 schedules a pool refresh every six hours. In production, the in-memory security monitor can also start a detached build after a burst of invalid VM proofs, decoy SDK detections, or unauthorized Origin attempts. The rotation process has a 30-minute cooldown and uses a lock file to prevent duplicate builds.
+
+For a quick single-variant build, run `npm run build:sdk -- --pool-size=1`.
 
 ## Integration Flows
 
@@ -171,5 +191,6 @@ For a runnable Express widget integration, configure `ASTERLYTH_API_KEY`, `ASTER
 
 - **Stateless tokens + DB replay protection**: Challenge nonces and `vtk_` tokens are HMAC-SHA256 signed so any serverless instance can verify them without sticky sessions. One-time consumption is enforced in both memory and the `consumed_tokens` DB table so replay fails across cold starts.
 - **Vercel serverless**: `api/index.js` wraps the Express app and reuses it across warm invocations. `vercel.json` pins the function region to `sin1`.
+- **Process-local VM state**: The VM challenge store, burst counters, and rotation cooldown are in memory for each Node.js process. The rotation lock is a local filesystem lock, not a distributed lock. Browser VM verification can fail if `/api/gateway/challenge` and `/api/gateway/verify` reach different serverless instances. Automatic SDK rotation also requires a writable deployment filesystem and a long-lived Node.js process. The current PM2 configuration runs one Express instance and supports this model.
 - **Webhook security**: Outbound webhooks are checked against private/loopback/metadata IP ranges (both syntax and resolved DNS) in `src/services/urlSafety.js`, with `redirect: 'manual'` to block redirect-based SSRF. Requests are signed with `X-ASTERLYTH-Signature: sha256=<hmac>`.
 - **Dual DB compatibility**: `src/database/db.js` exposes the same async interface for both `better-sqlite3` and `mysql2`. If you add a new query or column, make sure you update both the SQLite and MariaDB branches and run `npm test`.
