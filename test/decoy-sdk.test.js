@@ -11,7 +11,9 @@ const {
   ENVELOPE_SALT,
   DECOY_ENVELOPE_SALT,
   DECOY_POW_SALT,
-  encryptTelemetryEnvelope
+  getEnvelopeSalt,
+  encryptTelemetryEnvelope,
+  decryptTelemetryEnvelopeWithMeta
 } = require('../src/config/telemetryKeys');
 
 const realFile = path.join(__dirname, '../public/sdk/asterlyth.js');
@@ -217,5 +219,36 @@ test('Real SDK verifies normally, Decoy SDK is caught as honeypot_decoy_sdk, and
     assert.equal(replayJson.code, 'POW_INVALID');
   } finally {
     await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('ENVELOPE_SALT uses process.env.ENVELOPE_SALT when set, falls back in development, and throws in production if unset', () => {
+  const prevSalt = process.env.ENVELOPE_SALT;
+  const prevNodeEnv = process.env.NODE_ENV;
+  try {
+    delete process.env.ENVELOPE_SALT;
+    process.env.NODE_ENV = 'development';
+    assert.equal(getEnvelopeSalt(), ENVELOPE_SALT);
+
+    process.env.NODE_ENV = 'production';
+    assert.throws(() => getEnvelopeSalt(), /ENVELOPE_SALT is required in production/);
+
+    process.env.ENVELOPE_SALT = 'custom-prod-salt-value:';
+    assert.equal(getEnvelopeSalt(), 'custom-prod-salt-value:');
+
+    const nonce = 'nonce-env-salt-test-1234567890';
+    const env = encryptTelemetryEnvelope({ s17: '2', m5: nonce }, nonce);
+    const meta = decryptTelemetryEnvelopeWithMeta(env.d, env.s);
+    assert.equal(meta.isDecoySalt, false);
+    assert.equal(meta.payload.s17, '2');
+
+    delete process.env.ENVELOPE_SALT;
+    process.env.NODE_ENV = 'development';
+    assert.equal(decryptTelemetryEnvelopeWithMeta(env.d, env.s), null);
+  } finally {
+    if (prevSalt === undefined) delete process.env.ENVELOPE_SALT;
+    else process.env.ENVELOPE_SALT = prevSalt;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
   }
 });

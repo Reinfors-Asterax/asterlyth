@@ -78,15 +78,24 @@ function decodeTelemetryPayload(raw) {
   return decoded;
 }
 
-const ENVELOPE_SALT = 'asterlyth-payload-v1:';
+const DEFAULT_ENVELOPE_SALT = 'asterlyth-payload-v1:';
 const DECOY_ENVELOPE_SALT = 'asterlyth-payload-v1-compat:';
 const DECOY_POW_SALT = 'decoy-compat';
 
-function deriveEnvelopeKey(nonce, salt = ENVELOPE_SALT) {
+function getEnvelopeSalt() {
+  const configured = String(process.env.ENVELOPE_SALT || '').trim();
+  if (configured) return configured;
+  if (String(process.env.NODE_ENV || 'development').toLowerCase() === 'production') {
+    throw new Error('ENVELOPE_SALT is required in production.');
+  }
+  return DEFAULT_ENVELOPE_SALT;
+}
+
+function deriveEnvelopeKey(nonce, salt = getEnvelopeSalt()) {
   return crypto.createHash('sha256').update(`${salt}${String(nonce || '')}`).digest();
 }
 
-function encryptTelemetryEnvelope(payload, nonce, salt = ENVELOPE_SALT) {
+function encryptTelemetryEnvelope(payload, nonce, salt = getEnvelopeSalt()) {
   const key = deriveEnvelopeKey(nonce, salt);
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
@@ -99,7 +108,7 @@ function encryptTelemetryEnvelope(payload, nonce, salt = ENVELOPE_SALT) {
   };
 }
 
-function decryptTelemetryEnvelopeWithSalt(d, s, salt = ENVELOPE_SALT) {
+function decryptTelemetryEnvelopeWithSalt(d, s, salt = getEnvelopeSalt()) {
   if (typeof d !== 'string' || typeof s !== 'string' || !d || !s) return null;
   try {
     const combined = Buffer.from(d, 'base64url');
@@ -120,11 +129,11 @@ function decryptTelemetryEnvelopeWithSalt(d, s, salt = ENVELOPE_SALT) {
 }
 
 function decryptTelemetryEnvelope(d, s) {
-  return decryptTelemetryEnvelopeWithSalt(d, s, ENVELOPE_SALT);
+  return decryptTelemetryEnvelopeWithSalt(d, s, getEnvelopeSalt());
 }
 
 function decryptTelemetryEnvelopeWithMeta(d, s) {
-  const realPayload = decryptTelemetryEnvelopeWithSalt(d, s, ENVELOPE_SALT);
+  const realPayload = decryptTelemetryEnvelopeWithSalt(d, s, getEnvelopeSalt());
   if (realPayload) return { payload: realPayload, isDecoySalt: false };
   const decoyPayload = decryptTelemetryEnvelopeWithSalt(d, s, DECOY_ENVELOPE_SALT);
   if (decoyPayload) return { payload: decoyPayload, isDecoySalt: true };
@@ -134,9 +143,11 @@ function decryptTelemetryEnvelopeWithMeta(d, s) {
 module.exports = {
   SIGNAL_KEY_MAP,
   BEHAVIOR_KEY_MAP,
-  ENVELOPE_SALT,
+  ENVELOPE_SALT: DEFAULT_ENVELOPE_SALT,
+  DEFAULT_ENVELOPE_SALT,
   DECOY_ENVELOPE_SALT,
   DECOY_POW_SALT,
+  getEnvelopeSalt,
   decodeTelemetryPayload,
   encryptTelemetryEnvelope,
   decryptTelemetryEnvelope,

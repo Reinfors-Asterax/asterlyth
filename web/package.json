@@ -2,6 +2,8 @@
   "name": "asterlyth-dashboard-web",
   "private": true,
   "version": "1.0.0",
+  "author": "Asterax.xyz",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "dev": "vite",

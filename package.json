@@ -1,7 +1,9 @@
 {
   "name": "asterlyth-verification",
+  "private": true,
   "version": "1.0.0",
   "description": "Standalone anti-alt, browser integrity, and VPN/proxy verification platform with REST API and Client/Server SDKs.",
+  "author": "Asterax.xyz",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
@@ -28,7 +30,7 @@
     "express": "^5.2.1",
     "mysql2": "^3.24.6"
   },
-  "license": "ISC",
+  "license": "SEE LICENSE IN LICENSE",
   "devDependencies": {
     "esbuild": "^0.28.2",
     "javascript-obfuscator": "^5.11.0"

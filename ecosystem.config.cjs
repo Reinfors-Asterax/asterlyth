@@ -3,6 +3,7 @@ module.exports = {
     {
       name: 'asterlyth',
       script: 'src/index.js',
+      cwd: __dirname,
       instances: 1,
       exec_mode: 'fork',
       autorestart: true,
@@ -16,6 +17,7 @@ module.exports = {
     {
       name: 'asterlyth-sdk-rotator',
       script: 'scripts/build-sdk.js',
+      cwd: __dirname,
       instances: 1,
       exec_mode: 'fork',
       autorestart: false,

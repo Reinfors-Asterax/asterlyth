@@ -5,23 +5,29 @@ const esbuild = require('esbuild');
 const JavaScriptObfuscator = require('javascript-obfuscator');
 const { loadEnv } = require('../src/config/loadEnv');
 const { loadConfig } = require('../src/config/runtimeConfig');
-
-loadEnv();
-const config = loadConfig();
+const { getEnvelopeSalt, DECOY_ENVELOPE_SALT, DECOY_POW_SALT } = require('../src/config/telemetryKeys');
 
 const rootDir = path.resolve(__dirname, '..');
+loadEnv(rootDir);
+const config = loadConfig();
+
+if (config.isProduction && !String(process.env.ENVELOPE_SALT || '').trim()) {
+  console.error('[ASTERLYTH] Refusing to build SDK in production without ENVELOPE_SALT set.');
+  process.exit(1);
+}
+
 const entryFile = path.join(rootDir, 'src', 'sdk', 'asterlyth.js');
 const outDir = path.join(rootDir, 'public', 'sdk');
 const SDK_TARGETS = {
   real: {
     signalVersion: '2',
-    envelopeSalt: 'asterlyth-payload-v1:',
+    envelopeSalt: getEnvelopeSalt(),
     powSalt: ''
   },
   decoy: {
     signalVersion: '2d',
-    envelopeSalt: 'asterlyth-payload-v1-compat:',
-    powSalt: 'decoy-compat'
+    envelopeSalt: DECOY_ENVELOPE_SALT,
+    powSalt: DECOY_POW_SALT
   }
 };
 

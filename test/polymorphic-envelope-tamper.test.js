@@ -11,6 +11,7 @@ const { createVerificationService } = require('../src/services/verificationServi
 const { createApp } = require('../src/server/app');
 const { validateBrowserSignals, expectedIntegrityHash } = require('../src/services/browserSignalValidation');
 const { encryptTelemetryEnvelope, decryptTelemetryEnvelope } = require('../src/config/telemetryKeys');
+const { loadEnv } = require('../src/config/loadEnv');
 
 function solvePowSync(challenge, difficulty = 2) {
   const prefix = '0'.repeat(difficulty);
@@ -109,13 +110,23 @@ test('Nonce-derived encrypted envelope round-trips between WebCrypto and Node cr
   assert.deepEqual(Object.keys(envelope).sort(), ['d', 's']);
   assert.equal(envelope.s, nonce);
 
-  const decrypted = decryptTelemetryEnvelope(envelope.d, envelope.s);
-  assert.equal(decrypted.s0, packed.s0);
-  assert.equal(decrypted.m6, '42');
+  const prevSalt = process.env.ENVELOPE_SALT;
+  const prevNodeEnv = process.env.NODE_ENV;
+  loadEnv();
+  try {
+    const decrypted = decryptTelemetryEnvelope(envelope.d, envelope.s);
+    assert.equal(decrypted.s0, packed.s0);
+    assert.equal(decrypted.m6, '42');
 
-  const tampered = `${envelope.d.slice(0, -2)}AA`;
-  assert.equal(decryptTelemetryEnvelope(tampered, envelope.s), null);
-  assert.equal(decryptTelemetryEnvelope(envelope.d, 'wrong-nonce'), null);
+    const tampered = `${envelope.d.slice(0, -2)}AA`;
+    assert.equal(decryptTelemetryEnvelope(tampered, envelope.s), null);
+    assert.equal(decryptTelemetryEnvelope(envelope.d, 'wrong-nonce'), null);
+  } finally {
+    if (prevSalt === undefined) delete process.env.ENVELOPE_SALT;
+    else process.env.ENVELOPE_SALT = prevSalt;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+  }
 });
 
 test('/api/verify/init and /api/verify decrypt { d, s } envelope end-to-end and reject tampered envelopes', async () => {

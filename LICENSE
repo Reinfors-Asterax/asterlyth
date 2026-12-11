@@ -1,0 +1,97 @@
+PROPRIETARY SOFTWARE LICENSE — ALL RIGHTS RESERVED
+LISENSI PERANGKAT LUNAK BERPEMILIK — HAK CIPTA DILINDUNGI UNDANG-UNDANG
+
+Copyright (c) 2026 Asterax.xyz. All Rights Reserved.
+Hak Cipta (c) 2026 Asterax.xyz. Seluruh Hak Cipta Dilindungi.
+
+================================================================================
+ENGLISH
+================================================================================
+
+1. OWNERSHIP & INTELLECTUAL PROPERTY
+This software, including its source code, compiled/obfuscated bundles, SDKs,
+algorithms, cryptographic protocols, documentation, and associated assets
+(collectively, the "Software"), is the exclusive proprietary property of
+Asterax.xyz ("Licensor"). The Software is protected by the Copyright Law of the
+Republic of Indonesia (Undang-Undang Republik Indonesia Nomor 28 Tahun 2014
+tentang Hak Cipta), the Electronic Information and Transactions Law (Undang-
+Undang Nomor 11 Tahun 2008 tentang Informasi dan Transaksi Elektronik as
+amended, "UU ITE"), and international treaties including the Berne Convention
+for the Protection of Literary and Artistic Works.
+
+2. RESTRICTIONS
+Except as expressly authorized in a separate written agreement executed by
+Asterax.xyz, no person or entity is granted any license or right to use,
+access, copy, reproduce, modify, adapt, translate, merge, publish, distribute,
+sublicense, lease, rent, sell, or create derivative works from the Software.
+
+Without limiting the foregoing, you are strictly prohibited from:
+  a. Reverse engineering, decompiling, disassembling, deobfuscating, unpacking,
+     or attempting to derive the source code, underlying algorithms, salts,
+     keys, or signal-processing logic of the Software;
+  b. Bypassing, disabling, tampering with, or circumventing any verification,
+     anti-tamper, Proof-of-Work, honeypot, or security mechanism in the
+     Software;
+  c. Removing, altering, or obscuring any proprietary notices, copyright
+     statements, or license headers.
+
+3. NO WARRANTY & LIMITATION OF LIABILITY
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL ASTERAX.XYZ BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES ARISING OUT OF OR IN CONNECTION WITH THE SOFTWARE.
+
+4. GOVERNING LAW & JURISDICTION
+This License is governed by and construed in accordance with the laws of the
+Republic of Indonesia, without regard to conflict-of-law principles. Any
+dispute arising out of or relating to this License or the Software shall be
+subject to the exclusive jurisdiction of the courts of the Republic of Indonesia.
+
+================================================================================
+BAHASA INDONESIA
+================================================================================
+
+1. KEPEMILIKAN & KEKAYAAN INTELEKTUAL
+Perangkat lunak ini, termasuk kode sumber, bundel terkompilasi/terobfuskasi,
+SDK, algoritma, protokol kriptografi, dokumentasi, dan aset terkait lainnya
+(secara bersama-sama disebut "Perangkat Lunak"), merupakan milik eksklusif dan
+hak milik berpemilik dari Asterax.xyz ("Pemberi Lisensi"). Perangkat Lunak ini
+dilindungi oleh Undang-Undang Republik Indonesia Nomor 28 Tahun 2014 tentang
+Hak Cipta, Undang-Undang Nomor 11 Tahun 2008 tentang Informasi dan Transaksi
+Elektronik beserta perubahannya ("UU ITE"), serta perjanjian internasional
+termasuk Konvensi Bern (Berne Convention for the Protection of Literary and
+Artistic Works).
+
+2. PEMBATASAN & LARANGAN
+Kecuali secara tegas diizinkan dalam perjanjian tertulis terpisah yang
+ditandatangani oleh Asterax.xyz, tidak ada pihak atau entitas mana pun yang
+diberikan lisensi atau hak untuk menggunakan, mengakses, menyalin,
+memperbanyak, memodifikasi, mengadaptasi, menerjemahkan, menggabungkan,
+menerbitkan, mendistribusikan, mensublisensikan, menyewakan, menjual, atau
+membuat karya turunan dari Perangkat Lunak.
+
+Tanpa mengurangi ketentuan di atas, Anda dilarang keras untuk:
+  a. Melakukan rekayasa balik (reverse engineering), dekompilasi, pembongkaran
+     (disassembly), deobfuskasi, pembukaan kemasan (unpacking), atau berupaya
+     memperoleh kode sumber, algoritma dasar, salt, kunci, maupun logika
+     pemrosesan sinyal dari Perangkat Lunak;
+  b. Melewati, menonaktifkan, merusak, atau mengakali (circumvention) segala
+     mekanisme verifikasi, anti-tamper, Proof-of-Work, honeypot, atau fitur
+     keamanan apa pun dalam Perangkat Lunak;
+  c. Menghapus, mengubah, atau mengaburkan pemberitahuan kepemilikan,
+     pernyataan hak cipta, atau keterangan lisensi apa pun.
+
+3. PENOLAKAN JAMINAN & PEMBATASAN TANGGUNG JAWAB
+PERANGKAT LUNAK INI DISEDIAKAN "SEBAGAIMANA ADANYA" ("AS IS"), TANPA JAMINAN
+APA PUN, BAIK TERSURAT MAUPUN TERSIRAT, TERMASUK NAMUN TIDAK TERBATAS PADA
+JAMINAN KELAYAKAN DAGANG, KESESUAIAN UNTUK TUJUAN TERTENTU, DAN TIDAK ADANYA
+PELANGGARAN HAK. DALAM KEADAAN APA PUN ASTERAX.XYZ TIDAK BERTANGGUNG JAWAB
+ATAS KERUGIAN LANGSUNG, TIDAK LANGSUNG, INSIDENTAL, KHUSUS, ATAU KONSEKUENSIAL
+YANG TIMBUL DARI ATAU TERKAIT DENGAN PERANGKAT LUNAK INI.
+
+4. HUKUM YANG BERLAKU & YURISDIKSI
+Lisensi ini diatur oleh dan ditafsirkan sesuai dengan hukum Republik
+Indonesia, tanpa memperhatikan prinsip pertentangan hukum. Setiap sengketa yang
+timbul dari atau berkaitan dengan Lisensi atau Perangkat Lunak ini tunduk pada
+yurisdiksi eksklusif pengadilan di wilayah hukum Republik Indonesia.
