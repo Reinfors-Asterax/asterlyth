@@ -13,13 +13,57 @@
 
   const ENVELOPE_SALT = typeof __ASTERLYTH_ENVELOPE_SALT__ !== 'undefined' ? __ASTERLYTH_ENVELOPE_SALT__ : 'asterlyth-payload-v1:';
   const POW_SALT = typeof __ASTERLYTH_POW_SALT__ !== 'undefined' ? __ASTERLYTH_POW_SALT__ : '';
+  const { DEFAULT_OPCODE_MAP, DEFAULT_STREAM_KEY, runVm } = require('../shared/vmEngine');
+  const VM_OPCODE_MAP = typeof __ASTERLYTH_OPCODE_MAP__ !== 'undefined' ? __ASTERLYTH_OPCODE_MAP__ : DEFAULT_OPCODE_MAP;
+  const VM_STREAM_KEY = typeof __ASTERLYTH_STREAM_KEY__ !== 'undefined' ? __ASTERLYTH_STREAM_KEY__ : DEFAULT_STREAM_KEY;
+  const BUILD_SLOT = typeof __ASTERLYTH_BUILD_SLOT__ !== 'undefined' ? __ASTERLYTH_BUILD_SLOT__ : 0;
+  let vmRunnerSourceHash = null;
+  let vmRunnerSourceHashPromise = null;
+
+  function getWebCrypto() {
+    try {
+      const hasWindowCrypto = typeof window !== 'undefined' && 'crypto' in window;
+      const cryptoApi = hasWindowCrypto ? window.crypto : globalThis.crypto;
+      return cryptoApi?.subtle ? cryptoApi : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function isHttpsEndpoint(baseUrl) {
+    try {
+      const pageUrl = typeof window !== 'undefined' ? window.location?.href : '';
+      const endpoint = new URL(baseUrl || pageUrl, pageUrl || undefined);
+      return endpoint.protocol === 'https:' || Boolean(pageUrl && new URL(pageUrl).protocol === 'https:');
+    } catch {
+      return false;
+    }
+  }
 
   async function digest(text) {
+    const cryptoApi = getWebCrypto();
+    if (!cryptoApi) throw new Error('Web Crypto API is unavailable.');
     const bytes = new TextEncoder().encode(String(text));
-    const result = await crypto.subtle.digest('SHA-256', bytes);
+    const result = await cryptoApi.subtle.digest('SHA-256', bytes);
     return Array.from(new Uint8Array(result))
       .map(b => b.toString(16).padStart(2, '0'))
       .join('');
+  }
+
+  if (getWebCrypto()) {
+    vmRunnerSourceHashPromise = digest(Function.prototype.toString.call(runVm));
+  }
+
+  async function captureVmRunnerHash() {
+    if (!vmRunnerSourceHash) {
+      vmRunnerSourceHash = await (
+        vmRunnerSourceHashPromise || digest(Function.prototype.toString.call(runVm))
+      );
+    }
+  }
+
+  async function isVmRunnerTampered() {
+    return await digest(Function.prototype.toString.call(runVm)) !== vmRunnerSourceHash;
   }
 
   const POW_DEFAULT_TIMEOUT_MS = 15000;
@@ -64,6 +108,7 @@
   }
 
   function solvePoW(challenge, difficulty = 4, signal = { isCancelled: false }, options = {}) {
+    if (!getWebCrypto()) return Promise.resolve(null);
     const safeDifficulty = Math.max(1, Math.min(6, Number(difficulty) || 4));
     const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : POW_DEFAULT_TIMEOUT_MS;
     const maxIterations = Number(options.maxIterations) > 0 ? Number(options.maxIterations) : POW_MAX_ITERATIONS;
@@ -336,6 +381,9 @@
       document.documentElement.appendChild(frame);
       const cleanWindow = frame.contentWindow;
       const cleanToString = cleanWindow.Function.prototype.toString;
+      if (navigator.webdriver !== cleanWindow.navigator.webdriver) reasons.push('webdriver_mismatch');
+      if (navigator.userAgent !== cleanWindow.navigator.userAgent) reasons.push('user_agent_mismatch');
+      if (screen.width !== cleanWindow.screen.width) reasons.push('screen_width_mismatch');
       const isNative = fn => typeof fn === 'function' && /\[native code\]/.test(cleanToString.call(fn));
       const glPrototype = window.WebGLRenderingContext?.prototype;
       const hardwareGetter = Object.getOwnPropertyDescriptor(window.Navigator?.prototype || {}, 'hardwareConcurrency')?.get;
@@ -394,6 +442,7 @@
   }
 
   async function collectSignals(nonce) {
+    if (!getWebCrypto()) throw new Error('Web Crypto API is required to collect verification signals.');
     const runtime = await inspectRuntimeEnvironment(nonce);
     await yieldToBrowser();
     const { gpu, glCaps: gl, webgl } = getWebGlSnapshot();
@@ -606,19 +655,21 @@
   }
 
   async function encryptEnvelope(payload, nonce) {
+    const cryptoApi = getWebCrypto();
+    if (!cryptoApi) throw new Error('Web Crypto API is required to encrypt verification telemetry.');
     const enc = new TextEncoder();
-    const keyMaterial = await crypto.subtle.digest('SHA-256', enc.encode(`${ENVELOPE_SALT}${nonce}`));
-    const key = await crypto.subtle.importKey('raw', keyMaterial, { name: 'AES-GCM' }, false, ['encrypt']);
-    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const keyMaterial = await cryptoApi.subtle.digest('SHA-256', enc.encode(`${ENVELOPE_SALT}${nonce}`));
+    const key = await cryptoApi.subtle.importKey('raw', keyMaterial, { name: 'AES-GCM' }, false, ['encrypt']);
+    const iv = cryptoApi.getRandomValues(new Uint8Array(12));
     const plaintext = enc.encode(JSON.stringify(payload || {}));
-    const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext));
+    const encrypted = new Uint8Array(await cryptoApi.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext));
     const combined = new Uint8Array(iv.length + encrypted.length);
     combined.set(iv, 0);
     combined.set(encrypted, iv.length);
     return { d: toBase64Url(combined), s: nonce };
   }
 
-  function packPayload({ signals = {}, siteKey, userId, blinded, action, detectedAction, csrfNonce, powSolution, deviceToken, stepUpCompleted, behavior } = {}) {
+  function packPayload({ signals = {}, siteKey, userId, blinded, action, detectedAction, csrfNonce, powSolution, deviceToken, stepUpCompleted, behavior, vmChallengeId, vmProof } = {}) {
     return {
       ...signals,
       m0: siteKey || undefined,
@@ -630,8 +681,36 @@
       m6: powSolution,
       m7: deviceToken,
       m8: stepUpCompleted ? true : undefined,
-      m9: behavior
+      m9: behavior,
+      m11: vmChallengeId,
+      m12: vmProof
     };
+  }
+
+  async function createVmProof(baseUrl, nonce, signals, deviceToken) {
+    const challengeRequest = { buildSlot: BUILD_SLOT, m5: nonce };
+    const challengeRes = await fetch(`${baseUrl}/api/gateway/challenge`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(challengeRequest)
+    });
+    const challenge = await challengeRes.json();
+    if (!challengeRes.ok || !challenge.success) {
+      throw new Error(challenge.error || 'Failed to initialize the verification challenge.');
+    }
+    const proof = await runVm(
+      challenge.bytecode,
+      challenge.constants,
+      [signals.s0, signals.s2, deviceToken, nonce],
+      {
+        opcodeMap: VM_OPCODE_MAP,
+        streamKey: VM_STREAM_KEY,
+        isTampered: String(signals.s22 || '').startsWith('tampered:') ||
+          await isVmRunnerTampered()
+      }
+    );
+    return { vmChallengeId: challenge.challengeId, vmProof: String(proof) };
   }
 
   async function blindUserId(siteKey, userId) {
@@ -649,6 +728,19 @@
   async function verify({ baseUrl = '', sessionId = null, siteKey = null, userId = null, blindIds = false, action = null, targetForm = null, onProgress = null } = {}) {
     const cleanBase = String(baseUrl || '').replace(/\/+$/, '');
     const progress = step => { if (typeof onProgress === 'function') onProgress(step); };
+    if (!getWebCrypto()) {
+      progress('error');
+      if (isHttpsEndpoint(cleanBase)) {
+        throw new Error('Web Crypto is required for HTTPS verification.');
+      }
+      return {
+        success: false,
+        status: 'unavailable',
+        code: 'WEBCRYPTO_UNAVAILABLE',
+        error: 'Web Crypto is unavailable on this local development origin. Use localhost or a secure origin.'
+      };
+    }
+    await captureVmRunnerHash();
 
     progress('context');
     const query = sessionId
@@ -668,6 +760,7 @@
       collectSignals(ctx.nonce),
       ctx.powChallenge ? solvePoW(ctx.powChallenge, ctx.powDifficulty || 4) : Promise.resolve('')
     ]);
+    const vmProof = await createVmProof(cleanBase, ctx.nonce, signals, ctx.deviceToken);
 
     const explicitAction = action && (String(action).toLowerCase() === 'register' || String(action).toLowerCase() === 'login')
       ? String(action).toLowerCase()
@@ -690,7 +783,8 @@
       csrfNonce: ctx.nonce,
       powSolution,
       deviceToken: ctx.deviceToken,
-      behavior: getBehaviorSummary()
+      behavior: getBehaviorSummary(),
+      ...vmProof
     });
     const envelope = await encryptEnvelope(packed, ctx.nonce);
     const verifyRes = await fetch(`${cleanBase}/api/gateway/verify`, {
@@ -708,6 +802,7 @@
     if (data.status === 'step_up' && data.stepUpChallenge && typeof document !== 'undefined') {
       progress('step_up');
       const stepUpPow = await showStepUpModal(data.stepUpChallenge);
+      const stepUpVmProof = await createVmProof(cleanBase, data.stepUpChallenge.nonce, signals, ctx.deviceToken);
       const stepUpPacked = packPayload({
         signals,
         siteKey,
@@ -719,7 +814,8 @@
         powSolution: stepUpPow,
         stepUpCompleted: true,
         deviceToken: ctx.deviceToken,
-        behavior: getBehaviorSummary()
+        behavior: getBehaviorSummary(),
+        ...stepUpVmProof
       });
       const stepUpEnvelope = await encryptEnvelope(stepUpPacked, data.stepUpChallenge.nonce);
       const stepUpRes = await fetch(`${cleanBase}/api/gateway/verify`, {

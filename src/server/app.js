@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const compression = require('compression');
 const { createApiV1Router } = require('./routes/apiV1Routes');
 const { createGatewayRouter } = require('./routes/gatewayRoutes');
@@ -9,6 +10,76 @@ const { createDashboardRouter } = require('./routes/dashboardRoutes');
 const { createAdminRouter } = require('./routes/adminRoutes');
 const { createEdgeFingerprintMiddleware } = require('./edgeFingerprint');
 const { createMailer } = require('../services/mailer');
+
+const MAX_SDK_POOL_CACHE_BYTES = 5 * 1024 * 1024;
+const sdkPoolCaches = new Map();
+
+function loadSdkPoolCache(poolDir) {
+  const resolvedPoolDir = path.resolve(poolDir);
+  const manifestFile = path.join(resolvedPoolDir, 'pool-manifest.json');
+  const existing = sdkPoolCaches.get(resolvedPoolDir);
+  let manifestStat;
+  try {
+    manifestStat = fs.statSync(manifestFile);
+  } catch (error) {
+    if (error.code === 'ENOENT') return existing || null;
+    throw error;
+  }
+  if (
+    existing &&
+    existing.mtimeMs === manifestStat.mtimeMs &&
+    existing.manifestSize === manifestStat.size
+  ) {
+    return existing;
+  }
+
+  const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  if (!Array.isArray(manifest.slots) || manifest.slots.length < 1 || manifest.slots.length > 254) {
+    throw new Error('SDK VM pool manifest has an invalid slot list.');
+  }
+
+  const bundles = new Map();
+  const seenSlots = new Set();
+  let compressedBytes = 0;
+  try {
+    for (const entry of manifest.slots) {
+      if (!Number.isInteger(entry.slot) || entry.slot < 0 || entry.slot > 253 || seenSlots.has(entry.slot)) {
+        throw new Error('SDK VM pool manifest contains an invalid slot.');
+      }
+      seenSlots.add(entry.slot);
+      const real = zlib.gzipSync(
+        fs.readFileSync(path.join(resolvedPoolDir, `asterlyth-${entry.slot}.js`)),
+        { level: zlib.constants.Z_BEST_SPEED }
+      );
+      const decoy = zlib.gzipSync(
+        fs.readFileSync(path.join(resolvedPoolDir, `asterlyth-decoy-${entry.slot}.js`)),
+        { level: zlib.constants.Z_BEST_SPEED }
+      );
+      compressedBytes += real.length + decoy.length;
+      if (compressedBytes > MAX_SDK_POOL_CACHE_BYTES) {
+        throw new Error('Compressed SDK VM pool exceeds the 5 MiB cache limit.');
+      }
+      bundles.set(entry.slot, { real, decoy });
+    }
+  } catch (error) {
+    if (error.code === 'ENOENT' && existing) return existing;
+    throw error;
+  }
+
+  const currentStat = fs.statSync(manifestFile);
+  if (currentStat.mtimeMs !== manifestStat.mtimeMs || currentStat.size !== manifestStat.size) {
+    return existing || null;
+  }
+  const cache = {
+    manifest,
+    bundles,
+    mtimeMs: manifestStat.mtimeMs,
+    manifestSize: manifestStat.size,
+    compressedBytes
+  };
+  sdkPoolCaches.set(resolvedPoolDir, cache);
+  return cache;
+}
 
 function createRateLimiter({ db, keySecret, windowMs, max, prefix, shouldSkip = null, markScoped = false, rateLimitStore = 'auto' }) {
   const storeMode = String(rateLimitStore || 'auto').toLowerCase();
@@ -275,7 +346,6 @@ function createApp({
   const serveBrowserSdk = (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    res.setHeader('Cache-Control', 'private, max-age=300');
     res.setHeader('Vary', 'Sec-Fetch-Dest, Sec-Fetch-Site, User-Agent');
 
     const secFetchDest = String(req.get('sec-fetch-dest') || '').trim().toLowerCase();
@@ -292,6 +362,31 @@ function createApp({
     const isBareHttpClient = secFetchDest === '' && secFetchSite === '' && referer === '' && acceptLanguage === '';
 
     const useDecoy = isNonScriptDest || isDirectNavigation || isAutomationUa || isBareHttpClient;
+    const poolDir = path.join(__dirname, '../../public/sdk/pool');
+    try {
+      const pool = loadSdkPoolCache(poolDir);
+      if (pool) {
+        const selected = pool.manifest.slots[crypto.randomInt(pool.manifest.slots.length)];
+        const variant = pool.bundles.get(selected.slot);
+        const bundle = variant?.[useDecoy ? 'decoy' : 'real'];
+        if (!bundle) throw new Error('Selected SDK VM pool bundle is unavailable.');
+        res.setHeader('Cache-Control', 'no-store, max-age=0');
+        res.setHeader('Vary', 'Sec-Fetch-Dest, Sec-Fetch-Site, User-Agent, Accept-Encoding');
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        if (req.acceptsEncodings('gzip')) {
+          res.setHeader('Content-Encoding', 'gzip');
+          res.setHeader('Content-Length', String(bundle.length));
+          return res.end(bundle);
+        }
+        const uncompressed = zlib.gunzipSync(bundle);
+        res.setHeader('Content-Length', String(uncompressed.length));
+        return res.end(uncompressed);
+      }
+    } catch (err) {
+      console.error('[ASTERLYTH] Unable to serve SDK VM pool variant:', err.message);
+    }
+
+    res.setHeader('Cache-Control', 'private, max-age=300');
 
     const realCandidates = [
       path.join(__dirname, '../../public/sdk/asterlyth.js'),
@@ -476,5 +571,6 @@ function createApp({
 }
 
 module.exports = {
-  createApp
+  createApp,
+  loadSdkPoolCache
 };

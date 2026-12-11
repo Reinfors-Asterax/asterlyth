@@ -39,7 +39,9 @@ const SIGNAL_KEY_MAP = {
   m7: 'device_token',
   m8: 'step_up_completed',
   m9: 'behavior',
-  m10: 'declared_ai_agent'
+  m10: 'declared_ai_agent',
+  m11: 'vm_challenge_id',
+  m12: 'vm_proof'
 };
 
 const BEHAVIOR_KEY_MAP = {

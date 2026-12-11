@@ -18,5 +18,35 @@ out/
 
 .vercel
 .env*
+!.env.example
+!.env.*.example
 analyze.md
 error-analyze.md
+
+# Test and tool caches
+coverage/
+.nyc_output/
+.cache/
+.vite/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local editor and operating-system files
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Temporary SDK pool build directories
+public/sdk/.pool-tmp/
+public/sdk/.pool-old/
+
+# Generated SDK pool; rebuilt by npm run build
+public/sdk/pool/

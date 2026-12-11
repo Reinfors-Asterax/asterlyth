@@ -139,6 +139,31 @@ function createGatewayRouter({ db, verificationService, edgeFingerprintSecret = 
     });
   });
 
+  router.post('/challenge', async (req, res) => {
+    const nonce = String(req.body?.csrf_nonce || req.body?.m5 || '').trim().slice(0, 2048);
+    if (!nonce) {
+      return res.status(400).json({ success: false, code: 'MISSING_NONCE', error: 'A verification nonce is required.' });
+    }
+    try {
+      const edgeFingerprint = req.edgeFingerprint || extractEdgeFingerprint(req, edgeFingerprintSecret);
+      const challenge = await verificationService.createVmChallenge({
+        nonce,
+        buildSlot: req.body?.buildSlot,
+        ipAddress: getRequestIp(req, edgeFingerprint),
+        origin: req.headers.origin || ''
+      });
+      return res.json({ success: true, ...challenge });
+    } catch (err) {
+      const status = Number(err.statusCode) || 500;
+      if (status >= 500) console.error('[GATEWAY CHALLENGE ERROR]', err);
+      return res.status(status).json({
+        success: false,
+        code: err.code || 'CHALLENGE_CREATION_FAILED',
+        error: status >= 500 ? 'Unable to create verification challenge.' : err.message
+      });
+    }
+  });
+
   // Submit collected browser signals + PoW + Turnstile for verification
   router.post('/verify', async (req, res) => {
     try {

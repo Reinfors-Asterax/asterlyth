@@ -3,9 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const { createDatabase } = require('../src/database/db');
 const { createVerificationService, publicSignals } = require('../src/services/verificationService');
-const { createApp } = require('../src/server/app');
+const { createApp, loadSdkPoolCache } = require('../src/server/app');
 const { validateBrowserSignals, expectedIntegrityHash } = require('../src/services/browserSignalValidation');
 const {
   ENVELOPE_SALT,
@@ -18,6 +19,39 @@ const {
 
 const realFile = path.join(__dirname, '../public/sdk/asterlyth.js');
 const decoyFile = path.join(__dirname, '../public/sdk/asterlyth-decoy.js');
+const poolDir = path.join(__dirname, '../public/sdk/pool');
+
+function getSdkBundles(decoy = false) {
+  const manifestPath = path.join(poolDir, 'pool-manifest.json');
+  if (!fs.existsSync(manifestPath)) {
+    return [fs.readFileSync(decoy ? decoyFile : realFile, 'utf8')];
+  }
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  return manifest.slots.map(({ slot }) => fs.readFileSync(path.join(
+    poolDir,
+    decoy ? `asterlyth-decoy-${slot}.js` : `asterlyth-${slot}.js`
+  ), 'utf8'));
+}
+
+async function assertSdkBundle(response, bundles) {
+  assert.ok(bundles.includes(await response.text()));
+}
+
+test('SDK pool cache includes every real and decoy variant under the memory limit', { skip: !fs.existsSync(path.join(poolDir, 'pool-manifest.json')) }, () => {
+  const pool = loadSdkPoolCache(poolDir);
+  assert.equal(loadSdkPoolCache(poolDir), pool);
+  assert.equal(pool.manifest.slots.length, 12);
+  assert.ok(pool.compressedBytes < 5 * 1024 * 1024);
+  for (const { slot } of pool.manifest.slots) {
+    const cached = pool.bundles.get(slot);
+    assert.ok(cached?.real);
+    assert.ok(cached?.decoy);
+    assert.equal(
+      zlib.gunzipSync(cached.decoy).toString('utf8'),
+      fs.readFileSync(path.join(poolDir, `asterlyth-decoy-${slot}.js`), 'utf8')
+    );
+  }
+});
 
 async function withServer(fn) {
   const db = createDatabase(':memory:');
@@ -33,9 +67,9 @@ async function withServer(fn) {
 }
 
 test('SDK route serves real or decoy bundle by Sec-Fetch-Dest', { skip: !fs.existsSync(decoyFile) || !fs.existsSync(realFile) }, async () => {
-  const real = fs.readFileSync(realFile, 'utf8');
-  const decoy = fs.readFileSync(decoyFile, 'utf8');
-  assert.notEqual(real, decoy);
+  const realBundles = getSdkBundles();
+  const decoyBundles = getSdkBundles(true);
+  assert.notEqual(realBundles[0], decoyBundles[0]);
   await withServer(async baseUrl => {
     const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36';
     const br = { 'Sec-Fetch-Dest': 'script', 'Sec-Fetch-Site': 'cross-site', 'User-Agent': ua };
@@ -44,30 +78,35 @@ test('SDK route serves real or decoy bundle by Sec-Fetch-Dest', { skip: !fs.exis
     const none = await fetch(`${baseUrl}/sdk/asterlyth.js`, { headers: { 'Accept-Language': '' } });
     const headless = await fetch(`${baseUrl}/sdk/asterlyth.js`, { headers: { ...br, 'User-Agent': 'Mozilla/5.0 HeadlessChrome/120.0' } });
     const direct = await fetch(`${baseUrl}/sdk/asterlyth.js`, { headers: { ...br, 'Sec-Fetch-Site': 'none' } });
-    assert.equal(await script.text(), real);
-    assert.equal(await doc.text(), decoy);
-    assert.equal(await none.text(), decoy);
-    assert.equal(await headless.text(), decoy);
-    assert.equal(await direct.text(), decoy);
+    await assertSdkBundle(script, realBundles);
+    await assertSdkBundle(doc, decoyBundles);
+    await assertSdkBundle(none, decoyBundles);
+    await assertSdkBundle(headless, decoyBundles);
+    await assertSdkBundle(direct, decoyBundles);
     for (const h of ['content-type', 'access-control-allow-origin', 'cache-control', 'vary']) {
       assert.equal(doc.headers.get(h), script.headers.get(h));
+    }
+    if (fs.existsSync(path.join(poolDir, 'pool-manifest.json'))) {
+      assert.equal(script.headers.get('cache-control'), 'no-store, max-age=0');
     }
   });
 });
 
 test('SDK route serves real bundle to legacy browsers without Sec-Fetch-*', { skip: !fs.existsSync(decoyFile) || !fs.existsSync(realFile) }, async () => {
-  const real = fs.readFileSync(realFile, 'utf8');
-  const decoy = fs.readFileSync(decoyFile, 'utf8');
+  const realBundles = getSdkBundles();
+  const decoyBundles = getSdkBundles(true);
   const ua = 'Mozilla/5.0 (Linux; Android 9; wv) AppleWebKit/537.36 Chrome/80.0 Mobile Safari/537.36';
   await withServer(async baseUrl => {
     const url = `${baseUrl}/sdk/asterlyth.js`;
     const withLang = await fetch(url, { headers: { 'User-Agent': ua, 'Accept-Language': 'en-US' } });
     const withRef = await fetch(url, { headers: { 'User-Agent': ua, 'Accept-Language': '', Referer: 'https://example.com/' } });
     const bare = await fetch(url, { headers: { 'User-Agent': ua, 'Accept-Language': '' } });
-    assert.equal(await withLang.text(), real);
-    assert.equal(await withRef.text(), real);
-    assert.equal(await bare.text(), decoy);
-    assert.equal(withLang.headers.get('cache-control'), 'private, max-age=300');
+    await assertSdkBundle(withLang, realBundles);
+    await assertSdkBundle(withRef, realBundles);
+    await assertSdkBundle(bare, decoyBundles);
+    assert.equal(withLang.headers.get('cache-control'), fs.existsSync(path.join(poolDir, 'pool-manifest.json'))
+      ? 'no-store, max-age=0'
+      : 'private, max-age=300');
   });
 });
 

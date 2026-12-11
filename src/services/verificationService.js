@@ -12,6 +12,7 @@ const publicSignals = (signals) => signals.map(s => (s.code === 'honeypot_decoy_
 const { evaluateGeoVelocity } = require('./geoVelocity');
 const { assertPublicWebhookDestination, pinnedFetch } = require('./urlSafety');
 const { decodeTelemetryPayload, decryptTelemetryEnvelopeWithMeta, DECOY_POW_SALT } = require('../config/telemetryKeys');
+const { createChallengeService } = require('./challengeService');
 
 const NONCE_TTL_MS = 5 * 60 * 1000;
 const TOKEN_TTL_MS = 10 * 60 * 1000;
@@ -115,6 +116,7 @@ function createVerificationService({
   const verificationTokenKey = deriveSubkey(masterSecret, 'verification-token');
   const privacyIdentifierKey = deriveSubkey(masterSecret, 'privacy-identifiers');
   const abuseDetector = injectedAbuseDetector || createAbuseDetectionService({ db });
+  const vmChallengeService = createChallengeService();
 
   function scopeIdentifier(siteId, purpose, value) {
     const cleanValue = String(value || '');
@@ -244,6 +246,51 @@ function createVerificationService({
       serverDeviceId,
       signedDeviceToken: signDeviceId(serverDeviceId)
     };
+  }
+
+  async function createVmChallenge({ nonce, buildSlot, ipAddress = '', origin = '' } = {}) {
+    const cleanNonce = cleanSignal(nonce, 2048);
+    const nonceData = verifyDomainToken(cleanNonce, challengeNonceKey, 'nonce');
+    if (!nonceData?.apiKeyId || Date.now() > Number(nonceData.exp || 0)) {
+      const error = new Error('Verification challenge is invalid or expired.');
+      error.statusCode = 403;
+      error.code = 'INVALID_NONCE';
+      throw error;
+    }
+
+    const cleanOrigin = cleanSignal(origin, 512);
+    if (cleanOrigin) {
+      let parsedOrigin;
+      try {
+        parsedOrigin = new URL(cleanOrigin);
+      } catch {
+        const error = new Error('Origin is invalid.');
+        error.statusCode = 400;
+        error.code = 'INVALID_ORIGIN';
+        throw error;
+      }
+      if (!['http:', 'https:'].includes(parsedOrigin.protocol)) {
+        const error = new Error('Origin is invalid.');
+        error.statusCode = 400;
+        error.code = 'INVALID_ORIGIN';
+        throw error;
+      }
+      const apiKeyRecord = await db.findApiKeyById(nonceData.apiKeyId);
+      if (!apiKeyRecord || !isOriginAllowed(cleanOrigin, apiKeyRecord.settings?.allowedOrigins)) {
+        const error = new Error('Origin is not allowed for this verification site.');
+        error.statusCode = 403;
+        error.code = 'ORIGIN_NOT_ALLOWED';
+        throw error;
+      }
+    }
+
+    return vmChallengeService.createChallenge({
+      nonce: cleanNonce,
+      buildSlot,
+      siteId: nonceData.apiKeyId,
+      ipAddress,
+      origin: cleanOrigin
+    });
   }
 
   async function dispatchWebhook(webhookUrl, webhookSecret, eventPayload, { apiKeyId = null, redactPayload = false } = {}) {
@@ -449,6 +496,47 @@ function createVerificationService({
 
     if (!nonceData.sessionId && !nonceData.apiKeyId) {
       return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is not bound to a session or site.' };
+    }
+
+    const vmChallengeId = cleanSignal(params.vm_challenge_id, 64);
+    const vmProof = cleanSignal(params.vm_proof, 128);
+    if (vmChallengeId || vmProof || isProduction) {
+      if (!vmChallengeId || !vmProof) {
+        return {
+          httpStatus: 403,
+          success: false,
+          status: 'blocked',
+          tampered: true,
+          code: 'VM_PROOF_INVALID',
+          result: { status: 'blocked', passed: false, flags: { isTampered: true } },
+          error: 'VM challenge proof is incomplete.'
+        };
+      }
+      const vmProofValid = await vmChallengeService.verify({
+        challengeId: vmChallengeId,
+        proof: vmProof,
+        nonce,
+        siteId: nonceData.apiKeyId,
+        ipAddress,
+        origin,
+        signals: [
+          cleanSignal(params.fp, 100),
+          cleanSignal(params.render_hash, 64),
+          cleanSignal(params.device_token, 2048),
+          nonce
+        ]
+      });
+      if (!vmProofValid) {
+        return {
+          httpStatus: 403,
+          success: false,
+          status: 'blocked',
+          tampered: true,
+          code: 'VM_PROOF_INVALID',
+          result: { status: 'blocked', passed: false, flags: { isTampered: true } },
+          error: 'VM challenge proof is invalid, expired, or already used.'
+        };
+      }
     }
 
     // 1. Validate PoW before claiming the nonce? No â€” claim atomically first to prevent concurrent replay races!
@@ -1180,6 +1268,7 @@ function createVerificationService({
     pseudonymizeUserId,
     blindUserIdServer,
     createChallengeContext,
+    createVmChallenge,
     processVerification,
     consumeVerificationToken,
     dispatchWebhook

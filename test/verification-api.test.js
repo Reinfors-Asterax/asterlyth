@@ -1,12 +1,25 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const { createDatabase } = require('../src/database/db');
 const { createVerificationService } = require('../src/services/verificationService');
 const { createApp } = require('../src/server/app');
 const { expectedIntegrityHash } = require('../src/services/browserSignalValidation');
 const { AsterlythClient } = require('../sdk/node');
 const { createVpnChecker } = require('../src/services/vpnDetector');
+const { DEFAULT_OPCODE_MAP, DEFAULT_STREAM_KEY, runVm } = require('../src/shared/vmEngine');
+
+function getVmSlot(slot) {
+  const manifestFile = path.join(__dirname, '../public/sdk/pool/pool-manifest.json');
+  if (!fs.existsSync(manifestFile)) {
+    return { opcodeMap: DEFAULT_OPCODE_MAP, streamKey: DEFAULT_STREAM_KEY };
+  }
+  const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  const selected = manifest.slots.find(entry => entry.slot === slot);
+  return selected || { opcodeMap: DEFAULT_OPCODE_MAP, streamKey: DEFAULT_STREAM_KEY };
+}
 
 function solvePowSync(challenge, difficulty = 2) {
   const prefix = '0'.repeat(difficulty);
@@ -22,6 +35,7 @@ function buildClientSignals(nonce, overrides = {}) {
   const state = 'ok';
   return {
     fp: 'hw_' + '1'.repeat(20),
+    render_hash: 'd'.repeat(64),
     gpu: 'nvidia geforce rtx 3060',
     gpu_hash: 'gpu_' + '2'.repeat(16),
     cpu_hash: 'cpu_' + '3'.repeat(16),
@@ -119,6 +133,20 @@ test('Full SDK + API verification flow (session, PoW, token, alt detection, VPN 
     assert.equal(ctx.success, true);
     assert.equal(ctx.siteName, 'Example Shop');
 
+    const clientSignals = buildClientSignals(ctx.nonce);
+    const vmChallengeRes = await fetch(`${baseUrl}/api/gateway/challenge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': ua },
+      body: JSON.stringify({ m5: ctx.nonce, buildSlot: 0 })
+    });
+    const vmChallenge = await vmChallengeRes.json();
+    const vmSlot = getVmSlot(vmChallenge.buildSlot);
+    const vmProof = await runVm(
+      vmChallenge.bytecode,
+      vmChallenge.constants,
+      [clientSignals.fp, clientSignals.render_hash, ctx.deviceToken, ctx.nonce],
+      { opcodeMap: vmSlot.opcodeMap, streamKey: vmSlot.streamKey }
+    );
     const powSolution = solvePowSync(ctx.powChallenge, ctx.powDifficulty);
     const verifyRes = await fetch(`${baseUrl}/api/gateway/verify`, {
       method: 'POST',
@@ -127,10 +155,12 @@ test('Full SDK + API verification flow (session, PoW, token, alt detection, VPN 
         'User-Agent': ua
       },
       body: JSON.stringify({
-        ...buildClientSignals(ctx.nonce),
+        ...clientSignals,
         csrf_nonce: ctx.nonce,
         pow_solution: powSolution,
-        device_token: ctx.deviceToken
+        device_token: ctx.deviceToken,
+        m11: vmChallenge.challengeId,
+        m12: vmProof
       })
     });
     const verifyData = await verifyRes.json();
