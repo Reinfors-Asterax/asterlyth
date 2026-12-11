@@ -37,15 +37,37 @@ test('SDK route serves real or decoy bundle by Sec-Fetch-Dest', { skip: !fs.exis
   const decoy = fs.readFileSync(decoyFile, 'utf8');
   assert.notEqual(real, decoy);
   await withServer(async baseUrl => {
-    const script = await fetch(`${baseUrl}/sdk/asterlyth.js`, { headers: { 'Sec-Fetch-Dest': 'script' } });
-    const doc = await fetch(`${baseUrl}/sdk/asterlyth.js`, { headers: { 'Sec-Fetch-Dest': 'document' } });
-    const none = await fetch(`${baseUrl}/sdk/asterlyth.js`);
+    const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36';
+    const br = { 'Sec-Fetch-Dest': 'script', 'Sec-Fetch-Site': 'cross-site', 'User-Agent': ua };
+    const script = await fetch(`${baseUrl}/sdk/asterlyth.js`, { headers: br });
+    const doc = await fetch(`${baseUrl}/sdk/asterlyth.js`, { headers: { ...br, 'Sec-Fetch-Dest': 'document' } });
+    const none = await fetch(`${baseUrl}/sdk/asterlyth.js`, { headers: { 'Accept-Language': '' } });
+    const headless = await fetch(`${baseUrl}/sdk/asterlyth.js`, { headers: { ...br, 'User-Agent': 'Mozilla/5.0 HeadlessChrome/120.0' } });
+    const direct = await fetch(`${baseUrl}/sdk/asterlyth.js`, { headers: { ...br, 'Sec-Fetch-Site': 'none' } });
     assert.equal(await script.text(), real);
     assert.equal(await doc.text(), decoy);
-    assert.equal(await none.text(), real);
+    assert.equal(await none.text(), decoy);
+    assert.equal(await headless.text(), decoy);
+    assert.equal(await direct.text(), decoy);
     for (const h of ['content-type', 'access-control-allow-origin', 'cache-control', 'vary']) {
       assert.equal(doc.headers.get(h), script.headers.get(h));
     }
+  });
+});
+
+test('SDK route serves real bundle to legacy browsers without Sec-Fetch-*', { skip: !fs.existsSync(decoyFile) || !fs.existsSync(realFile) }, async () => {
+  const real = fs.readFileSync(realFile, 'utf8');
+  const decoy = fs.readFileSync(decoyFile, 'utf8');
+  const ua = 'Mozilla/5.0 (Linux; Android 9; wv) AppleWebKit/537.36 Chrome/80.0 Mobile Safari/537.36';
+  await withServer(async baseUrl => {
+    const url = `${baseUrl}/sdk/asterlyth.js`;
+    const withLang = await fetch(url, { headers: { 'User-Agent': ua, 'Accept-Language': 'en-US' } });
+    const withRef = await fetch(url, { headers: { 'User-Agent': ua, 'Accept-Language': '', Referer: 'https://example.com/' } });
+    const bare = await fetch(url, { headers: { 'User-Agent': ua, 'Accept-Language': '' } });
+    assert.equal(await withLang.text(), real);
+    assert.equal(await withRef.text(), real);
+    assert.equal(await bare.text(), decoy);
+    assert.equal(withLang.headers.get('cache-control'), 'private, max-age=300');
   });
 });
 

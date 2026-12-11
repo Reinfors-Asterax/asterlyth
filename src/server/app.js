@@ -275,10 +275,24 @@ function createApp({
   const serveBrowserSdk = (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=300');
-    res.setHeader('Vary', 'Sec-Fetch-Dest');
-    const secFetchDest = req.get('sec-fetch-dest');
-    const useDecoy = typeof secFetchDest === 'string' && secFetchDest.trim() !== '' && secFetchDest.trim().toLowerCase() !== 'script';
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('Vary', 'Sec-Fetch-Dest, Sec-Fetch-Site, User-Agent');
+
+    const secFetchDest = String(req.get('sec-fetch-dest') || '').trim().toLowerCase();
+    const secFetchSite = String(req.get('sec-fetch-site') || '').trim().toLowerCase();
+    const referer = String(req.get('referer') || '').trim();
+    const acceptLanguage = String(req.get('accept-language') || '').trim();
+    const ua = String(req.get('user-agent') || '');
+
+    const isNonScriptDest = secFetchDest !== '' && secFetchDest !== 'script';
+    const isDirectNavigation = secFetchSite === 'none';
+    const isAutomationUa = /HeadlessChrome|PhantomJS|Playwright|Puppeteer|Selenium|curl\/|python-requests|httpx|node-fetch|undici/i.test(ua);
+
+    // Only flag missing Sec-Fetch-* when browser context headers (Referer + Accept-Language) are also absent
+    const isBareHttpClient = secFetchDest === '' && secFetchSite === '' && referer === '' && acceptLanguage === '';
+
+    const useDecoy = isNonScriptDest || isDirectNavigation || isAutomationUa || isBareHttpClient;
+
     const realCandidates = [
       path.join(__dirname, '../../public/sdk/asterlyth.js'),
       path.join(__dirname, '../../src/sdk/asterlyth.js')
