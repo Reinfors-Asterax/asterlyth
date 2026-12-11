@@ -1,6 +1,6 @@
 import React, { useId, useRef, useState } from 'react';
 import { ChevronDown, FlaskConical, RotateCcw } from 'lucide-react';
-import { WEIGHT_GROUPS } from '../lib/api';
+import { WEIGHT_GROUPS, api } from '../lib/api';
 import { PolicyModeToggle, RangeSlider, ThresholdPreview, ToggleSwitch } from './PolicyControls';
 import { PolicySimulator } from './PolicySimulator';
 
@@ -174,17 +174,14 @@ export function ScoringTab({
     setSimulatingRules(true);
     setSimError('');
     try {
-      const res = await fetch(`/api/dashboard/projects/${activeProjectId}/simulate-rules`, {
+      const data = await api(`/api/dashboard/projects/${activeProjectId}/simulate-rules`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({
           reviewThreshold: policyForm.reviewThreshold,
           blockThreshold: policyForm.blockThreshold
         })
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'Simulation failed');
+      if (!data.success) throw new Error(data.error || 'Simulation failed');
       setSimDiff(data);
     } catch (err) {
       setSimError(err.message || 'Simulation failed');

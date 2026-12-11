@@ -1,6 +1,8 @@
 const crypto = require('node:crypto');
 const { hashPassword, verifyPassword, formatDeveloperRow } = require('../utils');
 
+const DUMMY_SCRYPT_HASH = `${'0'.repeat(32)}:${'0'.repeat(128)}`;
+
 function createDevelopersRepo(db) {
   async function createDeveloper({ name, email, password }) {
     const cleanEmail = String(email || '').trim().toLowerCase();
@@ -48,7 +50,11 @@ function createDevelopersRepo(db) {
   async function authenticateDeveloper({ email, password }) {
     const cleanEmail = String(email || '').trim().toLowerCase();
     const row = await db.queryOne('SELECT * FROM developers WHERE email = ?', [cleanEmail]);
-    if (!row || !(await verifyPassword(password, row.password_hash))) return null;
+    if (!row) {
+      await verifyPassword(password, DUMMY_SCRYPT_HASH);
+      return null;
+    }
+    if (!(await verifyPassword(password, row.password_hash))) return null;
     return formatDeveloperRow(row);
   }
 

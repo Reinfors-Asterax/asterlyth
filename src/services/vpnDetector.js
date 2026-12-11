@@ -20,15 +20,27 @@ function getAsteraxConfig(options = {}) {
 let missingAsteraxConfigLogged = false;
 let asteraxCooldownUntil = 0;
 let mmdbReaderPromise = null;
+let mmdbLoadedPath = '';
+let mmdbRetryAfter = 0;
 let mmdbErrorLogged = false;
 
-async function lookupMmdb(ip, { mmdbPath = process.env.IP_MMDB_PATH, logger = console } = {}) {
+async function lookupMmdb(ip, { mmdbPath = process.env.IP_MMDB_PATH, logger = console, retryCooldownMs = 30_000, openImpl = null } = {}) {
   const targetPath = String(mmdbPath || '').trim();
   if (!targetPath) return null;
 
+  const resolvedPath = path.resolve(targetPath);
+  if (mmdbReaderPromise && mmdbLoadedPath !== resolvedPath) {
+    mmdbReaderPromise = null;
+    mmdbRetryAfter = 0;
+  }
+
   if (!mmdbReaderPromise) {
+    if (Date.now() < mmdbRetryAfter) return null;
+    mmdbLoadedPath = resolvedPath;
     mmdbReaderPromise = (async () => {
-      const resolvedPath = path.resolve(targetPath);
+      if (typeof openImpl === 'function') {
+        return openImpl(resolvedPath);
+      }
       if (!fs.existsSync(resolvedPath)) {
         throw new Error(`MMDB file not found at ${resolvedPath}`);
       }
@@ -44,6 +56,8 @@ async function lookupMmdb(ip, { mmdbPath = process.env.IP_MMDB_PATH, logger = co
         logger.warn(`[MMDB DISABLED] ${error.message}`);
         mmdbErrorLogged = true;
       }
+      mmdbReaderPromise = null;
+      mmdbRetryAfter = Date.now() + Math.max(0, Number(retryCooldownMs) || 0);
       return null;
     });
   }
@@ -189,9 +203,9 @@ function createVpnChecker({
     persistTimer.unref();
   }
 
-  function setCache(ip, value, ttl = cacheTtl) {
+  function setCache(cacheKey, value, ttl = cacheTtl) {
     if (cache.size >= MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
-    cache.set(ip, { value, expiresAt: now() + ttl });
+    cache.set(cacheKey, { value, expiresAt: now() + ttl });
   }
 
   async function queryProxycheck(ip, { cacheOnly = false } = {}) {
@@ -252,9 +266,10 @@ function createVpnChecker({
       return buildInspectResult(cleanIp, { blocked: false, reason: 'local_address', offline: { ok: false }, proxycheck: null });
     }
 
-    const cached = cache.get(cleanIp);
-    if (!bypassCache && !offlineOnly && cached?.expiresAt > now()) return cached.value;
-    if (cached) cache.delete(cleanIp);
+    const cacheKey = offlineOnly ? `offline:${cleanIp}` : cleanIp;
+    const cached = cache.get(cacheKey);
+    if (!bypassCache && cached?.expiresAt > now()) return cached.value;
+    if (cached) cache.delete(cacheKey);
 
     let record = null;
     try {
@@ -267,13 +282,13 @@ function createVpnChecker({
     if (explicitOffline) {
       const value = buildInspectResult(cleanIp, { blocked: true, reason: 'offline_anonymous_network', offline, proxycheck: null });
       logger.warn(`[ASTERAX VPN DETECTED] VPN: ${offline.vpn} | Proxy: ${offline.proxy} | Tor: ${offline.tor} | Anonymous: ${offline.anonymous} | Provider: ${offline.provider || 'N/A'}`);
-      setCache(cleanIp, value);
+      setCache(cacheKey, value);
       return value;
     }
 
     if (offline.ok && !offline.proxy && !offline.anonymous && !offline.hosting && !offline.cdn && !offline.isBadAsn && (offline.riskScore === null || offline.riskScore < 60)) {
       const value = buildInspectResult(cleanIp, { blocked: false, reason: 'offline_clean', offline, proxycheck: null });
-      setCache(cleanIp, value);
+      setCache(cacheKey, value);
       return value;
     }
 
@@ -285,18 +300,18 @@ function createVpnChecker({
       if (!apiKey && asteraxConfigured && offline.ok) {
         if (offline.hosting || offline.isBadAsn || (offline.riskScore !== null && offline.riskScore >= 60)) {
           const value = buildInspectResult(cleanIp, { blocked: true, reason: 'asterax_datacenter_or_high_risk', offline, proxycheck });
-          setCache(cleanIp, value);
+          setCache(cacheKey, value);
           return value;
         }
         if (offline.proxy && !offline.hosting && (offline.riskScore === null || offline.riskScore < 60)) {
           const value = buildInspectResult(cleanIp, { blocked: false, isSoftProxy: true, reason: 'asterax_soft_proxy', offline, proxycheck });
-          setCache(cleanIp, value);
+          setCache(cacheKey, value);
           return value;
         }
       }
       if (!cacheOnly) logger.warn(`[PROXYCHECK UNAVAILABLE] ${proxycheck.error}`);
       const value = buildInspectResult(cleanIp, { blocked: false, reason: cacheOnly ? 'confirmation_not_cached' : 'confirmation_unavailable', offline, proxycheck });
-      if (!cacheOnly) setCache(cleanIp, value, FAIL_OPEN_CACHE_TTL);
+      if (!cacheOnly) setCache(cacheKey, value, FAIL_OPEN_CACHE_TTL);
       return value;
     }
 
@@ -310,7 +325,7 @@ function createVpnChecker({
       ? 'proxy_on_isp_network'
       : explicitOnline ? 'proxycheck_anonymous_network' : cloudflareEgress ? 'cloudflare_egress' : 'hosting_not_confirmed';
     const value = buildInspectResult(cleanIp, { blocked, reason, offline, proxycheck });
-    setCache(cleanIp, value);
+    setCache(cacheKey, value);
     return value;
   }
 
@@ -378,6 +393,21 @@ function detectWebRtcMismatch(httpIp, webrtcIp) {
   return httpFamily === rtcFamily;
 }
 
+const OFFLINE_VPN_DNS_CACHE = new Map();
+const OFFLINE_VPN_DNS_TTL_MS = 5 * 60 * 1000;
+const OFFLINE_VPN_DNS_MAX = 2000;
+
+function withTimeout(promise, ms, msg) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise).finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(msg)), ms);
+      timer.unref?.();
+    })
+  ]);
+}
+
 async function checkOfflineVpn(ip, clientInfo = {}) {
   const cleanIp = normaliseIp(ip);
   if (!cleanIp || isPrivateIp(cleanIp)) return { isVpn: false, method: 'local_bypass' };
@@ -387,11 +417,10 @@ async function checkOfflineVpn(ip, clientInfo = {}) {
     }
   }
   const dnsTimeoutMs = 800;
-  const timeoutReject = msg => new Promise((_, reject) => setTimeout(() => reject(new Error(msg)), dnsTimeoutMs));
 
   const checkRdns = async () => {
     try {
-      const hostnames = await Promise.race([dns.reverse(cleanIp), timeoutReject('rDNS Timeout')]);
+      const hostnames = await withTimeout(dns.reverse(cleanIp), dnsTimeoutMs, 'rDNS Timeout');
       if (Array.isArray(hostnames)) {
         for (const host of hostnames) {
           for (const pattern of HOSTNAME_VPN_PATTERNS) {
@@ -409,7 +438,7 @@ async function checkOfflineVpn(ip, clientInfo = {}) {
     if (cleanIp.includes(':')) return null;
     try {
       const rev = cleanIp.split('.').reverse().join('.');
-      const txt = await Promise.race([dns.resolveTxt(`${rev}.origin.asn.cymru.com`), timeoutReject('ASN Timeout')]);
+      const txt = await withTimeout(dns.resolveTxt(`${rev}.origin.asn.cymru.com`), dnsTimeoutMs, 'ASN Timeout');
       if (txt && txt[0] && txt[0][0]) {
         const asn = txt[0][0].split('|')[0].trim();
         if (KNOWN_DATACENTER_ASNS.has(asn)) {
@@ -420,11 +449,26 @@ async function checkOfflineVpn(ip, clientInfo = {}) {
     return null;
   };
 
-  try {
-    const [rdnsResult, asnResult] = await Promise.allSettled([checkRdns(), checkAsn()]);
-    if (rdnsResult.status === 'fulfilled' && rdnsResult.value) return rdnsResult.value;
-    if (asnResult.status === 'fulfilled' && asnResult.value) return asnResult.value;
-  } catch (_) {}
+  const nowTs = Date.now();
+  const cachedDns = OFFLINE_VPN_DNS_CACHE.get(cleanIp);
+  let dnsMatch = null;
+  if (cachedDns && cachedDns.expiresAt > nowTs) {
+    dnsMatch = cachedDns.value;
+  } else {
+    if (cachedDns) OFFLINE_VPN_DNS_CACHE.delete(cleanIp);
+    try {
+      const [rdnsResult, asnResult] = await Promise.allSettled([checkRdns(), checkAsn()]);
+      dnsMatch = (rdnsResult.status === 'fulfilled' && rdnsResult.value)
+        || (asnResult.status === 'fulfilled' && asnResult.value)
+        || null;
+    } catch (_) {}
+    if (OFFLINE_VPN_DNS_CACHE.size >= OFFLINE_VPN_DNS_MAX) {
+      OFFLINE_VPN_DNS_CACHE.delete(OFFLINE_VPN_DNS_CACHE.keys().next().value);
+    }
+    OFFLINE_VPN_DNS_CACHE.set(cleanIp, { value: dnsMatch, expiresAt: nowTs + OFFLINE_VPN_DNS_TTL_MS });
+  }
+  if (dnsMatch) return dnsMatch;
+
   const { webrtcIp } = clientInfo;
   if (detectWebRtcMismatch(cleanIp, webrtcIp)) {
     return { isVpn: true, method: 'WebRTC IP Mismatch Leak', details: `IP WebRTC browser (${webrtcIp}) berbeda dengan IP koneksi HTTP (${cleanIp}).` };
@@ -439,5 +483,6 @@ module.exports = {
   checkOfflineVpn,
   detectWebRtcMismatch,
   isPrivateIp,
-  lookupIp
+  lookupIp,
+  lookupMmdb
 };

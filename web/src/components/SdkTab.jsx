@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useState } from 'react';
+import { api } from '../lib/api';
 import { ChevronDown, Copy, Eye, EyeOff, RefreshCw, Send } from 'lucide-react';
 import { CustomSelect } from './ui/CustomSelect';
 import { CheckBadge } from './ui/CheckBadge';
@@ -37,8 +38,7 @@ export function SdkTab({
   const loadSubKeys = useCallback(async () => {
     if (!activeProject?.id) return;
     try {
-      const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/keys`, { credentials: 'include' });
-      const data = await res.json();
+      const data = await api(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/keys`);
       if (data.success && Array.isArray(data.keys)) setSubKeys(data.keys);
     } catch {}
   }, [activeProject?.id]);
@@ -50,32 +50,34 @@ export function SdkTab({
   const handleCreateSubKey = async (e) => {
     e.preventDefault();
     if (!activeProject?.id || !newKeyName.trim()) return;
-    const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/keys`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ name: newKeyName.trim(), scopes: [newKeyScope] })
-    });
-    const data = await res.json();
-    if (data.success && data.key) {
-      setCreatedSubKey(data.key);
-      setNewKeyName('');
-      await loadSubKeys();
-      notify?.('Scoped API key created');
-    } else {
-      notify?.(data.error || 'Failed to create key');
+    try {
+      const data = await api(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/keys`, {
+        method: 'POST',
+        body: JSON.stringify({ name: newKeyName.trim(), scopes: [newKeyScope] })
+      });
+      if (data.success && data.key) {
+        setCreatedSubKey(data.key);
+        setNewKeyName('');
+        await loadSubKeys();
+        notify?.('Scoped API key created');
+      } else {
+        notify?.(data.error || 'Failed to create key');
+      }
+    } catch (err) {
+      notify?.(err?.message || 'Failed to create key');
     }
   };
 
   const handleRevokeSubKey = async (keyId) => {
     if (!activeProject?.id) return;
-    const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/keys/${encodeURIComponent(keyId)}`, {
-      method: 'DELETE',
-      credentials: 'include'
-    });
-    if (res.ok) {
+    try {
+      await api(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/keys/${encodeURIComponent(keyId)}`, {
+        method: 'DELETE'
+      });
       await loadSubKeys();
       notify?.('API key revoked');
+    } catch (err) {
+      notify?.(err?.message || 'Failed to revoke key');
     }
   };
 
@@ -83,10 +85,7 @@ export function SdkTab({
     if (!activeProject?.id) return;
     setDeliveriesLoading(true);
     try {
-      const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/webhook-deliveries`, {
-        credentials: 'include'
-      });
-      const data = await res.json();
+      const data = await api(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/webhook-deliveries`);
       if (data.success && Array.isArray(data.deliveries)) {
         setDeliveries(data.deliveries);
       }
@@ -105,19 +104,17 @@ export function SdkTab({
     if (!activeProject?.id || retryingId) return;
     setRetryingId(deliveryId);
     try {
-      const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/webhook-deliveries/${encodeURIComponent(deliveryId)}/retry`, {
-        method: 'POST',
-        credentials: 'include'
+      const data = await api(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/webhook-deliveries/${encodeURIComponent(deliveryId)}/retry`, {
+        method: 'POST'
       });
-      const data = await res.json();
       if (data.success) {
         notify?.(data.delivered ? 'Webhook redelivered' : `Retry failed: ${data.error || `HTTP ${data.status}`}`);
         await loadDeliveries();
       } else {
         notify?.(data.error || 'Retry failed');
       }
-    } catch {
-      notify?.('Retry failed');
+    } catch (err) {
+      notify?.(err?.message || 'Retry failed');
     } finally {
       setRetryingId(null);
     }

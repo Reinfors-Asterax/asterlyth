@@ -8,12 +8,14 @@
 // while db.claimOneTimeToken() prevents replay across cold starts.
 const crypto = require('node:crypto');
 const { validateBrowserSignals, findHighestRisk, getSubnetPrefix, checkTimezoneConsistency, checkPowSolveTiming } = require('./browserSignalValidation');
+const publicSignals = (signals) => signals.map(s => (s.code === 'honeypot_decoy_sdk' ? { ...s, code: 'browser_integrity_anomaly', label: 'Browser integrity anomaly' } : s));
 const { evaluateGeoVelocity } = require('./geoVelocity');
 const { assertPublicWebhookDestination, pinnedFetch } = require('./urlSafety');
 const { decodeTelemetryPayload, decryptTelemetryEnvelope } = require('../config/telemetryKeys');
 
 const NONCE_TTL_MS = 5 * 60 * 1000;
 const TOKEN_TTL_MS = 10 * 60 * 1000;
+const CARRIER_ASN_PATTERN = /\b(telkomsel|telekomunikasi|hutchison|axiata|indosat|xl|xlsmart|smartfren|three|tri|axis|by\.u|biznet|eka mas republik|myrepublic|verizon|t-mobile|at&t|vodafone|orange|telefonica|docomo|softbank|kddi|airtel|jio|comcast|charter|cox|mobile|cellular|wireless|telecom)\b/i;
 
 function maskIpAddress(ip = '') {
   const s = String(ip || '').trim().replace(/^::ffff:/i, '');
@@ -194,12 +196,14 @@ function createVerificationService({
     } else if (isProduction) {
       throw new Error('Atomic replay protection is unavailable.');
     }
+    if (memSet.size >= 50_000) {
+      memSet.delete(memSet.values().next().value);
+    }
     memSet.add(jti);
-    if (memSet.size > 50_000) memSet.clear();
     return true;
   }
 
-  function createChallengeContext({ sessionId = null, userAgent = '', existingDeviceId = null, apiKeyRecord = null, session = null, velocityBoost = 0, powDifficulty: overridePowDifficulty = null, stepUp = false, edgeFingerprint = null } = {}) {
+  function createChallengeContext({ sessionId = null, userAgent = '', ipAddress = '', clientHintUa = '', acceptLanguage = '', existingDeviceId = null, apiKeyRecord = null, session = null, velocityBoost = 0, powDifficulty: overridePowDifficulty = null, stepUp = false, edgeFingerprint = null } = {}) {
     const jti = crypto.randomBytes(12).toString('base64url');
     const siteSettings = apiKeyRecord?.settings || {};
     const sessionPolicy = session?.policy || {};
@@ -209,12 +213,22 @@ function createVerificationService({
     const powChallenge = powEnabled ? crypto.randomBytes(16).toString('hex') : null;
     const serverDeviceId = existingDeviceId || crypto.randomBytes(24).toString('base64url');
     const issuedAt = Date.now();
+    const subnet = getSubnetPrefix(ipAddress);
+    const edgeAsn = edgeFingerprint?.edgeVerified === true && edgeFingerprint.asn
+      ? cleanSignal(edgeFingerprint.asn, 64)
+      : null;
+    const cleanChUa = cleanSignal(clientHintUa, 256);
+    const cleanAcceptLang = cleanSignal(acceptLanguage, 256);
 
     const nonce = signDomainToken({
       jti,
       sessionId: sessionId || null,
       apiKeyId: apiKeyRecord?.id || null,
       uaHash: crypto.createHash('sha256').update(cleanSignal(userAgent, 512)).digest('hex'),
+      ipSubnetHash: subnet ? crypto.createHash('sha256').update(subnet).digest('hex') : null,
+      edgeAsn,
+      chUaHash: cleanChUa ? crypto.createHash('sha256').update(cleanChUa).digest('hex') : null,
+      acceptLangHash: cleanAcceptLang ? crypto.createHash('sha256').update(cleanAcceptLang).digest('hex') : null,
       serverDeviceId,
       powChallenge,
       powDifficulty: effectiveDifficulty,
@@ -390,7 +404,8 @@ function createVerificationService({
     cookieDeviceId = null,
     origin = '',
     edgeFingerprint = null,
-    hasSecFetchHeaders = null
+    hasSecFetchHeaders = null,
+    secFetchDest = undefined
   }) {
     if (params && typeof params === 'object' && ('d' in params || 's' in params)) {
       if (typeof params.d !== 'string' || typeof params.s !== 'string') {
@@ -411,6 +426,12 @@ function createVerificationService({
       decodedEnvelope.csrf_nonce = params.s;
       params = decodedEnvelope;
     } else {
+      const allowUnencrypted = String(process.env.NODE_ENV || '').toLowerCase() === 'test' ||
+        (Boolean(process.env.NODE_TEST_CONTEXT) && String(process.env.NODE_ENV || '').toLowerCase() !== 'production') ||
+        String(process.env.ALLOW_UNENCRYPTED_TELEMETRY || '').toLowerCase() === 'true';
+      if (!allowUnencrypted) {
+        return { httpStatus: 403, success: false, code: 'UNENCRYPTED_PAYLOAD_REJECTED', error: 'Encrypted verification envelope is required.' };
+      }
       params = decodeTelemetryPayload(params);
     }
     const verifiedEdge = edgeFingerprint && edgeFingerprint.edgeVerified === true ? edgeFingerprint : null;
@@ -451,10 +472,37 @@ function createVerificationService({
       }
     }
 
-    // 3. Browser User-Agent binding
+    // 3. Browser User-Agent & Context binding
     const submittedUaHash = crypto.createHash('sha256').update(cleanSignal(userAgent, 512)).digest('hex');
     if (submittedUaHash !== nonceData.uaHash) {
       return { httpStatus: 403, success: false, code: 'UA_MISMATCH', error: 'Browser changed during verification.' };
+    }
+    if (nonceData.ipSubnetHash) {
+      const submittedSubnet = getSubnetPrefix(ipAddress);
+      const submittedSubnetHash = submittedSubnet ? crypto.createHash('sha256').update(submittedSubnet).digest('hex') : null;
+      if (submittedSubnetHash !== nonceData.ipSubnetHash) {
+        return { httpStatus: 403, success: false, code: 'IP_SUBNET_MISMATCH', error: 'Client network changed during verification.' };
+      }
+    }
+    if (nonceData.edgeAsn) {
+      const submittedAsn = verifiedEdge?.asn ? cleanSignal(verifiedEdge.asn, 64) : null;
+      if (submittedAsn !== nonceData.edgeAsn) {
+        return { httpStatus: 403, success: false, code: 'ASN_MISMATCH', error: 'Client network ASN changed during verification.' };
+      }
+    }
+    if (nonceData.chUaHash) {
+      const cleanChUa = cleanSignal(clientHintUa, 256);
+      const submittedChUaHash = cleanChUa ? crypto.createHash('sha256').update(cleanChUa).digest('hex') : null;
+      if (submittedChUaHash !== nonceData.chUaHash) {
+        return { httpStatus: 403, success: false, code: 'CH_UA_MISMATCH', error: 'Browser client hints changed during verification.' };
+      }
+    }
+    if (nonceData.acceptLangHash) {
+      const cleanAcceptLang = cleanSignal(acceptLanguage, 256);
+      const submittedAcceptLangHash = cleanAcceptLang ? crypto.createHash('sha256').update(cleanAcceptLang).digest('hex') : null;
+      if (submittedAcceptLangHash !== nonceData.acceptLangHash) {
+        return { httpStatus: 403, success: false, code: 'ACCEPT_LANG_MISMATCH', error: 'Browser language headers changed during verification.' };
+      }
     }
 
     // 4. Signed device cookie binding (never trust raw client-supplied device IDs)
@@ -516,7 +564,8 @@ function createVerificationService({
       acceptLanguage,
       weights: customWeights,
       edgeFingerprint: verifiedEdge,
-      hasSecFetchHeaders
+      hasSecFetchHeaders,
+      secFetchDest
     });
     if (!signalValidation.valid) {
       return {
@@ -526,6 +575,10 @@ function createVerificationService({
         error: 'Browser integrity or device signals could not be verified.',
         reasons: signalValidation.reasons
       };
+    }
+
+    if (signalValidation.riskSignals.some(s => s.code === 'honeypot_decoy_sdk')) {
+      console.warn('[ASTERLYTH TELEMETRY]', JSON.stringify({ event: 'taint', code: 'honeypot_decoy_sdk', sessionId: session?.sessionId || null, ip: ipAddress, asn: verifiedEdge?.asn ?? null }));
     }
 
     const gpu = cleanSignal(params.gpu, 200);
@@ -697,8 +750,7 @@ function createVerificationService({
     if (velocityData) {
       const { subnetUsers, asnUsers } = velocityData;
       if (subnetUsers >= 5 || asnUsers >= 5) {
-        const carrierPattern = /\b(telkomsel|telekomunikasi|hutchison|axiata|indosat|xl|xlsmart|smartfren|three|tri|axis|by\.u|biznet|eka mas republik|myrepublic|verizon|t-mobile|at&t|vodafone|orange|telefonica|docomo|softbank|kddi|airtel|jio|comcast|charter|cox|mobile|cellular|wireless|telecom)\b/i;
-        const isCarrierAsn = Boolean(vpnResult?.isCgnat) || carrierPattern.test(`${vpnResult?.provider || ''} ${vpnResult?.organisation || ''}`);
+        const isCarrierAsn = Boolean(vpnResult?.isCgnat) || CARRIER_ASN_PATTERN.test(`${vpnResult?.provider || ''} ${vpnResult?.organisation || ''}`);
         const hasSecondarySignal = Boolean(highestMatch) && collisionScore >= 30;
         if (isCarrierAsn) {
           if (subnetUsers >= 10 || asnUsers >= 25) {
@@ -830,6 +882,10 @@ function createVerificationService({
             },
             session,
             userAgent,
+            ipAddress,
+            clientHintUa,
+            acceptLanguage,
+            edgeFingerprint: verifiedEdge,
             powDifficulty: Math.max(4, Number(powDifficulty || 4)),
             stepUp: true
           });
@@ -934,9 +990,9 @@ function createVerificationService({
       would_decide: wouldDecide,
       whitelisted: Boolean(whitelistMatch),
       reason: outcomeReason,
-      reasons: [...new Set(combinedSignals.map(s => s.code).filter(Boolean))],
+      reasons: [...new Set(publicSignals(combinedSignals).map(s => s.code).filter(Boolean))],
       riskScore: finalRiskScore,
-      riskSignals: combinedSignals,
+      riskSignals: publicSignals(combinedSignals),
       flags: {
         isVpn,
         isAlt,
@@ -1029,6 +1085,23 @@ function createVerificationService({
   const spikeAlertCooldowns = new Map();
   const spikeCheckCooldowns = new Map();
   const webhookSecretCache = new Map();
+  const MAX_SPIKE_COOLDOWN_ENTRIES = 2000;
+
+  function setBoundedCooldown(map, key, expiresAt) {
+    if (map.has(key)) {
+      map.delete(key);
+    } else if (map.size >= MAX_SPIKE_COOLDOWN_ENTRIES) {
+      const now = Date.now();
+      for (const [k, exp] of map.entries()) {
+        if (now >= exp) map.delete(k);
+        if (map.size < MAX_SPIKE_COOLDOWN_ENTRIES) break;
+      }
+      while (map.size >= MAX_SPIKE_COOLDOWN_ENTRIES) {
+        map.delete(map.keys().next().value);
+      }
+    }
+    map.set(key, expiresAt);
+  }
 
   async function getCachedWebhookSecret(apiKeyRecord) {
     if (apiKeyRecord?.webhookSecret) return apiKeyRecord.webhookSecret;
@@ -1047,9 +1120,10 @@ function createVerificationService({
     const now = Date.now();
     const cooldownUntil = spikeAlertCooldowns.get(siteId) || 0;
     if (now < cooldownUntil) return;
+    if (cooldownUntil) spikeAlertCooldowns.delete(siteId);
     const checkUntil = spikeCheckCooldowns.get(siteId) || 0;
     if (now < checkUntil) return;
-    spikeCheckCooldowns.set(siteId, now + 30_000);
+    setBoundedCooldown(spikeCheckCooldowns, siteId, now + 30_000);
 
     const cutoff = new Date(now - 10 * 60_000).toISOString();
     const row = await db.queryOne(
@@ -1069,7 +1143,7 @@ function createVerificationService({
     const check = await assertPublicWebhookDestination(siteSettings.alertWebhookUrl);
     if (!check.ok) return;
 
-    spikeAlertCooldowns.set(siteId, now + 10 * 60_000);
+    setBoundedCooldown(spikeAlertCooldowns, siteId, now + 10 * 60_000);
     const siteName = apiKeyRecord?.siteName || siteId;
     const message = `[ASTERLYTH] Attack Spike Alert on ${siteName}: ${blocked}/${total} (${blockPct}%) verifications blocked in the last 10 minutes (threshold: ${thresholdPct}%).`;
     await pinnedFetch(check.url, {
@@ -1102,6 +1176,7 @@ function createVerificationService({
 
 module.exports = {
   createVerificationService,
+  publicSignals,
   isOriginAllowed,
   cleanSignal,
   browserFamily,

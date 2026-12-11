@@ -48,17 +48,19 @@ function createWebhookDeliveriesRepo(db) {
       ]
     );
 
-    // Keep max 50 most recent deliveries per project
-    const rows = await db.queryAll(
-      'SELECT id FROM webhook_deliveries WHERE api_key_id = ? ORDER BY created_at DESC LIMIT 100 OFFSET 50',
-      [apiKeyId]
-    );
-    if (rows.length > 0) {
-      const placeholders = rows.map(() => '?').join(', ');
-      await db.execute(
-        `DELETE FROM webhook_deliveries WHERE id IN (${placeholders})`,
-        rows.map(r => r.id)
+    // Keep max 50 most recent deliveries per project (probabilistic ~10% prune to avoid write amplification)
+    if (Math.random() < 0.1) {
+      const rows = await db.queryAll(
+        'SELECT id FROM webhook_deliveries WHERE api_key_id = ? ORDER BY created_at DESC LIMIT 500 OFFSET 50',
+        [apiKeyId]
       );
+      if (rows.length > 0) {
+        const placeholders = rows.map(() => '?').join(', ');
+        await db.execute(
+          `DELETE FROM webhook_deliveries WHERE id IN (${placeholders})`,
+          rows.map(r => r.id)
+        );
+      }
     }
 
     return {

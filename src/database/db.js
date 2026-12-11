@@ -14,7 +14,7 @@ function createDatabase(configOrPath = {}) {
     ? { dbType: 'sqlite', dbPath: configOrPath }
     : {
         dbType: String(configOrPath.dbType || process.env.DB_TYPE || (process.env.DB_HOST ? 'mariadb' : 'sqlite')).toLowerCase(),
-        dbPath: configOrPath.dbPath || process.env.DB_PATH || './data/asterlyth.sqlite',
+        dbPath: configOrPath.dbPath || configOrPath.sqlitePath || configOrPath.filename || process.env.DB_PATH || './data/asterlyth.sqlite',
         dbHost: configOrPath.dbHost || process.env.DB_HOST || '127.0.0.1',
         dbPort: Number(configOrPath.dbPort || process.env.DB_PORT || 3306),
         dbUser: configOrPath.dbUser || process.env.DB_USER || 'root',
@@ -30,26 +30,35 @@ function createDatabase(configOrPath = {}) {
   const adapter = isMaria ? createMysqlAdapter(opts) : createSqliteAdapter(opts);
 
   const autoMigrate = String(process.env.AUTO_MIGRATE ?? 'true').toLowerCase() !== 'false';
+  let isReady = false;
   const readyPromise = (async () => {
     await adapter.init();
     if (autoMigrate) {
       await runMigrations(adapter);
     }
+    isReady = true;
   })();
 
   const db = {
     dialect: adapter.dialect,
     async queryAll(sql, params = []) {
-      await readyPromise;
+      if (!isReady) await readyPromise;
       return adapter.queryAll(sql, params);
     },
     async queryOne(sql, params = []) {
-      await readyPromise;
+      if (!isReady) await readyPromise;
       return adapter.queryOne(sql, params);
     },
     async execute(sql, params = []) {
-      await readyPromise;
+      if (!isReady) await readyPromise;
       return adapter.execute(sql, params);
+    },
+    async withTransaction(fn) {
+      if (!isReady) await readyPromise;
+      if (typeof adapter.withTransaction === 'function') {
+        return adapter.withTransaction(fn);
+      }
+      return fn(db);
     }
   };
 
@@ -66,6 +75,11 @@ function createDatabase(configOrPath = {}) {
   });
   const webhookDeliveriesRepo = createWebhookDeliveriesRepo(db);
 
+  async function ping() {
+    await readyPromise;
+    return adapter.queryOne('SELECT 1 AS ok');
+  }
+
   async function close() {
     await readyPromise.catch(() => {});
     await adapter.close();
@@ -81,6 +95,8 @@ function createDatabase(configOrPath = {}) {
     ...rateLimitsRepo,
     ...adminRepo,
     ...webhookDeliveriesRepo,
+    withTransaction: db.withTransaction,
+    ping,
     close
   };
 }

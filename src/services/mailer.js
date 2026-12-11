@@ -37,7 +37,8 @@ function createMailer({ resendApiKey = '', brevoApiKey = '', emailFrom = '', bas
           subject,
           htmlContent: html,
           textContent: text
-        })
+        }),
+        signal: AbortSignal.timeout(10_000)
       });
 
       if (!res.ok) {
@@ -77,7 +78,8 @@ function createMailer({ resendApiKey = '', brevoApiKey = '', emailFrom = '', bas
             subject,
             html,
             text
-          })
+          }),
+          signal: AbortSignal.timeout(10_000)
         });
 
         if (res.ok) {

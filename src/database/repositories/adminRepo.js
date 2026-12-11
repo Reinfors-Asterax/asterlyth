@@ -56,9 +56,16 @@ function createAdminRepo(db, { findDeveloperById, findApiKeyById, invalidateApiK
 
     const q = String(search || '').trim().toLowerCase();
     if (q) {
-      where.push('(LOWER(d.name) LIKE ? OR LOWER(d.email) LIKE ? OR LOWER(d.id) LIKE ?)');
-      const like = `%${q}%`;
-      params.push(like, like, like);
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q)) {
+        where.push('d.id = ?');
+        params.push(q);
+      } else if (q.includes('@')) {
+        where.push('(d.email LIKE ? OR LOWER(d.name) LIKE ?)');
+        params.push(`${q}%`, `%${q}%`);
+      } else {
+        where.push('(d.email LIKE ? OR d.id LIKE ? OR LOWER(d.name) LIKE ?)');
+        params.push(`${q}%`, `${q}%`, `%${q}%`);
+      }
     }
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -195,15 +202,28 @@ function createAdminRepo(db, { findDeveloperById, findApiKeyById, invalidateApiK
   async function permanentlyDeleteDeveloper(developerId) {
     const existing = await db.queryOne('SELECT id FROM developers WHERE id = ?', [developerId]);
     if (!existing) return false;
-    const projects = await db.queryAll('SELECT id FROM api_keys WHERE developer_id = ?', [developerId]);
-    for (const proj of projects) {
-      await db.execute('DELETE FROM verifications WHERE site_id = ?', [proj.id]);
-      await db.execute('DELETE FROM whitelists WHERE site_id = ?', [proj.id]);
+    const { deleted, projectIds } = await db.withTransaction(async tx => {
+      const projects = await tx.queryAll('SELECT id FROM api_keys WHERE developer_id = ?', [developerId]);
+      for (const proj of projects) {
+        await tx.execute('DELETE FROM project_api_keys WHERE project_id = ?', [proj.id]);
+        await tx.execute('DELETE FROM project_members WHERE project_id = ?', [proj.id]);
+        await tx.execute('DELETE FROM project_invites WHERE project_id = ?', [proj.id]);
+        await tx.execute('DELETE FROM webhook_deliveries WHERE api_key_id = ?', [proj.id]);
+        await tx.execute('DELETE FROM verifications WHERE site_id = ?', [proj.id]);
+        await tx.execute('DELETE FROM whitelists WHERE site_id = ?', [proj.id]);
+      }
+      await tx.execute('DELETE FROM project_members WHERE developer_id = ?', [developerId]);
+      await tx.execute('DELETE FROM api_keys WHERE developer_id = ?', [developerId]);
+      await tx.execute('DELETE FROM password_reset_tokens WHERE developer_id = ?', [developerId]);
+      const res = await tx.execute('DELETE FROM developers WHERE id = ?', [developerId]);
+      return { deleted: res.affectedRows > 0, projectIds: projects.map(p => p.id) };
+    });
+    if (deleted && typeof invalidateApiKeyCache === 'function') {
+      for (const projId of projectIds) {
+        invalidateApiKeyCache(projId);
+      }
     }
-    await db.execute('DELETE FROM api_keys WHERE developer_id = ?', [developerId]);
-    await db.execute('DELETE FROM password_reset_tokens WHERE developer_id = ?', [developerId]);
-    const res = await db.execute('DELETE FROM developers WHERE id = ?', [developerId]);
-    return res.affectedRows > 0;
+    return deleted;
   }
 
   async function purgeDueAccountDeletions(nowIso = new Date().toISOString()) {

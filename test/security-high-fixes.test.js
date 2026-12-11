@@ -379,8 +379,8 @@ test('Medium #8: Retention cleanup prunes demo logs, consumed_tokens, rate_limit
       status: 'passed',
       verifiedAt: oldIso
     });
-    // 2. Seed expired consumed_token
-    await db.claimOneTimeToken('expired-jti', pastMs);
+    // 2. Seed expired consumed_token directly so probabilistic pruning doesn't race the assertion
+    await db.withTransaction((tx) => tx.execute('INSERT INTO consumed_tokens (jti, expires_at) VALUES (?, ?)', ['expired-jti', pastMs]));
     // 3. Seed expired rate_limit_bucket
     await db.consumeRateLimit('expired-bucket', pastMs - 60_000, 1000);
     // 4. Seed expired password_reset_token (used_at set by consuming, or expired)

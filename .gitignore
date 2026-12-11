@@ -18,3 +18,5 @@ out/
 
 .vercel
 .env*
+analyze.md
+error-analyze.md

@@ -98,10 +98,11 @@ test('Legitimate privacy browsers & VMs are not auto-blocked by single weak sign
   const nonce = 'privacy-test-nonce';
   const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0';
 
-  // Brave-style randomized canvas only
+  // Brave-style randomized canvas only (informational when no suspicious context)
   const brave = validateBrowserSignals(buildSignals(nonce, { integrity_state: 'canvas_unstable' }), { nonce, userAgent: ua });
   assert.equal(brave.valid, true);
-  assert.equal(brave.riskScore, 5);
+  assert.equal(brave.riskScore, 0);
+  assert.ok(brave.riskSignals.some(s => s.code === 'canvas_randomized' && s.points === 0));
 
   // VM / software GPU only
   const vm = validateBrowserSignals(buildSignals(nonce, { webgl_renderer: 'Google SwiftShader' }), { nonce, userAgent: ua });
@@ -253,6 +254,114 @@ test('Domain separation, concurrent replay protection, invalid PoW, and review !
     assert.equal(csrfRes.status, 403);
   } finally {
     await new Promise(resolve => server.close(resolve));
+    db.close();
+  }
+});
+
+test('Nonce subnet binding, production encrypted-only enforcement, untrusted events, and cross-layer mismatches', async () => {
+  const db = createDatabase(':memory:');
+  const checkVpn = async () => false;
+  checkVpn.inspect = async ip => ({ ip, blocked: false });
+
+  const verificationService = createVerificationService({
+    db,
+    checkVpn,
+    sessionSecret: STRONG_SECRET,
+    powDifficulty: 2
+  });
+
+  try {
+    const createdKey = await db.createApiKey({
+      siteName: 'Hardening Binding Test Site',
+      settings: { blockVpn: false, powEnabled: true, powDifficulty: 2, reviewThreshold: 40, blockThreshold: 70 }
+    });
+    const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0';
+
+    // 1. Subnet mismatch between context and verify is rejected
+    const ctx = verificationService.createChallengeContext({
+      userAgent: ua,
+      ipAddress: '198.51.100.10',
+      clientHintUa: '"Chromium";v="124"',
+      acceptLanguage: 'en-US,en;q=0.9',
+      apiKeyRecord: createdKey
+    });
+    const { encryptTelemetryEnvelope } = require('../src/config/telemetryKeys');
+    const envelope = encryptTelemetryEnvelope({
+      ...buildSignals(ctx.nonce),
+      siteKey: createdKey.siteKey,
+      csrf_nonce: ctx.nonce,
+      pow_solution: solvePowSync(ctx.powChallenge, ctx.powDifficulty),
+      device_token: ctx.signedDeviceToken
+    }, ctx.nonce);
+
+    const subnetMismatch = await verificationService.processVerification({
+      params: envelope,
+      userAgent: ua,
+      clientHintUa: '"Chromium";v="124"',
+      acceptLanguage: 'en-US,en;q=0.9',
+      ipAddress: '203.0.113.42'
+    });
+    assert.equal(subnetMismatch.httpStatus, 403);
+    assert.equal(subnetMismatch.code, 'IP_SUBNET_MISMATCH');
+
+    // 2. Unencrypted telemetry rejected when NODE_ENV=production and ALLOW_UNENCRYPTED_TELEMETRY is unset
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevAllowUnenc = process.env.ALLOW_UNENCRYPTED_TELEMETRY;
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.ALLOW_UNENCRYPTED_TELEMETRY;
+      const unencRes = await verificationService.processVerification({
+        params: { ...buildSignals(ctx.nonce), csrf_nonce: ctx.nonce },
+        userAgent: ua,
+        ipAddress: '198.51.100.10'
+      });
+      assert.equal(unencRes.httpStatus, 403);
+      assert.equal(unencRes.code, 'UNENCRYPTED_PAYLOAD_REJECTED');
+    } finally {
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+      if (prevAllowUnenc === undefined) delete process.env.ALLOW_UNENCRYPTED_TELEMETRY;
+      else process.env.ALLOW_UNENCRYPTED_TELEMETRY = prevAllowUnenc;
+    }
+
+    // 3. Untrusted synthetic events flagged
+    const nonce = 'synthetic-events-nonce';
+    const untrustedRes = validateBrowserSignals(
+      buildSignals(nonce, {
+        behavior: { pointerMoves: 0, directionChanges: 0, keyCount: 0, scrollCount: 0, touchCount: 0, timeToVerifyMs: 1200, untrustedEvents: 3 }
+      }),
+      { nonce, userAgent: ua }
+    );
+    assert.equal(untrustedRes.valid, true);
+    assert.ok(untrustedRes.riskSignals.some(s => s.code === 'untrusted_synthetic_events'));
+
+    // 4. Linux/Windows UA mismatch + navigator.language mismatch + mobile touch mismatch
+    const linuxOnWin = validateBrowserSignals(
+      buildSignals(nonce, {
+        webgl_renderer: 'llvmpipe (LLVM 15.0.7, 256 bits)',
+        font_profile: 'ubuntu',
+        lang: 'fr-FR'
+      }),
+      { nonce, userAgent: ua, acceptLanguage: 'en-US,en;q=0.9' }
+    );
+    assert.ok(linuxOnWin.riskSignals.some(s => s.code === 'renderer_os_mismatch'));
+    assert.ok(linuxOnWin.riskSignals.some(s => s.code === 'os_font_mismatch'));
+    assert.ok(linuxOnWin.riskSignals.some(s => s.code === 'navigator_accept_language_mismatch'));
+
+    const mobileNoTouch = validateBrowserSignals(
+      buildSignals(nonce, {
+        plat: 'Linux armv8l',
+        is_mobile: '1',
+        max_touch_points: 0
+      }),
+      {
+        nonce,
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/124.0.0.0 Mobile Safari/537.36',
+        clientHintMobile: '?1'
+      }
+    );
+    assert.ok(mobileNoTouch.riskSignals.some(s => s.code === 'mobile_touch_mismatch'));
+  } finally {
     db.close();
   }
 });

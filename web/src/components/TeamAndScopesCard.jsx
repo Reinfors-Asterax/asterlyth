@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { api } from '../lib/api';
 import { KeyRound, Trash2, UserPlus, Users } from 'lucide-react';
 import { TRANSLATIONS } from '../lib/i18n';
 import { CustomSelect } from './ui/CustomSelect';
@@ -37,10 +38,7 @@ export function TeamAndScopesCard({ lang = 'en', activeProject, notify }) {
     if (!activeProject?.id) return;
     setMembersLoading(true);
     try {
-      const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/members`, {
-        credentials: 'include'
-      });
-      const data = await res.json();
+      const data = await api(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/members`);
       if (data.success && Array.isArray(data.members)) {
         setMembers(data.members);
       }
@@ -75,20 +73,17 @@ export function TeamAndScopesCard({ lang = 'en', activeProject, notify }) {
     if (!activeProject?.id || !isOwner || savingScopes) return;
     setSavingScopes(true);
     try {
-      const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}`, {
+      const data = await api(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}`, {
         method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scopes })
       });
-      const data = await res.json();
       if (data.success) {
         notify?.(copy.scopesSaved);
       } else {
         notify?.(data.error || copy.scopesError);
       }
-    } catch {
-      notify?.(copy.scopesError);
+    } catch (err) {
+      notify?.(err?.message || copy.scopesError);
     } finally {
       setSavingScopes(false);
     }
@@ -99,13 +94,10 @@ export function TeamAndScopesCard({ lang = 'en', activeProject, notify }) {
     if (!activeProject?.id || !isOwner || !inviteEmail.trim() || inviteBusy) return;
     setInviteBusy(true);
     try {
-      const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/members`, {
+      const data = await api(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/members`, {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole })
       });
-      const data = await res.json();
       if (data.success) {
         setInviteEmail('');
         notify?.(copy.memberAdded);
@@ -113,8 +105,8 @@ export function TeamAndScopesCard({ lang = 'en', activeProject, notify }) {
       } else {
         notify?.(data.error || copy.memberError);
       }
-    } catch {
-      notify?.(copy.memberError);
+    } catch (err) {
+      notify?.(err?.message || copy.memberError);
     } finally {
       setInviteBusy(false);
     }
@@ -123,40 +115,35 @@ export function TeamAndScopesCard({ lang = 'en', activeProject, notify }) {
   async function handleChangeMemberRole(memberId, nextRole) {
     if (!activeProject?.id || !isOwner) return;
     try {
-      const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/members/${encodeURIComponent(memberId)}`, {
+      const data = await api(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/members/${encodeURIComponent(memberId)}`, {
         method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role: nextRole })
       });
-      const data = await res.json();
       if (data.success) {
         notify?.(copy.roleUpdated);
         await loadMembers();
       } else {
         notify?.(data.error || copy.memberError);
       }
-    } catch {
-      notify?.(copy.memberError);
+    } catch (err) {
+      notify?.(err?.message || copy.memberError);
     }
   }
 
   async function handleRemoveMember(memberId) {
     if (!activeProject?.id || !isOwner) return;
     try {
-      const res = await fetch(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/members/${encodeURIComponent(memberId)}`, {
-        method: 'DELETE',
-        credentials: 'include'
+      const data = await api(`/api/dashboard/projects/${encodeURIComponent(activeProject.id)}/members/${encodeURIComponent(memberId)}`, {
+        method: 'DELETE'
       });
-      const data = await res.json();
       if (data.success) {
         notify?.(copy.memberRemoved);
         await loadMembers();
       } else {
         notify?.(data.error || copy.memberError);
       }
-    } catch {
-      notify?.(copy.memberError);
+    } catch (err) {
+      notify?.(err?.message || copy.memberError);
     }
   }
 

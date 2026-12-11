@@ -78,6 +78,58 @@ function isLoopbackHost(hostHeader) {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
 }
 
+function createCsrfGuard({ getBaseUrl, isProduction = false } = {}) {
+  return (req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+
+    const fetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+    if (fetchSite === 'cross-site') {
+      return res.status(403).json({ success: false, error: 'Cross-site request blocked.' });
+    }
+
+    const originHeader = String(req.headers.origin || '').trim();
+    const refererHeader = String(req.headers.referer || '').trim();
+    const sourceHeader = originHeader || refererHeader;
+
+    if (!sourceHeader) {
+      if (isProduction && fetchSite !== 'same-origin') {
+        return res.status(403).json({ success: false, error: 'Missing request origin.' });
+      }
+      return next();
+    }
+
+    try {
+      const parsedSource = new URL(sourceHeader);
+      const sourceOrigin = parsedSource.origin.toLowerCase();
+      const sourceHost = parsedSource.host.toLowerCase();
+      const requestHost = String(req.get('host') || '').split(',')[0].trim().toLowerCase();
+      const requestProto = String(req.protocol || (req.secure ? 'https' : 'http')).toLowerCase();
+      const requestOrigin = requestHost ? `${requestProto}://${requestHost}` : '';
+      const baseParsed = getBaseUrl ? new URL(getBaseUrl(req)) : null;
+      const configuredOrigin = baseParsed ? baseParsed.origin.toLowerCase() : '';
+      const configuredHost = baseParsed ? baseParsed.host.toLowerCase() : '';
+
+      if (isProduction) {
+        const matchesRequest = Boolean(requestOrigin) && sourceOrigin === requestOrigin;
+        const matchesConfigured = Boolean(configuredOrigin) && sourceOrigin === configuredOrigin;
+        if (!matchesRequest && !matchesConfigured) {
+          return res.status(403).json({ success: false, error: 'Invalid request origin.' });
+        }
+        return next();
+      }
+
+      const bothLoopback = isLoopbackHost(sourceHost) && isLoopbackHost(requestHost);
+      const matchesHost = sourceHost === requestHost || (Boolean(configuredHost) && sourceHost === configuredHost);
+      if (!bothLoopback && !matchesHost) {
+        return res.status(403).json({ success: false, error: 'Invalid request origin.' });
+      }
+      return next();
+    } catch {
+      return res.status(403).json({ success: false, error: 'Invalid request origin.' });
+    }
+  };
+}
+
 function suspendedErrorMessage(developer) {
   const base = 'This account has been suspended.';
   return developer?.suspendedReason ? `${base} Reason: ${developer.suspendedReason}` : `${base} Please contact support.`;
@@ -124,6 +176,7 @@ module.exports = {
   sanitizeSettings,
   deriveDashboardKey,
   isLoopbackHost,
+  createCsrfGuard,
   suspendedErrorMessage,
   requireProjectRole
 };

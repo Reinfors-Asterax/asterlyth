@@ -1,6 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { BrandLogo } from './BrandLogo';
-import { getInitialLang, getTranslations } from '../lib/i18n';
+
+const LOADING_LABELS = {
+  en: 'Loading Asterlyth...',
+  id: 'Memuat Asterlyth...'
+};
+
+function detectQuickLang() {
+  if (typeof window === 'undefined') return 'en';
+  const q = new URLSearchParams(window.location.search).get('lang')?.toLowerCase();
+  if (q === 'id' || q === 'en') return q;
+  try {
+    const saved = localStorage.getItem('asterlyth_lang');
+    if (saved === 'id' || saved === 'en') return saved;
+  } catch {}
+  if (String(navigator.language || '').toLowerCase().startsWith('id')) return 'id';
+  return 'en';
+}
 
 export function PageLoader({
   active = true,
@@ -13,9 +29,8 @@ export function PageLoader({
   const [mounted, setMounted] = useState(active);
   const [visible, setVisible] = useState(active && delayMs <= 0);
   const shownAtRef = useRef(active && delayMs <= 0 ? Date.now() : 0);
-  const resolvedLang = lang || getInitialLang();
-  const t = getTranslations(resolvedLang);
-  const text = label || t.common?.loading || 'Loading Asterlyth...';
+  const resolvedLang = lang || detectQuickLang();
+  const text = label || LOADING_LABELS[resolvedLang] || LOADING_LABELS.en;
 
   useEffect(() => {
     let delayTimer = 0;

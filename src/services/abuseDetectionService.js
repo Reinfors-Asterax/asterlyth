@@ -1,15 +1,45 @@
 function createAbuseDetectionService({ db }) {
   const FIFTEEN_MIN_MS = 15 * 60 * 1000;
   const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+  const ANOMALY_COUNTER_TTL_MS = 60 * 60 * 1000;
+  const MAX_BUCKET_ENTRIES = 5000;
 
   // In-memory 15-minute sliding window for invalid PoW / malformed gateway attempts per developer
   const invalidPowBuckets = new Map();
   // Throttle DB anomaly checks to at most once every 20 verifications per site
   const anomalyCheckCounter = new Map();
 
-  function pruneWindow(timestamps, cutoff) {
-    while (timestamps.length > 0 && timestamps[0] < cutoff) {
-      timestamps.shift();
+  function pruneBucket(bucket, cutoff) {
+    while (bucket.head < bucket.timestamps.length && bucket.timestamps[bucket.head] < cutoff) {
+      bucket.head += 1;
+    }
+    if (bucket.head > 64 && bucket.head * 2 >= bucket.timestamps.length) {
+      bucket.timestamps = bucket.timestamps.slice(bucket.head);
+      bucket.head = 0;
+    }
+  }
+
+  function evictStalePowBuckets(cutoff) {
+    for (const [key, bucket] of invalidPowBuckets.entries()) {
+      pruneBucket(bucket, cutoff);
+      if (bucket.head >= bucket.timestamps.length) {
+        invalidPowBuckets.delete(key);
+      }
+    }
+    while (invalidPowBuckets.size >= MAX_BUCKET_ENTRIES) {
+      invalidPowBuckets.delete(invalidPowBuckets.keys().next().value);
+    }
+  }
+
+  function evictStaleAnomalyCounters(now) {
+    const staleCutoff = now - ANOMALY_COUNTER_TTL_MS;
+    for (const [key, entry] of anomalyCheckCounter.entries()) {
+      if (entry.updatedAt < staleCutoff) {
+        anomalyCheckCounter.delete(key);
+      }
+    }
+    while (anomalyCheckCounter.size >= MAX_BUCKET_ENTRIES) {
+      anomalyCheckCounter.delete(anomalyCheckCounter.keys().next().value);
     }
   }
 
@@ -20,20 +50,24 @@ function createAbuseDetectionService({ db }) {
       const cutoff = now - FIFTEEN_MIN_MS;
       let bucket = invalidPowBuckets.get(developerId);
       if (!bucket) {
-        bucket = [];
+        if (invalidPowBuckets.size >= MAX_BUCKET_ENTRIES) {
+          evictStalePowBuckets(cutoff);
+        }
+        bucket = { timestamps: [], head: 0 };
         invalidPowBuckets.set(developerId, bucket);
       }
-      bucket.push(now);
-      pruneWindow(bucket, cutoff);
+      bucket.timestamps.push(now);
+      pruneBucket(bucket, cutoff);
+      const count = bucket.timestamps.length - bucket.head;
 
-      if (bucket.length >= 50) {
+      if (count >= 50) {
         return await db.recordAbuseFlagIfNew({
           developerId,
           siteId,
           flagType: 'invalid_pow_flood',
           severity: 'high',
           evidence: {
-            attempts15m: bucket.length,
+            attempts15m: count,
             windowMinutes: 15,
             reason: 'High rate of invalid PoW or malformed gateway attempts'
           }
@@ -49,8 +83,13 @@ function createAbuseDetectionService({ db }) {
     if (!developerId || !siteId || !db?.recordAbuseFlagIfNew || !db?.getRecentVerificationStats) return null;
     try {
       if (!force) {
-        const nextCount = (anomalyCheckCounter.get(siteId) || 0) + 1;
-        anomalyCheckCounter.set(siteId, nextCount);
+        const now = Date.now();
+        const existing = anomalyCheckCounter.get(siteId);
+        if (!existing && anomalyCheckCounter.size >= MAX_BUCKET_ENTRIES) {
+          evictStaleAnomalyCounters(now);
+        }
+        const nextCount = (existing ? existing.count : 0) + 1;
+        anomalyCheckCounter.set(siteId, { count: nextCount, updatedAt: now });
         if (nextCount % 20 !== 0) return null;
       }
 

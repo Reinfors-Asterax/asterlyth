@@ -51,6 +51,36 @@ function createMysqlAdapter(opts) {
     await pool.query(sql);
   }
 
+  async function withTransaction(fn) {
+    const conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const tx = {
+      dialect: 'mysql',
+      async queryAll(sql, params = []) {
+        const [rows] = await conn.execute(sql, params);
+        return rows;
+      },
+      async queryOne(sql, params = []) {
+        const [rows] = await conn.execute(sql, params);
+        return rows[0] || null;
+      },
+      async execute(sql, params = []) {
+        const [result] = await conn.execute(sql, params);
+        return { insertId: result.insertId, affectedRows: result.affectedRows };
+      }
+    };
+    try {
+      const result = await fn(tx);
+      await conn.commit();
+      return result;
+    } catch (err) {
+      await conn.rollback().catch(() => {});
+      throw err;
+    } finally {
+      conn.release();
+    }
+  }
+
   async function close() {
     if (pool) await pool.end();
   }
@@ -62,6 +92,7 @@ function createMysqlAdapter(opts) {
     queryOne,
     execute,
     exec,
+    withTransaction,
     close
   };
 }

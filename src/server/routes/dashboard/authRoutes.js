@@ -29,7 +29,9 @@ function createAuthMiddlewareAndRouter({
   const router = express.Router();
   const sessionKey = deriveDashboardKey(masterSecret, 'session-cookie');
   const authPowKey = deriveDashboardKey(masterSecret, 'auth-pow');
-  const usedAuthChallenges = new Set();
+  const usedAuthChallenges = new Map();
+  const MAX_USED_AUTH_CHALLENGES = 20_000;
+  const SELF_VERIFY_CACHE_TTL_MS = 5 * 60_000;
 
   function shouldUseSecureCookie(req) {
     if (req.secure) return true;
@@ -59,27 +61,27 @@ function createAuthMiddlewareAndRouter({
     }
   }
 
-  let cachedSelfVerifyProject = null;
+  let cachedSelfVerifyProject = { value: null, expiresAt: 0 };
 
   async function ensureSelfVerifyProject() {
-    if (cachedSelfVerifyProject) return cachedSelfVerifyProject;
+    if (cachedSelfVerifyProject.value && Date.now() < cachedSelfVerifyProject.expiresAt) {
+      return cachedSelfVerifyProject.value;
+    }
+    const cacheProject = (project) => {
+      cachedSelfVerifyProject = { value: project, expiresAt: Date.now() + SELF_VERIFY_CACHE_TTL_MS };
+      return project;
+    };
     const envSiteKey = String(process.env.ASTGAT_SELF_SITE_KEY || '').trim();
     if (envSiteKey && typeof db.findApiKeyBySiteKey === 'function') {
       const found = await db.findApiKeyBySiteKey(envSiteKey);
-      if (found) {
-        cachedSelfVerifyProject = found;
-        return found;
-      }
+      if (found) return cacheProject(found);
     }
     if (typeof db.queryOne === 'function') {
       const existing = await db.queryOne(
-        'SELECT id, site_key AS siteKey, api_key AS apiKey, status FROM api_keys WHERE developer_id IS NULL AND site_name = ? LIMIT 1',
+        'SELECT id, site_key AS siteKey, status FROM api_keys WHERE developer_id IS NULL AND site_name = ? LIMIT 1',
         ['__astgat_auth__']
       );
-      if (existing && existing.siteKey) {
-        cachedSelfVerifyProject = existing;
-        return existing;
-      }
+      if (existing && existing.siteKey) return cacheProject(existing);
     }
     if (typeof db.createApiKey === 'function') {
       const created = await db.createApiKey({
@@ -93,8 +95,7 @@ function createAuthMiddlewareAndRouter({
           retentionDays: 7
         }
       });
-      cachedSelfVerifyProject = created;
-      return created;
+      return cacheProject(created);
     }
     return null;
   }
@@ -200,7 +201,8 @@ function createAuthMiddlewareAndRouter({
       return res.status(403).json({ success: false, code: 'POW_INVALID', error: 'Invalid security challenge solution.' });
     }
 
-    if (usedAuthChallenges.has(parsed.jti)) {
+    const existingExp = usedAuthChallenges.get(parsed.jti);
+    if (existingExp && existingExp > Date.now()) {
       return res.status(403).json({ success: false, code: 'POW_REPLAY', error: 'Security challenge already used.' });
     }
     if (typeof db.claimOneTimeToken === 'function') {
@@ -209,8 +211,19 @@ function createAuthMiddlewareAndRouter({
         return res.status(403).json({ success: false, code: 'POW_REPLAY', error: 'Security challenge already used.' });
       }
     }
-    usedAuthChallenges.add(parsed.jti);
-    if (usedAuthChallenges.size > 20_000) usedAuthChallenges.clear();
+    const now = Date.now();
+    if (usedAuthChallenges.has(parsed.jti)) {
+      usedAuthChallenges.delete(parsed.jti);
+    } else if (usedAuthChallenges.size >= MAX_USED_AUTH_CHALLENGES) {
+      for (const [k, exp] of usedAuthChallenges.entries()) {
+        if (exp <= now) usedAuthChallenges.delete(k);
+        if (usedAuthChallenges.size < MAX_USED_AUTH_CHALLENGES) break;
+      }
+      while (usedAuthChallenges.size >= MAX_USED_AUTH_CHALLENGES) {
+        usedAuthChallenges.delete(usedAuthChallenges.keys().next().value);
+      }
+    }
+    usedAuthChallenges.set(parsed.jti, Number(parsed.exp));
 
     return next();
   }
@@ -465,6 +478,11 @@ function createAuthMiddlewareAndRouter({
     if (!developer) {
       return res.status(400).json({ success: false, error: 'Reset link is invalid or has expired.' });
     }
+    if (developer.deleteScheduledAt && Date.parse(developer.deleteScheduledAt) <= Date.now()) {
+      await db.permanentlyDeleteDeveloper(developer.id).catch(() => {});
+      res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+      return res.status(400).json({ success: false, error: 'Reset link is invalid or has expired.' });
+    }
     if (developer.status === 'suspended') {
       res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
       return res.status(403).json({
@@ -485,6 +503,15 @@ function createAuthMiddlewareAndRouter({
     }
     const developer = await db.verifyDeveloperEmailToken(token);
     if (!developer) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_VERIFICATION_TOKEN',
+        error: 'Verification link is invalid or has expired.'
+      });
+    }
+    if (developer.deleteScheduledAt && Date.parse(developer.deleteScheduledAt) <= Date.now()) {
+      await db.permanentlyDeleteDeveloper(developer.id).catch(() => {});
+      res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
       return res.status(400).json({
         success: false,
         code: 'INVALID_VERIFICATION_TOKEN',

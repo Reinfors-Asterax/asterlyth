@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 
 const { ADMIN_COOKIE_NAME, deriveAdminKey, hashAdminSecret } = require('../adminSession');
 const { resolveEnforcementReason } = require('../../config/enforcementReasons');
+const { createCsrfGuard } = require('./dashboard/shared');
 
 function createAdminRouter({
   db,
@@ -10,7 +11,8 @@ function createAdminRouter({
   mailer = null,
   adminSecret = '',
   sessionSecret = '',
-  cookiePath = '/'
+  cookiePath = '/',
+  isProduction = String(process.env.NODE_ENV || '').toLowerCase() === 'production'
 }) {
   const router = express.Router();
   const cleanAdminSecret = String(adminSecret || '').trim();
@@ -25,27 +27,7 @@ function createAdminRouter({
   });
 
   // CSRF check on mutating requests
-  router.use((req, res, next) => {
-    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-    const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
-    if (fetchSite === 'cross-site') {
-      return res.status(403).json({ success: false, error: 'Cross-site request blocked.' });
-    }
-    const originHeader = String(req.headers.origin || '').trim();
-    if (originHeader) {
-      try {
-        const originHost = new URL(originHeader).host.toLowerCase();
-        const requestHost = String(req.get('host') || '').split(',')[0].trim().toLowerCase();
-        const configuredHost = getBaseUrl ? new URL(getBaseUrl(req)).host.toLowerCase() : '';
-        if (originHost !== requestHost && (!configuredHost || originHost !== configuredHost)) {
-          return res.status(403).json({ success: false, error: 'Invalid request origin.' });
-        }
-      } catch {
-        return res.status(403).json({ success: false, error: 'Invalid request origin.' });
-      }
-    }
-    return next();
-  });
+  router.use(createCsrfGuard({ getBaseUrl, isProduction }));
 
   function verifyAdminCookie(raw) {
     if (!raw || typeof raw !== 'string') return false;

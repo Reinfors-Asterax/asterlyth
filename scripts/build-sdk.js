@@ -12,10 +12,12 @@ const config = loadConfig();
 const rootDir = path.resolve(__dirname, '..');
 const entryFile = path.join(rootDir, 'src', 'sdk', 'asterlyth.js');
 const outDir = path.join(rootDir, 'public', 'sdk');
-const outFile = path.join(outDir, 'asterlyth.js');
+const SIGNAL_VERSIONS = { real: '2', decoy: '2d' };
 
-async function buildSdk() {
+async function buildBundle(fileName, signalVersion) {
+  const outFile = path.join(outDir, fileName);
   const result = await esbuild.build({
+    define: { __ASTERLYTH_SIGNAL_VERSION__: JSON.stringify(signalVersion) },
     entryPoints: [entryFile],
     bundle: true,
     minify: true,
@@ -35,6 +37,11 @@ async function buildSdk() {
     stringArrayEncoding: ['rc4'],
     stringArrayRotate: true,
     stringArrayShuffle: true,
+    stringArrayCallsTransform: true,
+    stringArrayCallsTransformThreshold: 0.5,
+    splitStrings: true,
+    splitStringsChunkLength: 8,
+    numbersToExpressions: true,
     controlFlowFlattening: true,
     controlFlowFlatteningThreshold: 0.35,
     domainLock: config.sdkDomainLock,
@@ -45,9 +52,17 @@ async function buildSdk() {
 
   const code = obfuscated.getObfuscatedCode();
   fs.mkdirSync(outDir, { recursive: true });
-  fs.writeFileSync(outFile, code, 'utf8');
+  const tmpFile = path.join(outDir, `${fileName}.tmp.${process.pid}`);
+  fs.writeFileSync(tmpFile, code, 'utf8');
+  fs.renameSync(tmpFile, outFile);
   const sizeKb = (Buffer.byteLength(code, 'utf8') / 1024).toFixed(1);
-  console.log(`[ASTERLYTH] Built polymorphic SDK (seed=${seed}, domainLock=${config.sdkDomainLock.length}) -> public/sdk/asterlyth.js (${sizeKb} KB)`);
+  console.log(`[ASTERLYTH] Built polymorphic SDK (seed=${seed}, domainLock=${config.sdkDomainLock.length}) -> public/sdk/${fileName} (${sizeKb} KB)`);
+}
+
+async function buildSdk() {
+  const mode = String(process.env.SDK_BUILD_MODE || 'all').toLowerCase();
+  if (mode !== 'decoy') await buildBundle('asterlyth.js', SIGNAL_VERSIONS.real);
+  if (mode !== 'real') await buildBundle('asterlyth-decoy.js', SIGNAL_VERSIONS.decoy);
 }
 
 buildSdk().catch(err => {

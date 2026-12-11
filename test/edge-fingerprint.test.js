@@ -449,7 +449,7 @@ test('Gateway integration handles valid, invalid/spoofed, and missing x-edge-aut
       'x-edge-ja4h': 'po20nn08enus_112233445566_000000000000_000000000000'
     }, 'user_proto_fetch_dc', '5');
     assert.equal(protoAndFetchOutcome.success, true);
-    assert.equal(protoAndFetchOutcome.result.riskScore, 55);
+    assert.equal(protoAndFetchOutcome.result.riskScore, 59);
     assert.equal(protoAndFetchOutcome.result.status, 'review');
     assert.ok(protoAndFetchOutcome.result.reasons.includes('edge_proto_mismatch'));
     assert.ok(protoAndFetchOutcome.result.reasons.includes('edge_ja4h_missing_fetch_metadata'));
@@ -486,7 +486,8 @@ test('Gateway integration handles valid, invalid/spoofed, and missing x-edge-aut
       'x-edge-as-org': 'Amazon.com, Inc.',
       'x-edge-country': 'US',
       'x-edge-tcp-rtt': '10',
-      'x-edge-ja4h': 'spoofed'
+      'x-edge-ja4h': 'spoofed',
+      'sec-fetch-dest': 'empty'
     }, 'user_spoofed_edge', '3');
     assert.equal(spoofedOutcome.success, true);
     assert.equal(spoofedOutcome.result.edgeFingerprint, null);
@@ -505,7 +506,8 @@ test('Gateway integration handles valid, invalid/spoofed, and missing x-edge-aut
       'x-edge-http-proto': 'HTTP/1.1',
       'x-edge-client-ip': '198.51.100.100',
       'x-edge-asn': 'AS24940',
-      'x-edge-country': 'DE'
+      'x-edge-country': 'DE',
+      'sec-fetch-dest': 'empty'
     }, 'user_missing_edge', '4');
     assert.equal(missingOutcome.success, true);
     assert.equal(missingOutcome.result.edgeFingerprint, null);

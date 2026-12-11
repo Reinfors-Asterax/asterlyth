@@ -12,8 +12,9 @@ const observeMode = require('./011_observe_mode');
 const perfIndexes = require('./012_perf_indexes');
 const projectApiKeys = require('./013_project_api_keys');
 const verificationsCountryCode = require('./014_verifications_country_code');
+const apiKeyHashing = require('./015_api_key_hashing');
 
-const MIGRATIONS = [initialSchema, fingerprintSubhashes, subnetVelocity, keyRevocationGuard, webhookDeliveries, hotPathIndexes, adminAbuseFlags, developerEmailVerification, teamsAndScopedKeys, platformAllowlist, observeMode, perfIndexes, projectApiKeys, verificationsCountryCode];
+const MIGRATIONS = [initialSchema, fingerprintSubhashes, subnetVelocity, keyRevocationGuard, webhookDeliveries, hotPathIndexes, adminAbuseFlags, developerEmailVerification, teamsAndScopedKeys, platformAllowlist, observeMode, perfIndexes, projectApiKeys, verificationsCountryCode, apiKeyHashing];
 
 async function runMigrations(adapter) {
   await adapter.exec(`
@@ -30,8 +31,11 @@ async function runMigrations(adapter) {
   for (const migration of MIGRATIONS) {
     if (applied.has(migration.version)) continue;
     await migration.up(adapter);
+    const insertSql = adapter.dialect === 'mysql'
+      ? 'INSERT IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)'
+      : 'INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)';
     await adapter.execute(
-      'INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)',
+      insertSql,
       [migration.version, migration.name, new Date().toISOString()]
     );
   }

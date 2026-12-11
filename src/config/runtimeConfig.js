@@ -109,6 +109,10 @@ function loadConfig() {
     console.warn('[ASTERLYTH] CRON_SECRET is not set in production; cron endpoints will be disabled.');
   }
   const edgeFingerprintSecret = String(process.env.EDGE_FINGERPRINT_SECRET || '').trim();
+  const rateLimitStore = String(process.env.RATE_LIMIT_STORE || 'auto').trim().toLowerCase();
+  if (!['auto', 'memory', 'db'].includes(rateLimitStore)) {
+    throw new Error('RATE_LIMIT_STORE must be auto, memory, or db.');
+  }
   const sdkDomainLock = String(process.env.SDK_DOMAIN_LOCK || '')
     .split(',')
     .map(d => d.trim())
@@ -144,6 +148,7 @@ function loadConfig() {
     asteraxIpApiKey: String(process.env.ASTERAX_IP_API_KEY || '').trim(),
     cronSecret,
     edgeFingerprintSecret,
+    rateLimitStore,
     sdkDomainLock
   });
 }

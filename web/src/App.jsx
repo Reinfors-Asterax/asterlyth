@@ -26,7 +26,7 @@ export default function App() {
   const { theme, toggleTheme } = useColorScheme();
   const { lang, setLang } = useLanguage();
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
-  const d = useDashboard();
+  const d = useDashboard({ tab });
 
   const { barSeries, riskSeries, riskLabels, threatSeries } = useMemo(() => {
     if (d.analytics.length > 0) {

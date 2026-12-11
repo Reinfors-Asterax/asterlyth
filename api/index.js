@@ -35,10 +35,12 @@ function getRuntime() {
     adminPortalPath: config.adminPortalPath,
     sessionSecret: config.sessionSecret,
     resendApiKey: config.resendApiKey,
+    brevoApiKey: config.brevoApiKey,
     emailFrom: config.emailFrom,
     allowRegistration: config.allowRegistration,
     cronSecret: config.cronSecret,
-    edgeFingerprintSecret: config.edgeFingerprintSecret
+    edgeFingerprintSecret: config.edgeFingerprintSecret,
+    rateLimitStore: config.rateLimitStore
   });
 
   cachedApp = app;

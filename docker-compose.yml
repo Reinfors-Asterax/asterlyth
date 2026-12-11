@@ -1,0 +1,31 @@
+services:
+  asterlyth:
+    build: .
+    container_name: asterlyth
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      - ./data:/app/data
+
+  mariadb:
+    image: mariadb:11
+    container_name: asterlyth-mariadb
+    restart: unless-stopped
+    profiles:
+      - mariadb
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_PASSWORD:-changeme}
+      MARIADB_DATABASE: ${DB_NAME:-asterlyth}
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mariadb_data:

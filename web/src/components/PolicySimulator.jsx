@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Calculator, CheckCircle2, History, ShieldAlert, Sparkles, XCircle } from 'lucide-react';
-import { WEIGHT_GROUPS } from '../lib/api';
+import { WEIGHT_GROUPS, api } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
 
 const ALL_SIGNALS = WEIGHT_GROUPS.flatMap(g => g.items);
@@ -311,17 +311,14 @@ export function PolicySimulator({
     setReplayLoading(true);
     setReplayError('');
     try {
-      const res = await fetch(`/api/dashboard/projects/${activeProjectId}/replay-24h`, {
+      const data = await api(`/api/dashboard/projects/${activeProjectId}/replay-24h`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({
           reviewThreshold,
           blockThreshold
         })
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         throw new Error(data.error || t.replay24h.error);
       }
       setReplayResult(data);

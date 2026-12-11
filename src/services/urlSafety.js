@@ -92,8 +92,15 @@ async function assertPublicWebhookDestination(rawUrl) {
       : { ok: true, url: syntax.url, resolvedIp: host, family: net.isIP(host) };
   }
 
+  let timer;
   try {
-    const records = await dns.lookup(host, { all: true, verbatim: true });
+    const lookupPromise = dns.lookup(host, { all: true, verbatim: true });
+    lookupPromise.catch(() => {});
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('DNS lookup timed out')), 3000);
+      if (typeof timer.unref === 'function') timer.unref();
+    });
+    const records = await Promise.race([lookupPromise, timeoutPromise]);
     if (!records.length || records.some(r => isBlockedIp(r.address))) {
       return { ok: false, error: 'Webhook hostname resolved to a private or blocked IP address.' };
     }
@@ -106,6 +113,8 @@ async function assertPublicWebhookDestination(rawUrl) {
     };
   } catch {
     return { ok: false, error: 'Could not resolve webhook hostname.' };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

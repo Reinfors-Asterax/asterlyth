@@ -12,14 +12,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap"
     />
-    <script>
-      try {
-        var s = localStorage.getItem('color-scheme');
-        if (s === 'light' || s === 'dark') {
-          document.querySelector('meta[name="color-scheme"]').content = s;
-        }
-      } catch {}
-    </script>
+    <script src="/theme-init.js"></script>
     <title>ASTERLYTH — Operations Portal</title>
   </head>
   <body class="bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2] antialiased transition-colors duration-150">

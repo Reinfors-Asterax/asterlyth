@@ -20,13 +20,16 @@ class AsterlythClient {
       'Content-Type': 'application/json'
     };
 
+    const normalizedMethod = String(method || 'GET').toUpperCase();
+    const isIdempotent = ['GET', 'HEAD', 'OPTIONS'].includes(normalizedMethod);
+    const maxAttempts = isIdempotent ? 1 + this.maxRetries : 1;
     const retryable = new Set([429, 502, 503, 504]);
     let attempt = 0;
     while (true) {
       attempt += 1;
       try {
         const res = await fetch(`${this.baseUrl}${endpoint}`, {
-          method,
+          method: normalizedMethod,
           headers,
           body: body ? JSON.stringify(body) : undefined,
           signal: AbortSignal.timeout(this.timeoutMs)
@@ -34,7 +37,7 @@ class AsterlythClient {
 
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          if (retryable.has(res.status) && attempt <= this.maxRetries) {
+          if (isIdempotent && retryable.has(res.status) && attempt < maxAttempts) {
             const retryAfterSec = Number(res.headers.get('retry-after'));
             const delayMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0
               ? Math.min(5000, retryAfterSec * 1000)
@@ -49,7 +52,7 @@ class AsterlythClient {
         }
         return data;
       } catch (err) {
-        if (err?.status !== undefined || attempt > this.maxRetries) throw err;
+        if (!isIdempotent || err?.status !== undefined || attempt >= maxAttempts) throw err;
         await new Promise(resolve => setTimeout(resolve, Math.min(5000, 250 * (2 ** (attempt - 1)))));
       }
     }
@@ -86,10 +89,25 @@ class AsterlythClient {
 
   /**
    * Verify and consume a one-time verificationToken received from the client SDK.
-   * @param {string} token
+   * @param {string | { token: string, userId?: string }} tokenOrOptions
+   * @param {string | { userId?: string }} [userIdOrOptions]
    */
-  verifyToken(token) {
-    return this._request('POST', '/api/v1/verify/token', { token });
+  verifyToken(tokenOrOptions, userIdOrOptions) {
+    let token = tokenOrOptions;
+    let userId;
+    if (tokenOrOptions && typeof tokenOrOptions === 'object') {
+      token = tokenOrOptions.token;
+      userId = tokenOrOptions.userId;
+    } else if (typeof userIdOrOptions === 'string') {
+      userId = userIdOrOptions;
+    } else if (userIdOrOptions && typeof userIdOrOptions === 'object') {
+      userId = userIdOrOptions.userId;
+    }
+    const payload = { token };
+    if (userId !== undefined && userId !== null && userId !== '') {
+      payload.userId = userId;
+    }
+    return this._request('POST', '/api/v1/verify/token', payload);
   }
 
   /**

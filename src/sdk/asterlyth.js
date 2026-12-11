@@ -336,12 +336,21 @@
       const isNative = fn => typeof fn === 'function' && /\[native code\]/.test(cleanToString.call(fn));
       const glPrototype = window.WebGLRenderingContext?.prototype;
       const hardwareGetter = Object.getOwnPropertyDescriptor(window.Navigator?.prototype || {}, 'hardwareConcurrency')?.get;
+      const platformGetter = Object.getOwnPropertyDescriptor(window.Navigator?.prototype || {}, 'platform')?.get;
+      const canvasToDataUrl = window.HTMLCanvasElement?.prototype?.toDataURL;
+      const docCreateElement = window.Document?.prototype?.createElement;
       const wasmCompile = cleanWindow.WebAssembly?.compile;
 
       if (glPrototype?.getParameter && !isNative(glPrototype.getParameter)) reasons.push('webgl_get_parameter');
       if (hardwareGetter && !isNative(hardwareGetter)) reasons.push('hardware_concurrency');
+      if (platformGetter && !isNative(platformGetter)) reasons.push('navigator_platform');
+      if (canvasToDataUrl && !isNative(canvasToDataUrl)) reasons.push('canvas_to_data_url');
+      if (docCreateElement && !isNative(docCreateElement)) reasons.push('document_create_element');
       if (!isNative(Function.prototype.toString)) reasons.push('function_to_string');
       if (wasmCompile && !isNative(wasmCompile)) reasons.push('wasm_compile');
+      if (/Chrome\/|Edg\//i.test(navigator.userAgent || '') && !/Android|Mobile|iPhone|iPad/i.test(navigator.userAgent || '') && typeof window.chrome === 'undefined') {
+        reasons.push('missing_window_chrome');
+      }
       if (Object.prototype.hasOwnProperty.call(navigator, 'hardwareConcurrency')) reasons.push('hardware_concurrency_override');
       if (Object.prototype.hasOwnProperty.call(glPrototype || {}, 'getParameter') &&
         Object.getOwnPropertyDescriptor(glPrototype, 'getParameter')?.writable === false) reasons.push('webgl_descriptor');
@@ -432,7 +441,7 @@
       s14: runtime.wasmState,
       s15: runtime.fontProfile,
       s16: runtime.timingJitter.toFixed(4),
-      s17: '2',
+      s17: typeof __ASTERLYTH_SIGNAL_VERSION__ !== 'undefined' ? __ASTERLYTH_SIGNAL_VERSION__ : '2',
       s18: await digest(env),
       s19: timezone,
       s20: tzOffset,
@@ -440,7 +449,9 @@
       s22: integrityState,
       s23: await digest(`${nonce}|${integrityState}`),
       s24: '',
-      s25: mobileHardware(gpu) ? '1' : '0'
+      s25: mobileHardware(gpu) ? '1' : '0',
+      s26: String(navigator.language || '').slice(0, 32),
+      s27: Number.isFinite(Number(navigator.maxTouchPoints)) ? Math.max(0, Math.min(255, Number(navigator.maxTouchPoints))) : 0
     };
   }
 
@@ -499,6 +510,7 @@
     scrollCount: 0,
     touchCount: 0,
     keyCount: 0,
+    untrustedEvents: 0,
     lastPointer: null,
     lastVec: null,
     lastKeyTs: null,
@@ -507,7 +519,15 @@
   };
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const recordUntrusted = (e) => {
+      if (e && e.isTrusted === false) {
+        if (behaviorState.untrustedEvents < 10000) behaviorState.untrustedEvents += 1;
+        return true;
+      }
+      return false;
+    };
     const onPointerMove = (e) => {
+      if (recordUntrusted(e)) return;
       if (behaviorState.pointerMoves < 10000) behaviorState.pointerMoves += 1;
       const x = typeof e.clientX === 'number' ? e.clientX : 0;
       const y = typeof e.clientY === 'number' ? e.clientY : 0;
@@ -531,7 +551,8 @@
         behaviorState.lastPointer = { x, y };
       }
     };
-    const onKeyDown = () => {
+    const onKeyDown = (e) => {
+      if (recordUntrusted(e)) return;
       const now = Date.now();
       if (behaviorState.lastKeyTs !== null) {
         const dt = Math.min(10000, Math.max(0, now - behaviorState.lastKeyTs));
@@ -544,8 +565,14 @@
       }
       behaviorState.lastKeyTs = now;
     };
-    const onScroll = () => { if (behaviorState.scrollCount < 10000) behaviorState.scrollCount += 1; };
-    const onTouch = () => { if (behaviorState.touchCount < 10000) behaviorState.touchCount += 1; };
+    const onScroll = (e) => {
+      if (recordUntrusted(e)) return;
+      if (behaviorState.scrollCount < 10000) behaviorState.scrollCount += 1;
+    };
+    const onTouch = (e) => {
+      if (recordUntrusted(e)) return;
+      if (behaviorState.touchCount < 10000) behaviorState.touchCount += 1;
+    };
 
     document.addEventListener('pointermove', onPointerMove, { passive: true });
     document.addEventListener('keydown', onKeyDown, { passive: true });
@@ -564,7 +591,8 @@
       b3: variance,
       b4: behaviorState.scrollCount,
       b5: behaviorState.touchCount,
-      b6: Math.max(0, Date.now() - PAGE_LOAD_TS)
+      b6: Math.max(0, Date.now() - PAGE_LOAD_TS),
+      b7: behaviorState.untrustedEvents
     };
   }
 

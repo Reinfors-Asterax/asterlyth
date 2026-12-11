@@ -205,7 +205,9 @@ test('Safari Strict native noise stays well below reviewThreshold', () => {
     userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'
   });
   assert.equal(result.valid, true);
-  assert.equal(result.riskScore, 10);
+  assert.equal(result.riskScore, 0);
+  assert.ok(result.riskSignals.some(s => s.code === 'canvas_randomized' && s.points === 0));
+  assert.ok(result.riskSignals.some(s => s.code === 'audio_randomized' && s.points === 0));
 });
 
 test('Indonesian CGNAT same-model mobile on shared /24 subnet caps at 50', () => {

@@ -1,7 +1,18 @@
 const crypto = require('node:crypto');
-const { generateApiKey, generateSiteKey, generateWebhookSecret, parseApiKeyScopes, formatApiKeyRow } = require('../utils');
+const {
+  generateApiKey,
+  generateSiteKey,
+  generateWebhookSecret,
+  hashApiKey,
+  extractApiKeyHint,
+  maskApiKey,
+  parseApiKeyScopes,
+  formatApiKeyRow
+} = require('../utils');
 
 const VALID_MEMBER_ROLES = ['owner', 'developer', 'viewer'];
+const LAST_USED_THROTTLE_MS = 5 * 60 * 1000;
+const MAX_LAST_USED_ENTRIES = 2000;
 
 function createApiKeysRepo(db) {
   const KEY_CACHE_TTL_MS = 15000;
@@ -13,6 +24,7 @@ function createApiKeysRepo(db) {
   const analyticsCache = new Map();
   const statsCache = new Map();
   const roleCache = new Map();
+  const subKeyLastUsedWrite = new Map();
 
   function getCached(cache, key) {
     const entry = cache.get(key);
@@ -75,6 +87,9 @@ function createApiKeysRepo(db) {
   async function createApiKey({ siteName, webhookUrl = null, settings = {}, developerId = null, scopes = ['*'] }) {
     const id = crypto.randomUUID();
     const apiKey = generateApiKey();
+    const keyHash = hashApiKey(apiKey);
+    const keyHint = extractApiKeyHint(apiKey);
+    const storedSentinel = `hashed:${keyHash.slice(0, 32)}`;
     const siteKey = generateSiteKey();
     const webhookSecret = generateWebhookSecret();
     const createdAt = new Date().toISOString();
@@ -82,8 +97,8 @@ function createApiKeysRepo(db) {
     const policyMode = settings?.policyMode === 'observe' ? 'observe' : 'enforce';
 
     await db.execute(
-      'INSERT INTO api_keys (id, developer_id, site_name, api_key, site_key, webhook_url, webhook_secret, settings_json, policy_mode, scopes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [id, developerId || null, String(siteName).trim(), apiKey, siteKey, webhookUrl || null, webhookSecret, JSON.stringify(settings || {}), policyMode, JSON.stringify(normalizedScopes), 'active', createdAt]
+      'INSERT INTO api_keys (id, developer_id, site_name, api_key, key_hash, key_hint, site_key, webhook_url, webhook_secret, settings_json, policy_mode, scopes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, developerId || null, String(siteName).trim(), storedSentinel, keyHash, keyHint, siteKey, webhookUrl || null, webhookSecret, JSON.stringify(settings || {}), policyMode, JSON.stringify(normalizedScopes), 'active', createdAt]
     );
 
     return {
@@ -106,49 +121,67 @@ function createApiKeysRepo(db) {
   async function findApiKey(rawKey) {
     if (!rawKey || typeof rawKey !== 'string') return null;
     const cleanKey = rawKey.trim();
-    const cached = getCached(apiKeyCache, cleanKey);
+    if (!cleanKey) return null;
+    const keyHash = hashApiKey(cleanKey);
+    const cached = getCached(apiKeyCache, keyHash);
     if (cached !== undefined) return cached;
     const row = await db.queryOne(
       `SELECT k.*
        FROM api_keys k
        LEFT JOIN developers d ON d.id = k.developer_id
-       WHERE k.api_key = ?
+       WHERE (k.key_hash = ? OR (k.key_hash IS NULL AND k.api_key = ?))
          AND k.status = 'active'
          AND (d.id IS NULL OR COALESCE(d.status, 'active') = 'active')`,
-      [cleanKey]
+      [keyHash, cleanKey]
     );
-    if (row && row.api_key) {
-      const left = Buffer.from(String(row.api_key));
-      const right = Buffer.from(cleanKey);
-      if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
+    if (row) {
+      const matched = row.key_hash
+        ? (Buffer.from(String(row.key_hash)).length === Buffer.from(keyHash).length &&
+           crypto.timingSafeEqual(Buffer.from(String(row.key_hash)), Buffer.from(keyHash)))
+        : (Boolean(row.api_key) &&
+           Buffer.from(String(row.api_key)).length === Buffer.from(cleanKey).length &&
+           crypto.timingSafeEqual(Buffer.from(String(row.api_key)), Buffer.from(cleanKey)));
+      if (!matched) return null;
       const formatted = formatApiKeyRow(row);
-      setCached(apiKeyCache, cleanKey, formatted);
+      setCached(apiKeyCache, keyHash, formatted);
       return formatted;
     }
 
     const sub = await db.queryOne(
-      `SELECT pk.id AS sub_id, pk.api_key AS sub_api_key, pk.scopes AS sub_scopes, k.*
+      `SELECT pk.id AS sub_id, pk.api_key AS sub_api_key, pk.key_hash AS sub_key_hash, pk.scopes AS sub_scopes, k.*
        FROM project_api_keys pk
        JOIN api_keys k ON k.id = pk.project_id
        LEFT JOIN developers d ON d.id = k.developer_id
-       WHERE pk.api_key = ?
+       WHERE (pk.key_hash = ? OR (pk.key_hash IS NULL AND pk.api_key = ?))
          AND pk.status = 'active'
          AND k.status = 'active'
          AND (d.id IS NULL OR COALESCE(d.status, 'active') = 'active')`,
-      [cleanKey]
+      [keyHash, cleanKey]
     );
-    if (!sub || !sub.sub_api_key) return null;
-    const subLeft = Buffer.from(String(sub.sub_api_key));
-    const subRight = Buffer.from(cleanKey);
-    if (subLeft.length !== subRight.length || !crypto.timingSafeEqual(subLeft, subRight)) return null;
+    if (!sub) return null;
+    const subMatched = sub.sub_key_hash
+      ? (Buffer.from(String(sub.sub_key_hash)).length === Buffer.from(keyHash).length &&
+         crypto.timingSafeEqual(Buffer.from(String(sub.sub_key_hash)), Buffer.from(keyHash)))
+      : (Boolean(sub.sub_api_key) &&
+         Buffer.from(String(sub.sub_api_key)).length === Buffer.from(cleanKey).length &&
+         crypto.timingSafeEqual(Buffer.from(String(sub.sub_api_key)), Buffer.from(cleanKey)));
+    if (!subMatched) return null;
 
-    void db.execute('UPDATE project_api_keys SET last_used_at = ? WHERE id = ?', [new Date().toISOString(), sub.sub_id]).catch(() => {});
+    const nowMs = Date.now();
+    const lastWrite = subKeyLastUsedWrite.get(sub.sub_id) || 0;
+    if (nowMs - lastWrite >= LAST_USED_THROTTLE_MS) {
+      if (!subKeyLastUsedWrite.has(sub.sub_id) && subKeyLastUsedWrite.size >= MAX_LAST_USED_ENTRIES) {
+        subKeyLastUsedWrite.delete(subKeyLastUsedWrite.keys().next().value);
+      }
+      subKeyLastUsedWrite.set(sub.sub_id, nowMs);
+      void db.execute('UPDATE project_api_keys SET last_used_at = ? WHERE id = ?', [new Date(nowMs).toISOString(), sub.sub_id]).catch(() => {});
+    }
     const formatted = {
       ...formatApiKeyRow(sub),
       scopes: parseApiKeyScopes(sub.sub_scopes),
       subKeyId: sub.sub_id
     };
-    setCached(apiKeyCache, cleanKey, formatted);
+    setCached(apiKeyCache, keyHash, formatted);
     return formatted;
   }
 
@@ -389,7 +422,13 @@ function createApiKeysRepo(db) {
     const existing = await db.queryOne('SELECT * FROM api_keys WHERE id = ?', [id]);
     if (!existing) return null;
     const nextKey = generateApiKey();
-    await db.execute('UPDATE api_keys SET api_key = ? WHERE id = ?', [nextKey, id]);
+    const keyHash = hashApiKey(nextKey);
+    const keyHint = extractApiKeyHint(nextKey);
+    const storedSentinel = `hashed:${keyHash.slice(0, 32)}`;
+    await db.execute(
+      'UPDATE api_keys SET api_key = ?, key_hash = ?, key_hint = ? WHERE id = ?',
+      [storedSentinel, keyHash, keyHint, id]
+    );
     invalidateApiKeyCache(id);
     const updated = await findApiKeyById(id);
     return updated ? { ...updated, apiKey: nextKey, role } : null;
@@ -412,12 +451,21 @@ function createApiKeysRepo(db) {
     if (role !== 'owner') return false;
     const existing = await db.queryOne('SELECT id FROM api_keys WHERE id = ?', [id]);
     if (!existing) return false;
-    await db.execute('DELETE FROM project_members WHERE project_id = ?', [id]);
-    await db.execute('DELETE FROM verifications WHERE site_id = ?', [id]);
-    await db.execute('DELETE FROM whitelists WHERE site_id = ?', [id]);
-    const res = await db.execute('DELETE FROM api_keys WHERE id = ?', [id]);
-    invalidateApiKeyCache(id);
-    return res.affectedRows > 0;
+    const deleted = await db.withTransaction(async tx => {
+      await tx.execute('DELETE FROM project_api_keys WHERE project_id = ?', [id]);
+      await tx.execute('DELETE FROM project_members WHERE project_id = ?', [id]);
+      await tx.execute('DELETE FROM project_invites WHERE project_id = ?', [id]);
+      await tx.execute('DELETE FROM webhook_deliveries WHERE api_key_id = ?', [id]);
+      await tx.execute('DELETE FROM verifications WHERE site_id = ?', [id]);
+      await tx.execute('DELETE FROM whitelists WHERE site_id = ?', [id]);
+      const res = await tx.execute('DELETE FROM api_keys WHERE id = ?', [id]);
+      return res.affectedRows > 0;
+    });
+    if (deleted) {
+      invalidateApiKeyCache(id);
+      invalidateSiteAnalyticsCache(id);
+    }
+    return deleted;
   }
 
   async function getDailyAnalytics(siteId, days = 7) {
@@ -574,11 +622,14 @@ function createApiKeysRepo(db) {
     }
     const id = `pk_${crypto.randomBytes(12).toString('hex')}`;
     const apiKey = generateApiKey();
+    const keyHash = hashApiKey(apiKey);
+    const keyHint = extractApiKeyHint(apiKey);
+    const storedSentinel = `hashed:${keyHash.slice(0, 32)}`;
     const normalizedScopes = parseApiKeyScopes(scopes);
     const createdAt = new Date().toISOString();
     await db.execute(
-      'INSERT INTO project_api_keys (id, project_id, name, api_key, scopes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, projectId, cleanName, apiKey, JSON.stringify(normalizedScopes), 'active', createdAt]
+      'INSERT INTO project_api_keys (id, project_id, name, api_key, key_hash, key_hint, scopes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, projectId, cleanName, storedSentinel, keyHash, keyHint, JSON.stringify(normalizedScopes), 'active', createdAt]
     );
     return {
       id,
@@ -594,7 +645,7 @@ function createApiKeysRepo(db) {
 
   async function listProjectSubKeys(projectId) {
     const rows = await db.queryAll(
-      `SELECT id, project_id, name, api_key, scopes, status, last_used_at, created_at
+      `SELECT id, project_id, name, api_key, key_hint, scopes, status, last_used_at, created_at
        FROM project_api_keys
        WHERE project_id = ?
        ORDER BY created_at DESC`,
@@ -604,7 +655,7 @@ function createApiKeysRepo(db) {
       id: r.id,
       projectId: r.project_id,
       name: r.name,
-      apiKeyMasked: r.api_key ? `${String(r.api_key).slice(0, 12)}...${String(r.api_key).slice(-4)}` : '',
+      apiKeyMasked: maskApiKey(r.api_key, r.key_hint),
       scopes: parseApiKeyScopes(r.scopes),
       status: r.status,
       lastUsedAt: r.last_used_at || null,
@@ -615,10 +666,15 @@ function createApiKeysRepo(db) {
   async function revokeProjectSubKey(projectId, developerId, keyId) {
     const role = await getProjectRole(projectId, developerId);
     if (role !== 'owner') return null;
-    const row = await db.queryOne('SELECT id, api_key FROM project_api_keys WHERE id = ? AND project_id = ?', [keyId, projectId]);
+    const row = await db.queryOne('SELECT id, api_key, key_hash FROM project_api_keys WHERE id = ? AND project_id = ?', [keyId, projectId]);
     if (!row) return false;
     await db.execute('UPDATE project_api_keys SET status = ? WHERE id = ? AND project_id = ?', ['revoked', keyId, projectId]);
-    if (row.api_key) apiKeyCache.delete(row.api_key);
+    subKeyLastUsedWrite.delete(keyId);
+    if (row.key_hash) apiKeyCache.delete(row.key_hash);
+    if (row.api_key) apiKeyCache.delete(hashApiKey(row.api_key));
+    for (const [k, entry] of apiKeyCache.entries()) {
+      if (entry.value?.subKeyId === keyId) apiKeyCache.delete(k);
+    }
     return true;
   }
 

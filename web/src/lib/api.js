@@ -137,13 +137,29 @@ export const WEIGHT_GROUPS = [
   }
 ];
 
+const DEFAULT_API_TIMEOUT_MS = 15_000;
+
 export async function api(url, options = {}) {
+  const { timeoutMs = DEFAULT_API_TIMEOUT_MS, signal: callerSignal, headers, ...restOptions } = options;
+  const timeoutSignal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+    ? AbortSignal.timeout(timeoutMs)
+    : undefined;
+  const signal = callerSignal && timeoutSignal && typeof AbortSignal.any === 'function'
+    ? AbortSignal.any([callerSignal, timeoutSignal])
+    : (callerSignal || timeoutSignal);
+
   const res = await fetch(url, {
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options
+    headers: { 'Content-Type': 'application/json', ...(headers || {}) },
+    ...restOptions,
+    ...(signal ? { signal } : {})
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Request failed');
+  if (!res.ok) {
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
   return data;
 }

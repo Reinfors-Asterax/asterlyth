@@ -27,6 +27,8 @@ const SIGNAL_KEY_MAP = {
   s23: 'integrity_hash',
   s24: 'webrtc_ip',
   s25: 'is_mobile',
+  s26: 'lang',
+  s27: 'max_touch_points',
   m0: 'siteKey',
   m1: 'userId',
   m2: 'blinded',
@@ -47,7 +49,8 @@ const BEHAVIOR_KEY_MAP = {
   b3: 'keystrokeVariance',
   b4: 'scrollCount',
   b5: 'touchCount',
-  b6: 'timeToVerifyMs'
+  b6: 'timeToVerifyMs',
+  b7: 'untrustedEvents'
 };
 
 function decodeTelemetryPayload(raw) {

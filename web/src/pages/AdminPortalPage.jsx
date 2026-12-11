@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   History,
   LogOut,
@@ -63,6 +63,9 @@ export default function AdminPortalPage() {
   const [allowlistEntries, setAllowlistEntries] = useState([]);
   const [loadingAllowlist, setLoadingAllowlist] = useState(false);
 
+  const devListAbortRef = useRef(null);
+  const abuseAbortRef = useRef(null);
+
   const showNotice = useCallback((type, text) => {
     setFeedback({ type, text });
   }, []);
@@ -75,23 +78,31 @@ export default function AdminPortalPage() {
   const loadDevelopers = useCallback(async (opts = {}) => {
     const q = opts.search !== undefined ? opts.search : search;
     const st = opts.status !== undefined ? opts.status : statusFilter;
+    devListAbortRef.current?.abort();
+    const controller = new AbortController();
+    devListAbortRef.current = controller;
     setLoadingList(true);
     try {
       const params = new URLSearchParams();
       if (q.trim()) params.set('search', q.trim());
       if (st && st !== 'all') params.set('status', st);
       params.set('limit', '100');
-      const data = await adminApiFetch(`/developers?${params.toString()}`);
+      const data = await adminApiFetch(`/developers?${params.toString()}`, {
+        signal: controller.signal
+      });
       setDevelopers(data.developers || []);
       setTotalDevelopers(Number(data.total || 0));
     } catch (err) {
+      if (err?.name === 'AbortError') return;
       if (err.status === 401) {
         setAuthenticated(false);
       } else {
         showNotice('error', err.message);
       }
     } finally {
-      setLoadingList(false);
+      if (devListAbortRef.current === controller) {
+        setLoadingList(false);
+      }
     }
   }, [search, statusFilter, showNotice]);
 
@@ -113,19 +124,27 @@ export default function AdminPortalPage() {
 
   const loadAbuseFlags = useCallback(async (statusOverride) => {
     const st = statusOverride !== undefined ? statusOverride : abuseStatusFilter;
+    abuseAbortRef.current?.abort();
+    const controller = new AbortController();
+    abuseAbortRef.current = controller;
     setLoadingAbuse(true);
     try {
-      const data = await adminApiFetch(`/abuse-flags?status=${encodeURIComponent(st)}&limit=100`);
+      const data = await adminApiFetch(`/abuse-flags?status=${encodeURIComponent(st)}&limit=100`, {
+        signal: controller.signal
+      });
       setAbuseFlags(data.flags || []);
       setOpenAbuseCount(Number(data.openCount || 0));
     } catch (err) {
+      if (err?.name === 'AbortError') return;
       if (err.status === 401) {
         setAuthenticated(false);
       } else {
         showNotice('error', err.message);
       }
     } finally {
-      setLoadingAbuse(false);
+      if (abuseAbortRef.current === controller) {
+        setLoadingAbuse(false);
+      }
     }
   }, [abuseStatusFilter, showNotice]);
 
@@ -256,6 +275,8 @@ export default function AdminPortalPage() {
       });
     return () => {
       active = false;
+      devListAbortRef.current?.abort();
+      abuseAbortRef.current?.abort();
     };
   }, []);
 

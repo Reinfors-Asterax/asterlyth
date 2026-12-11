@@ -4,19 +4,31 @@ export function getAdminApiBase() {
   return `${basePath}/api`;
 }
 
+const DEFAULT_ADMIN_TIMEOUT_MS = 15_000;
+
 export async function adminApiFetch(path, options = {}) {
+  const { timeoutMs = DEFAULT_ADMIN_TIMEOUT_MS, signal: callerSignal, headers, ...restOptions } = options;
+  const timeoutSignal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+    ? AbortSignal.timeout(timeoutMs)
+    : undefined;
+  const signal = callerSignal && timeoutSignal && typeof AbortSignal.any === 'function'
+    ? AbortSignal.any([callerSignal, timeoutSignal])
+    : (callerSignal || timeoutSignal);
+
   const res = await fetch(`${getAdminApiBase()}${path}`, {
     credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
-      ...(options.headers || {})
+      ...(headers || {})
     },
-    ...options
+    ...restOptions,
+    ...(signal ? { signal } : {})
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.success === false) {
     const err = new Error(data.error || `Request failed (${res.status})`);
     err.status = res.status;
+    err.data = data;
     throw err;
   }
   return data;

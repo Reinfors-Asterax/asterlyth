@@ -1,29 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, Lock, XCircle } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
+import { loadAstgatSdk, preloadAstgatSdk } from '../lib/sdkLoader';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { BrandLogo } from '../components/BrandLogo';
 import { CheckBadge } from '../components/ui/CheckBadge';
-
-function loadAstgatSdk() {
-  if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
-  if (window.AsterlythVerify) return Promise.resolve(window.AsterlythVerify);
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector('script[data-astgat-sdk="true"]');
-    if (existing) {
-      existing.addEventListener('load', () => resolve(window.AsterlythVerify), { once: true });
-      existing.addEventListener('error', () => reject(new Error('Failed to load verification SDK')), { once: true });
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = '/sdk/asterlyth.js';
-    script.async = true;
-    script.dataset.astgatSdk = 'true';
-    script.onload = () => resolve(window.AsterlythVerify);
-    script.onerror = () => reject(new Error('Failed to load verification SDK'));
-    document.head.appendChild(script);
-  });
-}
 
 export default function VerifyPage() {
   const params = new URLSearchParams(window.location.search);
@@ -41,16 +22,23 @@ export default function VerifyPage() {
 
   const canSubmit = consent && stage !== 'submitting' && stage !== 'done';
 
+  useEffect(() => {
+    preloadAstgatSdk();
+  }, []);
+
   async function handleVerify() {
     if (!canSubmit) return;
     setStage('submitting');
     setErrorMsg('');
 
     try {
+      const fetchSignal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(15_000)
+        : undefined;
       // Only request context cookie and collect browser/hardware signals after explicit user consent
       const ctxUrl = `/api/gateway/context${sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''}`;
-      const ctxRes = await fetch(ctxUrl, { credentials: 'include' });
-      const ctx = await ctxRes.json();
+      const ctxRes = await fetch(ctxUrl, { credentials: 'include', ...(fetchSignal ? { signal: fetchSignal } : {}) });
+      const ctx = await ctxRes.json().catch(() => ({}));
       if (!ctxRes.ok || !ctx.success) {
         throw new Error(ctx.error || v.errInvalidSession);
       }
@@ -71,13 +59,17 @@ export default function VerifyPage() {
         deviceToken: ctx.deviceToken
       });
       const envelope = await sdk.encryptEnvelope(packed, ctx.nonce);
+      const verifySignal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(15_000)
+        : undefined;
       const res = await fetch('/api/gateway/verify', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(envelope)
+        body: JSON.stringify(envelope),
+        ...(verifySignal ? { signal: verifySignal } : {})
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
         throw new Error(data.error || v.errRejected);
       }

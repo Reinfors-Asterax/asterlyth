@@ -337,7 +337,10 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
 
   router.post('/projects/:id/test-session', requireDeveloper, requireProjectRole(db, 'developer'), async (req, res) => {
     const owned = req.project;
-    const testUserId = String(req.body?.userId || `test_user_${Date.now()}`).trim().slice(0, 128);
+    const rawTestUserId = String(req.body?.userId || `test_user_${Date.now()}`).trim().slice(0, 128);
+    const testUserId = rawTestUserId && typeof verificationService?.pseudonymizeUserId === 'function'
+      ? verificationService.pseudonymizeUserId(owned.id, rawTestUserId)
+      : rawTestUserId;
     const session = await db.createSession({
       apiKeyId: owned.id,
       userId: testUserId,

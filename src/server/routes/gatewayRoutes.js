@@ -1,6 +1,6 @@
 const express = require('express');
 const { isOriginAllowed } = require('../../services/verificationService');
-const { hasSecFetchMetadata } = require('../../services/browserSignalValidation');
+const { hasSecFetchMetadata, evaluateSecFetchDest } = require('../../services/browserSignalValidation');
 const { extractEdgeFingerprint } = require('../edgeFingerprint');
 
 const DEVICE_COOKIE_NAME = 'aa_device';
@@ -105,9 +105,16 @@ function createGatewayRouter({ db, verificationService, edgeFingerprintSecret = 
 
     const existingDeviceId = readDeviceId(req);
     const edgeFingerprint = req.edgeFingerprint || extractEdgeFingerprint(req, edgeFingerprintSecret);
+    const destSignal = evaluateSecFetchDest(req.headers['sec-fetch-dest'] ?? null, req.headers['user-agent'] || '');
+    if (destSignal) {
+      console.warn('[ASTERLYTH TELEMETRY]', JSON.stringify({ event: 'context_fetch_dest', code: destSignal.code, points: destSignal.points, ip: getRequestIp(req, edgeFingerprint), asn: edgeFingerprint?.asn ?? null }));
+    }
     const challenge = verificationService.createChallengeContext({
       sessionId,
       userAgent: req.headers['user-agent'] || '',
+      ipAddress: getRequestIp(req, edgeFingerprint),
+      clientHintUa: req.headers['sec-ch-ua'] || '',
+      acceptLanguage: req.headers['accept-language'] || '',
       existingDeviceId,
       apiKeyRecord,
       session,
@@ -149,7 +156,8 @@ function createGatewayRouter({ db, verificationService, edgeFingerprintSecret = 
         cookieDeviceId,
         origin: req.headers.origin || '',
         edgeFingerprint,
-        hasSecFetchHeaders
+        hasSecFetchHeaders,
+        secFetchDest: req.headers['sec-fetch-dest'] ?? null
       });
 
       return res.status(outcome.httpStatus || 200).json(outcome);

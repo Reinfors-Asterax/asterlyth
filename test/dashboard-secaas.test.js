@@ -144,7 +144,7 @@ test('Developer Auth, SecaaS Dashboard, and Custom Scoring Weights', async () =>
       })).json();
       const verify = await (await fetch(`${baseUrl}/api/gateway/verify`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'User-Agent': ua },
+        headers: { 'Content-Type': 'application/json', 'User-Agent': ua, 'Sec-Fetch-Dest': 'empty' },
         body: JSON.stringify({
           ...buildSignals(ctx.nonce),
           csrf_nonce: ctx.nonce,

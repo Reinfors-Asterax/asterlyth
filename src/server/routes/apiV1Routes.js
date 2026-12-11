@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('node:crypto');
 const net = require('node:net');
 const { validateWebhookUrlSyntax, assertPublicWebhookDestination } = require('../../services/urlSafety');
+const { isOriginAllowed } = require('../../services/verificationService');
 const { sanitizeSettings } = require('./dashboardRoutes');
 
 function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, adminSecret = '' }) {
@@ -130,11 +131,31 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
       });
     }
 
-    if (redirectUrl && !/^https?:\/\//i.test(String(redirectUrl))) {
-      return res.status(400).json({
-        success: false,
-        error: 'Parameter "redirectUrl" must be a valid HTTP or HTTPS URL.'
-      });
+    if (redirectUrl) {
+      const cleanRedirect = String(redirectUrl).trim();
+      let parsedRedirect;
+      try {
+        parsedRedirect = new URL(cleanRedirect);
+      } catch {
+        return res.status(400).json({
+          success: false,
+          error: 'Parameter "redirectUrl" must be a valid HTTP or HTTPS URL.'
+        });
+      }
+      if (!['http:', 'https:'].includes(parsedRedirect.protocol)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Parameter "redirectUrl" must be a valid HTTP or HTTPS URL.'
+        });
+      }
+      const allowedOrigins = req.apiKeyRecord.settings?.allowedOrigins;
+      if (Array.isArray(allowedOrigins) && allowedOrigins.length > 0 && !isOriginAllowed(parsedRedirect.origin, allowedOrigins)) {
+        return res.status(400).json({
+          success: false,
+          code: 'REDIRECT_ORIGIN_NOT_ALLOWED',
+          error: 'Parameter "redirectUrl" origin is not in this project allowlist.'
+        });
+      }
     }
 
     const ttlMs = ttlSeconds
@@ -300,6 +321,32 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
       success: true,
       count: rows.length,
       verifications: rows
+    });
+  });
+
+  // Fetch linked device/account cluster for a user scoped to this project
+  router.get('/cluster', requireApiKey, requireScope('read_only_analytics'), async (req, res) => {
+    const userId = String(req.query.userId || '').trim();
+    if (!userId || userId.length > 128) {
+      return res.status(400).json({ success: false, error: 'Parameter "userId" is required and must be 128 characters or fewer.' });
+    }
+    const siteId = req.apiKeyRecord.id;
+    const candidates = [verificationService.pseudonymizeUserId(siteId, userId)];
+    if (req.apiKeyRecord.siteKey && typeof verificationService.blindUserIdServer === 'function') {
+      candidates.push(verificationService.blindUserIdServer(req.apiKeyRecord.siteKey, userId));
+    }
+    candidates.push(userId);
+
+    let linkedAccounts = [];
+    for (const candidate of [...new Set(candidates.filter(Boolean))]) {
+      linkedAccounts = await db.getClusterForUser(siteId, candidate);
+      if (linkedAccounts.length > 0) break;
+    }
+
+    return res.json({
+      success: true,
+      userId,
+      linkedAccounts
     });
   });
 

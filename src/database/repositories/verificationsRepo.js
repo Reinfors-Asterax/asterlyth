@@ -49,13 +49,17 @@ function createVerificationsRepo(db) {
       return db.queryAll(`${subqueries[0]} ORDER BY id DESC LIMIT 100`, params);
     }
 
-    const unionSql = subqueries.join(' UNION ');
-    return db.queryAll(`
-      SELECT *
-      FROM (${unionSql}) AS candidates
-      ORDER BY id DESC
-      LIMIT 100
-    `, params);
+    const unionSql = subqueries
+      .map(sq => `SELECT * FROM (${sq} ORDER BY id DESC LIMIT 50) AS b`)
+      .join(' UNION ALL ');
+    const rows = await db.queryAll(unionSql, params);
+    const byId = new Map();
+    for (const row of rows) {
+      if (!byId.has(row.id)) byId.set(row.id, row);
+    }
+    return Array.from(byId.values())
+      .sort((a, b) => Number(b.id) - Number(a.id))
+      .slice(0, 100);
   }
 
   async function resolveMatchedUserRoot(siteId, userId) {
@@ -65,19 +69,18 @@ function createVerificationsRepo(db) {
     const visited = new Set([current]);
     for (let depth = 0; depth < 100; depth += 1) {
       const row = await db.queryOne(
-        `SELECT matched_user_id
-         FROM verifications
-         WHERE site_id = ? AND user_id = ? AND matched_user_id IS NOT NULL
+        `SELECT v.matched_user_id,
+                EXISTS(
+                  SELECT 1 FROM verifications t
+                  WHERE t.site_id = ? AND t.user_id = v.matched_user_id
+                ) AS target_exists
+         FROM verifications v
+         WHERE v.site_id = ? AND v.user_id = ? AND v.matched_user_id IS NOT NULL
          LIMIT 1`,
-        [siteId, current]
+        [siteId, siteId, current]
       );
       const next = row?.matched_user_id ? String(row.matched_user_id).trim() : '';
-      if (!next || visited.has(next)) break;
-      const targetExists = await db.queryOne(
-        'SELECT 1 AS ok FROM verifications WHERE site_id = ? AND user_id = ? LIMIT 1',
-        [siteId, next]
-      );
-      if (!targetExists) break;
+      if (!next || visited.has(next) || !Number(row?.target_exists)) break;
       visited.add(next);
       current = next;
     }
@@ -97,7 +100,7 @@ function createVerificationsRepo(db) {
       if (!links.has(key)) links.set(key, String(row.matched_user_id));
     }
 
-    let updated = 0;
+    const updatesBySite = new Map();
     for (const row of rows) {
       const directMatch = String(row.matched_user_id);
       let rootUserId = directMatch;
@@ -110,12 +113,31 @@ function createVerificationsRepo(db) {
         rootUserId = nextUserId;
       }
       if (rootUserId && rootUserId !== directMatch) {
-        await db.execute(`
-          UPDATE verifications
-          SET matched_user_id = ?
-          WHERE id = ? AND site_id = ?
-        `, [rootUserId, row.id, row.site_id]);
-        updated += 1;
+        let list = updatesBySite.get(row.site_id);
+        if (!list) {
+          list = [];
+          updatesBySite.set(row.site_id, list);
+        }
+        list.push({ id: row.id, rootUserId });
+      }
+    }
+
+    let updated = 0;
+    const CHUNK_SIZE = 100;
+    for (const [siteId, items] of updatesBySite.entries()) {
+      for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+        const chunk = items.slice(i, i + CHUNK_SIZE);
+        const caseClauses = chunk.map(() => 'WHEN ? THEN ?').join(' ');
+        const caseParams = chunk.flatMap(item => [item.id, item.rootUserId]);
+        const ids = chunk.map(item => item.id);
+        const placeholders = ids.map(() => '?').join(', ');
+        await db.execute(
+          `UPDATE verifications
+           SET matched_user_id = CASE id ${caseClauses} END
+           WHERE site_id = ? AND id IN (${placeholders})`,
+          [...caseParams, siteId, ...ids]
+        );
+        updated += chunk.length;
       }
     }
 
@@ -205,6 +227,9 @@ function createVerificationsRepo(db) {
     if (from) {
       conditions.push('verified_at >= ?');
       params.push(`${from}T00:00:00.000Z`);
+    } else if (search && !to) {
+      conditions.push('verified_at >= ?');
+      params.push(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
     }
     if (to) {
       conditions.push('verified_at < ?');

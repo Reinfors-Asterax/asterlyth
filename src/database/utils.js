@@ -45,8 +45,20 @@ function generateWebhookSecret() {
   return `whsec_${crypto.randomBytes(20).toString('hex')}`;
 }
 
-function maskApiKey(key) {
+function hashApiKey(rawKey) {
+  return crypto.createHash('sha256').update(String(rawKey || '')).digest('hex');
+}
+
+function extractApiKeyHint(rawKey) {
+  const clean = String(rawKey || '').trim();
+  return clean.length >= 4 ? clean.slice(-4) : clean;
+}
+
+function maskApiKey(key, hint = '') {
   const raw = String(key || '');
+  if (hint && (!raw || raw.startsWith('hashed:'))) {
+    return `asterlyth_live_••••${String(hint).slice(-4)}`;
+  }
   if (!raw) return '';
   if (raw.length <= 16) return `${raw.slice(0, 4)}••••`;
   return `${raw.slice(0, 15)}••••${raw.slice(-4)}`;
@@ -68,7 +80,9 @@ function formatApiKeyRow(row, { includeSecrets = false } = {}) {
     id: row.id,
     developerId: row.developer_id || null,
     siteName: row.site_name,
-    apiKey: includeSecrets ? row.api_key : maskApiKey(row.api_key),
+    apiKey: includeSecrets && row.api_key && !String(row.api_key).startsWith('hashed:')
+      ? row.api_key
+      : maskApiKey(row.api_key, row.key_hint),
     siteKey: row.site_key || null,
     webhookUrl: row.webhook_url,
     hasWebhookSecret: Boolean(row.webhook_secret),
@@ -112,6 +126,9 @@ module.exports = {
   generateApiKey,
   generateSiteKey,
   generateWebhookSecret,
+  hashApiKey,
+  extractApiKeyHint,
+  maskApiKey,
   VALID_API_SCOPES,
   parseApiKeyScopes,
   formatApiKeyRow,

@@ -13,26 +13,7 @@ import {
 import { BrandLogo } from './BrandLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { TRANSLATIONS } from '../lib/i18n';
-
-function loadAstgatSdk() {
-  if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
-  if (window.AsterlythVerify) return Promise.resolve(window.AsterlythVerify);
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector('script[data-astgat-sdk="true"]');
-    if (existing) {
-      existing.addEventListener('load', () => resolve(window.AsterlythVerify), { once: true });
-      existing.addEventListener('error', () => reject(new Error('Failed to load verification SDK')), { once: true });
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = '/sdk/asterlyth.js';
-    script.async = true;
-    script.dataset.astgatSdk = 'true';
-    script.onload = () => resolve(window.AsterlythVerify);
-    script.onerror = () => reject(new Error('Failed to load verification SDK'));
-    document.head.appendChild(script);
-  });
-}
+import { loadAstgatSdk } from '../lib/sdkLoader';
 
 function getPasswordStrength(password) {
   if (!password) return { score: 0, label: '', color: 'bg-[#1c1814]/15 dark:bg-[#f3ede2]/15' };
@@ -78,12 +59,7 @@ export function AuthScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [widgetState, setWidgetState] = useState('idle');
   const [verificationToken, setVerificationToken] = useState('');
-  const [otpCode, setOtpCode] = useState('');
-  const [otpCooldown, setOtpCooldown] = useState(60);
-  const [otpSubmitting, setOtpSubmitting] = useState(false);
 
-  const otpId = useId();
-  const otpHintId = useId();
   const passwordHintId = useId();
   const emailId = useId();
   const passwordId = useId();
@@ -91,7 +67,6 @@ export function AuthScreen({
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
   const needsWidget = (authMode === 'register' || authMode === 'forgot') && verificationRequired;
   const isRecovery = authMode === 'forgot' || authMode === 'reset';
-  const isOtp = authMode === 'otp';
 
   const strength = useMemo(() => getPasswordStrength(authForm.password), [authForm.password]);
 
@@ -99,14 +74,6 @@ export function AuthScreen({
     setWidgetState('idle');
     setVerificationToken('');
   }, [authMode]);
-
-  useEffect(() => {
-    if (!isOtp || otpCooldown <= 0) return undefined;
-    const timer = setInterval(() => {
-      setOtpCooldown(prev => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [isOtp, otpCooldown]);
 
   function switchMode(next) {
     setAuthMode(next);
@@ -154,54 +121,6 @@ export function AuthScreen({
     onSubmit(e, { verificationToken });
   }
 
-  async function handleOtpSubmit(e) {
-    e.preventDefault();
-    const code = otpCode.replace(/\D/g, '');
-    if (code.length < 6 || otpSubmitting) return;
-    setOtpSubmitting(true);
-    setAuthError('');
-    try {
-      const res = await fetch('/api/dashboard/auth/verify-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ token: code, email: authForm.email })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Invalid or expired verification code');
-      const nextParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('next') : '';
-      if (nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')) {
-        window.location.assign(nextParam);
-        return;
-      }
-      window.location.assign('/dashboard');
-    } catch (err) {
-      setAuthError(err?.message || 'Invalid or expired verification code');
-    } finally {
-      setOtpSubmitting(false);
-    }
-  }
-
-  async function handleOtpResend() {
-    if (otpCooldown > 0) return;
-    setAuthError('');
-    setAuthNotice('');
-    try {
-      const res = await fetch('/api/dashboard/auth/resend-verification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ email: authForm.email })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Unable to resend code');
-      setOtpCooldown(60);
-      setAuthNotice(isId ? 'Kode verifikasi baru telah dikirim.' : 'A new 6-digit code has been sent.');
-    } catch (err) {
-      setAuthError(err?.message || 'Unable to resend code');
-    }
-  }
-
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#faf7f2] dark:bg-[#141210] text-[#1c1814] dark:text-[#f3ede2]">
       {/* Left Column: 48% Auth Panel */}
@@ -244,14 +163,12 @@ export function AuthScreen({
             <BrandLogo size="lg" />
             <div>
               <h1 className="font-serif font-normal text-2xl leading-none text-[#1c1814] dark:text-[#f3ede2]">
-                {isOtp && (isId ? 'Verifikasi email' : 'Verify your email')}
                 {authMode === 'login' && (isId ? 'Masuk ke Asterlyth' : 'Sign in to Asterlyth')}
                 {authMode === 'register' && (isId ? 'Buat akun developer' : 'Create developer account')}
                 {authMode === 'forgot' && (isId ? 'Reset kata sandi' : 'Reset your password')}
                 {authMode === 'reset' && (isId ? 'Kata sandi baru' : 'Choose a new password')}
               </h1>
               <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-1.5">
-                {isOtp && (isId ? `Masukkan 6 digit kode untuk ${authForm.email || 'email Anda'}` : `Enter the 6-digit code sent to ${authForm.email || 'your email'}`)}
                 {authMode === 'login' && (isId ? 'Akses dasbor verifikasi & kunci API Anda' : 'Access your verification dashboard and API keys')}
                 {authMode === 'register' && (isId ? 'Buat akun dengan email dan kata sandi' : 'Create an account with your email and a password')}
                 {authMode === 'forgot' && (isId ? 'Kami akan mengirim tautan reset sekali pakai' : 'We will send a one-time reset link')}
@@ -272,63 +189,7 @@ export function AuthScreen({
             </div>
           )}
 
-          {isOtp ? (
-            <form method="POST" onSubmit={handleOtpSubmit} className="space-y-4">
-              <div>
-                <label htmlFor={otpId} className="block text-xs font-medium text-[#574f45] dark:text-[#b8afa2] mb-1">
-                  {isId ? 'Kode verifikasi' : 'Verification code'}
-                </label>
-                <p id={otpHintId} className="text-xs text-[#635b50] dark:text-[#948b7e] mb-2">
-                  {isId ? 'Masukkan 6 digit kode numerik dari email Anda' : 'Enter the 6-digit numeric code from your email'}
-                </p>
-                <input
-                  id={otpId}
-                  name="otp"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="\d{6}"
-                  maxLength={6}
-                  aria-describedby={otpHintId}
-                  enterKeyHint="done"
-                  required
-                  value={otpCode}
-                  onChange={e => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="000000"
-                  className="w-full min-h-12 px-4 text-center font-mono text-xl tracking-[0.45em] rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/20 bg-[#fffdf9] dark:bg-[#1c1916] text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/35 dark:placeholder-[#948b7e]/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={otpSubmitting || otpCode.length < 6}
-                className="w-full min-h-11 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a]"
-              >
-                {otpSubmitting ? (isId ? 'Memverifikasi...' : 'Verifying...') : (isId ? 'Verifikasi Kode' : 'Verify Code')}
-              </button>
-
-              <div className="flex items-center justify-between text-xs text-[#635b50] dark:text-[#948b7e] pt-1">
-                <button
-                  type="button"
-                  onClick={() => switchMode('login')}
-                  className="min-h-9 hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
-                >
-                  {isId ? 'Kembali ke masuk' : 'Back to sign in'}
-                </button>
-                <button
-                  type="button"
-                  disabled={otpCooldown > 0}
-                  onClick={handleOtpResend}
-                  className="min-h-9 font-medium text-[#156946] dark:text-[#4cc38a] disabled:text-[#635b50]/60 dark:disabled:text-[#948b7e]/60 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  {otpCooldown > 0
-                    ? (isId ? `Kirim ulang (${otpCooldown}d)` : `Resend in ${otpCooldown}s`)
-                    : (isId ? 'Kirim ulang kode' : 'Resend code')}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <form method="POST" onSubmit={handleFormSubmit} className="space-y-4">
+          <form method="POST" onSubmit={handleFormSubmit} className="space-y-4">
               {authMode !== 'reset' && (
                 <div>
                   <label htmlFor={emailId} className="block text-xs font-medium text-[#574f45] dark:text-[#b8afa2] mb-1.5">
@@ -547,7 +408,6 @@ export function AuthScreen({
                 </p>
               )}
             </form>
-          )}
         </div>
 
         {/* High-Trust Footer */}

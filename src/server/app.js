@@ -10,8 +10,14 @@ const { createAdminRouter } = require('./routes/adminRoutes');
 const { createEdgeFingerprintMiddleware } = require('./edgeFingerprint');
 const { createMailer } = require('../services/mailer');
 
-function createRateLimiter({ db, keySecret, windowMs, max, prefix, shouldSkip = null }) {
-  const useMemoryFastPath = (prefix === 'gateway' || prefix === 'apiv1') && process.env.VERCEL !== '1';
+function createRateLimiter({ db, keySecret, windowMs, max, prefix, shouldSkip = null, markScoped = false, rateLimitStore = 'auto' }) {
+  const storeMode = String(rateLimitStore || 'auto').toLowerCase();
+  const supportsMemory = prefix === 'gateway' || prefix === 'apiv1';
+  const useMemoryFastPath = storeMode === 'db'
+    ? false
+    : storeMode === 'memory'
+      ? supportsMemory
+      : supportsMemory && process.env.VERCEL !== '1';
   const memBuckets = useMemoryFastPath ? new Map() : null;
   const MAX_MEM_BUCKETS = 10000;
 
@@ -22,6 +28,7 @@ function createRateLimiter({ db, keySecret, windowMs, max, prefix, shouldSkip = 
   }
 
   return async (req, res, next) => {
+    if (markScoped) req._dashboardScopedLimited = true;
     if (typeof shouldSkip === 'function') {
       try {
         if (await shouldSkip(req)) return next();
@@ -88,6 +95,7 @@ function createApp({
   adminPortalPath = '/_asterlyth-ops',
   cronSecret = process.env.CRON_SECRET || '',
   edgeFingerprintSecret = '',
+  rateLimitStore = process.env.RATE_LIMIT_STORE || 'auto',
   sessionSecret = '',
   resendApiKey = '',
   brevoApiKey = '',
@@ -136,10 +144,10 @@ function createApp({
         'Content-Security-Policy',
         [
           "default-src 'self'",
-          "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
-          "style-src 'self' 'unsafe-inline'",
+          "script-src 'self' 'wasm-unsafe-eval'",
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
           "img-src 'self' data: blob:",
-          "font-src 'self' data:",
+          "font-src 'self' data: https://fonts.gstatic.com",
           "worker-src 'self' blob:",
           "connect-src 'self'",
           "object-src 'none'",
@@ -201,8 +209,38 @@ function createApp({
     }
   });
 
-  app.get('/health', async (_req, res) => {
+  async function pingDbWithTimeout(timeoutMs = 2000) {
+    let timer = null;
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Database healthcheck timeout.')), timeoutMs);
+      timer.unref?.();
+    });
+    const probe = (async () => {
+      if (typeof db?.ping === 'function') {
+        return db.ping();
+      }
+      if (db?.ready) await db.ready;
+      if (typeof db?.queryOne === 'function') {
+        return db.queryOne('SELECT 1 AS ok');
+      }
+      if (typeof db?.queryAll === 'function') {
+        return db.queryAll('SELECT 1 AS ok');
+      }
+      return null;
+    })();
     try {
+      await Promise.race([probe, timeoutPromise]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  app.get('/health', async (req, res) => {
+    try {
+      if (req.query?.deep === '1') {
+        await pingDbWithTimeout(2000);
+        return res.json({ ok: true, service: 'asterlyth-verification', db: 'connected' });
+      }
       if (db?.ready) await db.ready;
       return res.json({ ok: true, service: 'asterlyth-verification' });
     } catch {
@@ -213,34 +251,61 @@ function createApp({
   app.get('/api/health', async (_req, res) => {
     const timestamp = new Date().toISOString();
     try {
-      if (db?.ready) await db.ready;
-      if (typeof db?.queryOne === 'function') {
-        await db.queryOne('SELECT 1 AS ok');
-      } else if (typeof db?.queryAll === 'function') {
-        await db.queryAll('SELECT 1 AS ok');
-      }
+      await pingDbWithTimeout(2000);
       return res.status(200).json({ status: 'ok', db: 'connected', timestamp });
     } catch {
       return res.status(503).json({ status: 'error', db: 'disconnected', timestamp });
     }
   });
 
+  const resolvedFiles = new Map();
+  const resolveStaticFile = (key, ...candidates) => {
+    const cached = resolvedFiles.get(key);
+    if (cached) return cached;
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) {
+        resolvedFiles.set(key, candidate);
+        return candidate;
+      }
+    }
+    return null;
+  };
+
   // Serve Browser Client SDK (prefer obfuscated production bundle in public/)
-  const serveBrowserSdk = (_req, res) => {
+  const serveBrowserSdk = (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
-    const builtSdk = path.join(__dirname, '../../public/sdk/asterlyth.js');
-    const sourceSdk = path.join(__dirname, '../../src/sdk/asterlyth.js');
-    res.sendFile(fs.existsSync(builtSdk) ? builtSdk : sourceSdk);
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=300');
+    res.setHeader('Vary', 'Sec-Fetch-Dest');
+    const secFetchDest = req.get('sec-fetch-dest');
+    const useDecoy = typeof secFetchDest === 'string' && secFetchDest.trim() !== '' && secFetchDest.trim().toLowerCase() !== 'script';
+    const realCandidates = [
+      path.join(__dirname, '../../public/sdk/asterlyth.js'),
+      path.join(__dirname, '../../src/sdk/asterlyth.js')
+    ];
+    const sdkFile = useDecoy
+      ? resolveStaticFile('sdk-decoy', path.join(__dirname, '../../public/sdk/asterlyth-decoy.js'), ...realCandidates)
+      : resolveStaticFile('sdk', ...realCandidates);
+    res.sendFile(sdkFile);
   };
   app.get('/sdk/asterlyth.js', serveBrowserSdk);
 
   const webDistDir = path.join(__dirname, '../../web/dist');
+  const webPublicDir = path.join(__dirname, '../../web/public');
   app.use('/assets', express.static(path.join(webDistDir, 'assets'), { maxAge: '1y', immutable: true }));
+  app.get('/theme-init.js', (_req, res) => {
+    const themeFile = resolveStaticFile(
+      'theme-init',
+      path.join(webDistDir, 'theme-init.js'),
+      path.join(webPublicDir, 'theme-init.js')
+    );
+    if (!themeFile) return res.status(404).end();
+    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+    return res.sendFile(themeFile);
+  });
   app.get('/logo.webp', (_req, res) => {
-    const logoFile = path.join(webDistDir, 'logo.webp');
-    if (!fs.existsSync(logoFile)) return res.status(404).end();
+    const logoFile = resolveStaticFile('logo', path.join(webDistDir, 'logo.webp'));
+    if (!logoFile) return res.status(404).end();
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
@@ -248,8 +313,8 @@ function createApp({
   });
 
   const serveReactApp = (_req, res) => {
-    const reactEntry = path.join(webDistDir, 'index.html');
-    if (fs.existsSync(reactEntry)) {
+    const reactEntry = resolveStaticFile('react-entry', path.join(webDistDir, 'index.html'));
+    if (reactEntry) {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       return res.sendFile(reactEntry);
     }
@@ -272,16 +337,18 @@ function createApp({
 
   // Rate-limited API routes
   const rateLimitKeySecret = String(sessionSecret || 'asterlyth-rate-limit');
-  app.use('/api/gateway', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 90, prefix: 'gateway' }));
-  app.use('/api/verify', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 90, prefix: 'gateway' }));
-  app.use('/api/v1', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 180, prefix: 'apiv1' }));
-  app.use('/api/dashboard/auth/login', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 20, prefix: 'auth_login' }));
+  const gatewayLimiter = createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 90, prefix: 'gateway', rateLimitStore });
+  app.use('/api/gateway', gatewayLimiter);
+  app.use('/api/verify', gatewayLimiter);
+  app.use('/api/v1', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 180, prefix: 'apiv1', rateLimitStore }));
+  app.use('/api/dashboard/auth/login', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 20, prefix: 'auth_login', markScoped: true }));
   app.use('/api/dashboard/auth/register', createRateLimiter({
     db,
     keySecret: rateLimitKeySecret,
     windowMs: 15 * 60_000,
     max: 10,
     prefix: 'auth_register',
+    markScoped: true,
     shouldSkip: async (req) => {
       const ip = String(req.ip || req.socket?.remoteAddress || '').replace(/^::ffff:/i, '');
       const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : null;
@@ -297,12 +364,25 @@ function createApp({
       return false;
     }
   }));
-  app.use('/api/dashboard/auth/forgot-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'forgot_pw' }));
-  app.use('/api/dashboard/auth/reset-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'reset_pw' }));
-  app.use('/api/dashboard/auth/change-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 15, prefix: 'change_pw' }));
-  app.use('/api/dashboard/auth/delete-account', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 15, prefix: 'delete_acct' }));
-  app.use('/api/dashboard/auth/admin-session', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'admin_session' }));
-  app.use('/api/dashboard', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 60_000, max: 180, prefix: 'dashboard' }));
+  app.use('/api/dashboard/auth/forgot-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'forgot_pw', markScoped: true }));
+  app.use('/api/dashboard/auth/reset-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'reset_pw', markScoped: true }));
+  app.use('/api/dashboard/auth/change-password', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 15, prefix: 'change_pw', markScoped: true }));
+  app.use('/api/dashboard/auth/delete-account', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 15, prefix: 'delete_acct', markScoped: true }));
+  app.use('/api/dashboard/auth/admin-session', createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 10, prefix: 'admin_session', markScoped: true }));
+  const verifyEmailLimiter = createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 20, prefix: 'verify_email', markScoped: true });
+  const resendVerificationLimiter = createRateLimiter({ db, keySecret: rateLimitKeySecret, windowMs: 15 * 60_000, max: 15, prefix: 'resend_verify', markScoped: true });
+  app.use('/api/dashboard/auth/verify-email', verifyEmailLimiter);
+  app.use('/api/dashboard/auth/resend-verification', resendVerificationLimiter);
+  app.use('/api/auth/verify-email', verifyEmailLimiter);
+  app.use('/api/auth/resend-verification', resendVerificationLimiter);
+  app.use('/api/dashboard', createRateLimiter({
+    db,
+    keySecret: rateLimitKeySecret,
+    windowMs: 60_000,
+    max: 180,
+    prefix: 'dashboard',
+    shouldSkip: req => Boolean(req._dashboardScopedLimited)
+  }));
 
   const gatewayRouter = createGatewayRouter({ db, verificationService, edgeFingerprintSecret });
   app.use('/api/gateway', gatewayRouter);
@@ -336,10 +416,10 @@ function createApp({
   const normalizedAdminPath = String(adminPortalPath || '/_asterlyth-ops').trim().replace(/\/+$/, '');
   if (cleanAdminSecret && normalizedAdminPath.startsWith('/')) {
     const serveAdminPortalApp = (_req, res) => {
-      const adminEntry = path.join(webDistDir, 'admin.html');
+      const adminEntry = resolveStaticFile('admin-entry', path.join(webDistDir, 'admin.html'));
       res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      if (!fs.existsSync(adminEntry)) {
+      if (!adminEntry) {
         return res.status(503).send('Frontend not built. Run "npm run build:web".');
       }
       return res.sendFile(adminEntry);

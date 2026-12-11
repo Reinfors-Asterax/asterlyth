@@ -58,12 +58,13 @@ export class AsterlythClient {
   me(): Promise<ApiResponse>;
   createSession(params: SessionOptions): Promise<SessionCreated>;
   getSession(sessionId: string): Promise<SessionStatus>;
-  verifyToken(token: string): Promise<VerificationResponse>;
+  verifyToken(token: string, userIdOrOptions?: string | { userId?: string }): Promise<VerificationResponse>;
+  verifyToken(params: { token: string; userId?: string }): Promise<VerificationResponse>;
   siteVerify(params: { token: string; userId?: string }): Promise<VerificationResponse>;
   checkIp(ip: string): Promise<ApiResponse & { ip: string; isVpn: boolean }>;
   listVerifications(query?: VerificationQuery): Promise<ApiResponse & { count: number; verifications: Record<string, unknown>[] }>;
   deleteUser(userId: string): Promise<ApiResponse & { userId: string; deleted: number }>;
-  getCluster(userId: string): Promise<ApiResponse>;
+  getCluster(userId: string): Promise<ApiResponse & { userId: string; linkedAccounts: Record<string, unknown>[] }>;
   static webhookMiddleware(options: { secret: string; maxAgeSeconds?: number }): (req: any, res: any, next: () => void) => unknown;
   static verifyWebhookSignature(params: { payload: string | Buffer; signature: string; secret: string; timestamp?: string | number; maxAgeSeconds?: number }): boolean;
 }

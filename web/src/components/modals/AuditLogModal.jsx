@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
+import { api } from '../../lib/api';
 import { Check, Copy, Eye, EyeOff, X } from 'lucide-react';
 import { closeDialogWithAnimation } from '../../lib/topLayer';
 import { useModalDialog } from './useModalDialog';
@@ -26,11 +27,12 @@ export function AuditLogModal({
     setClusterAccounts([]);
     if (!selectedLog?.user_id || !selectedLog?.site_id) return;
     let cancelled = false;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     setClusterLoading(true);
-    fetch(`/api/dashboard/projects/${selectedLog.site_id}/cluster?userId=${encodeURIComponent(selectedLog.user_id)}`, {
-      credentials: 'include'
-    })
-      .then(r => r.json())
+    api(
+      `/api/dashboard/projects/${selectedLog.site_id}/cluster?userId=${encodeURIComponent(selectedLog.user_id)}`,
+      controller ? { signal: controller.signal } : {}
+    )
       .then(data => {
         if (!cancelled && data?.success) {
           setClusterAccounts(data.linkedAccounts || []);
@@ -40,7 +42,10 @@ export function AuditLogModal({
       .finally(() => {
         if (!cancelled) setClusterLoading(false);
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      if (controller) controller.abort();
+    };
   }, [selectedLog?.id, selectedLog?.user_id, selectedLog?.site_id]);
 
   function copyValue(field, value) {

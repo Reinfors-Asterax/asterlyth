@@ -131,6 +131,21 @@ function isTls12Version(tlsVersion = '', ja4 = '') {
   return Boolean(j && (/_TLSv1\.2_/i.test(j) || /^[tq]12/i.test(j)));
 }
 
+function evaluateSecFetchDest(secFetchDest, userAgent = '') {
+  if (secFetchDest === undefined) return null;
+  if (secFetchDest === null || String(secFetchDest).trim() === '') {
+    const ua = String(userAgent || '');
+    const chromeMajor = Number((/(?:chrome|crios)\/(\d+)/i.exec(ua) || [])[1]);
+    if (Number.isFinite(chromeMajor) && chromeMajor >= 80) {
+      return { points: 4, code: 'sec_fetch_dest_missing', label: 'Fetch metadata destination missing on modern Chromium' };
+    }
+    return null;
+  }
+  const dest = String(secFetchDest).trim().toLowerCase();
+  if (dest === 'empty') return null;
+  return { points: 4, code: 'sec_fetch_dest_unusual', label: 'Unusual fetch metadata destination' };
+}
+
 function isBrowserUserAgent(userAgent = '') {
   const ua = String(userAgent || '').trim();
   if (!ua) return false;
@@ -257,7 +272,7 @@ function evaluateEdgeFingerprint(edgeFingerprint = null, { weights = null, userA
   return signals;
 }
 
-function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clientHintPlatform = '', clientHintUa = '', clientHintMobile = '', acceptLanguage = '', weights = null, edgeFingerprint = null, headers = null, hasSecFetchHeaders = null } = {}) {
+function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clientHintPlatform = '', clientHintUa = '', clientHintMobile = '', acceptLanguage = '', weights = null, edgeFingerprint = null, headers = null, hasSecFetchHeaders = null, secFetchDest = undefined } = {}) {
   const w = resolveWeights(weights);
   const reasons = [];
   const riskSignals = [];
@@ -300,7 +315,10 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
       'hardware_concurrency',
       'hardware_concurrency_override',
       'wasm_compile',
-      'webgl_descriptor'
+      'webgl_descriptor',
+      'canvas_to_data_url',
+      'document_create_element',
+      'navigator_platform'
     ]);
 
     const matchedAutomation = rawTokens.filter(t => highConfidenceAutomation.has(t));
@@ -315,7 +333,10 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
       const hookPts = Math.min(45, Math.round(w.browserTamper * 0.8) + (matchedHooks.length - 1) * 10);
       addRisk(hookPts, 'browser_api_tampering', `Browser API integrity altered (${matchedHooks.join(', ')})`);
     }
-    if (matchedAutomation.length === 0 && matchedHooks.length === 0 && !rawTokens.includes('canvas_unstable') && !rawTokens.includes('audio_unstable') && !rawTokens.includes('wasm_behavior')) {
+    if (rawTokens.includes('missing_window_chrome')) {
+      addRisk(15, 'missing_window_chrome', 'Desktop Chromium User-Agent missing window.chrome object');
+    }
+    if (matchedAutomation.length === 0 && matchedHooks.length === 0 && !rawTokens.includes('missing_window_chrome') && !rawTokens.includes('canvas_unstable') && !rawTokens.includes('audio_unstable') && !rawTokens.includes('wasm_behavior')) {
       addRisk(w.browserTamper, 'browser_api_tampering', 'Browser API integrity altered');
     }
   }
@@ -328,7 +349,13 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
   if (params.render_hash && !/^[a-f0-9]{64}$/i.test(String(params.render_hash))) reasons.push('render_hash_invalid');
   if (params.media_hash && !/^[a-f0-9]{64}$/i.test(String(params.media_hash))) reasons.push('media_hash_invalid');
   if (!/^\d{2,5}x\d{2,5}$/.test(String(params.screen || ''))) reasons.push('screen_invalid');
-  if (params.signal_version !== '2') reasons.push('signal_version_invalid');
+  if (params.signal_version === '2d') {
+    addRisk(80, 'honeypot_decoy_sdk', 'Browser integrity anomaly');
+  } else if (params.signal_version !== '2') {
+    reasons.push('signal_version_invalid');
+  }
+  const destSignal = evaluateSecFetchDest(secFetchDest, userAgent);
+  if (destSignal) addRisk(destSignal.points, destSignal.code, destSignal.label);
   if (!/^[a-f0-9]{64}$/i.test(String(params.canvas_hash || ''))) reasons.push('canvas_hash_invalid');
   if (params.wasm_state !== 'ok') addRisk(w.wasmUnavailable, 'wasm_unavailable', 'WebAssembly unavailable or restricted');
   if (!/^(?:none|[a-z_]+(?:,[a-z_]+)*)$/.test(String(params.font_profile || '')) || String(params.font_profile || '').length > 120) {
@@ -389,12 +416,24 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
   if ((chMobile === '?1' && params.is_mobile === '0') || (chMobile === '?0' && params.is_mobile === '1')) {
     addRisk(w.clientHintMismatch, 'client_hint_mobile_mismatch', 'Sec-CH-UA-Mobile inconsistent with device hardware');
   }
+  if (params.max_touch_points !== undefined && params.max_touch_points !== '') {
+    const touchPoints = Number(params.max_touch_points);
+    if (Number.isFinite(touchPoints) && (chMobile === '?1' || /android|iphone|ipad|ipod/i.test(ua)) && touchPoints === 0) {
+      addRisk(w.clientHintMismatch, 'mobile_touch_mismatch', 'Mobile User-Agent or Client Hint reported 0 maxTouchPoints');
+    }
+  }
 
   const primaryAcceptLang = String(acceptLanguage || '').split(',')[0].trim().toLowerCase().split('-')[0];
   const tz = String(params.tz || '').trim();
   if (primaryAcceptLang && tz) {
     if (['ja', 'ko', 'zh', 'ru', 'ar'].includes(primaryAcceptLang) && /^(America|Atlantic)\//i.test(tz)) {
       addRisk(w.languageMismatch, 'accept_language_tz_mismatch', 'Accept-Language inconsistent with reported timezone');
+    }
+  }
+  if (primaryAcceptLang && params.lang) {
+    const primaryNavLang = String(params.lang).trim().toLowerCase().split('-')[0];
+    if (primaryNavLang && primaryNavLang !== primaryAcceptLang) {
+      addRisk(w.languageMismatch, 'navigator_accept_language_mismatch', 'navigator.language inconsistent with HTTP Accept-Language');
     }
   }
 
@@ -406,6 +445,10 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
     addRisk(w.osRendererMismatch, 'renderer_os_mismatch', 'GPU backend inconsistent with operating system');
     riskSignals.push({ points: 0, code: 'engine_spoof_mismatch', label: 'GPU backend inconsistent with operating system' });
   }
+  if ((/windows nt|macintosh|mac os x/.test(ua)) && /(?:llvmpipe|mesa)/.test(renderer)) {
+    addRisk(w.osRendererMismatch, 'renderer_os_mismatch', 'Linux software GPU renderer inconsistent with desktop OS User-Agent');
+    riskSignals.push({ points: 0, code: 'engine_spoof_mismatch', label: 'Linux software GPU renderer inconsistent with desktop OS User-Agent' });
+  }
   const fontList = String(params.font_profile || '').split(',').filter(Boolean);
   if (/windows nt/.test(ua) && fontList.includes('san_francisco')) {
     addRisk(w.osFontMismatch, 'os_font_mismatch', 'macOS system font detected on Windows User-Agent');
@@ -413,14 +456,31 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
   if (/macintosh|mac os x/.test(ua) && fontList.includes('segoe_ui')) {
     addRisk(w.osFontMismatch, 'os_font_mismatch', 'Windows system font detected on macOS User-Agent');
   }
+  if (/windows nt|macintosh|mac os x/.test(ua) && fontList.includes('ubuntu')) {
+    addRisk(w.osFontMismatch, 'os_font_mismatch', 'Linux system font detected on Windows/macOS User-Agent');
+  }
   for (const tzSig of checkTimezoneConsistency(params, null, w)) {
     addRisk(tzSig.points, tzSig.code, tzSig.label);
   }
+
+  const untrustedEvents = Number(params.behavior?.untrustedEvents) || 0;
+  const hasSuspiciousContext = isDatacenterAsOrg(edgeFingerprint?.asOrg) ||
+    (hasSecFetchHeaders === false && isBrowserUserAgent(userAgent)) ||
+    untrustedEvents > 0;
+
   if (state.includes('canvas_unstable')) {
-    addRisk(w.canvasRandomized, 'canvas_randomized', 'Canvas output changed within the same session');
+    if (hasSuspiciousContext) {
+      addRisk(w.canvasRandomized, 'canvas_randomized', 'Canvas output changed within the same session');
+    } else {
+      riskSignals.push({ points: 0, code: 'canvas_randomized', label: 'Canvas output changed within the same session (privacy browser tolerance)' });
+    }
   }
   if (state.includes('audio_unstable')) {
-    addRisk(w.audioRandomized, 'audio_randomized', 'Audio output changed within the same session');
+    if (hasSuspiciousContext) {
+      addRisk(w.audioRandomized, 'audio_randomized', 'Audio output changed within the same session');
+    } else {
+      riskSignals.push({ points: 0, code: 'audio_randomized', label: 'Audio output changed within the same session (privacy browser tolerance)' });
+    }
   }
 
   if (params.behavior && typeof params.behavior === 'object') {
@@ -433,6 +493,9 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
     const timeToVerifyMs = Number(b.timeToVerifyMs);
     const totalInputs = pointerMoves + scrollCount + touchCount + keyCount;
 
+    if (untrustedEvents > 0) {
+      addRisk(Math.min(45, 25 + Math.min(untrustedEvents - 1, 4) * 5), 'untrusted_synthetic_events', 'Untrusted synthetic DOM input events detected');
+    }
     if (Number.isFinite(timeToVerifyMs) && timeToVerifyMs >= 0 && timeToVerifyMs < 400 && totalInputs === 0) {
       addRisk(w.syntheticInteraction || 35, 'zero_interaction_fast_submit', 'Verification submitted in <400ms with zero human input events');
     } else if (pointerMoves >= 8 && directionChanges === 0) {
@@ -586,6 +649,7 @@ function findHighestRisk(current, records, weights = null, options = {}) {
 
 module.exports = {
   DEFAULT_SCORING_WEIGHTS,
+  evaluateSecFetchDest,
   getSubnetPrefix,
   checkTimezoneConsistency,
   checkPowSolveTiming,

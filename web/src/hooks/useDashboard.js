@@ -1,29 +1,149 @@
 // Central state and API actions for the developer dashboard.
 // Handles auth session bootstrap, project switching, paginated logs, 7d/30d analytics,
 // dirty-state tracking for protection rules, allowlist CRUD, and webhook/account actions.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
 
 const PAGE_SIZE = 50;
+const AUTH_POW_MAX_ITERATIONS = 2_000_000;
+const AUTH_POW_TIMEOUT_MS = 60_000;
+
+function deepEqual(a, b) {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== typeof b || a === null || b === null) return false;
+  if (typeof a !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+      if (!deepEqual(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (!Object.prototype.hasOwnProperty.call(b, key) || !deepEqual(a[key], b[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function solvePowMainThread(challenge, difficulty) {
+  const prefix = '0'.repeat(difficulty);
+  const encoder = new TextEncoder();
+  let counter = 0;
+  while (counter < AUTH_POW_MAX_ITERATIONS) {
+    const buf = await crypto.subtle.digest('SHA-256', encoder.encode(`${challenge}:${counter}`));
+    const hex = Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+    if (hex.startsWith(prefix)) return String(counter);
+    counter += 1;
+    if (counter % 500 === 0) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+  }
+  return null;
+}
+
+function solvePowInWorker(challenge, difficulty) {
+  if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL?.createObjectURL !== 'function') {
+    return solvePowMainThread(challenge, difficulty);
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let worker = null;
+    let workerUrl = null;
+    let timeoutId = null;
+
+    const cleanup = () => {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      if (worker) {
+        worker.terminate();
+        worker = null;
+      }
+      if (workerUrl) {
+        URL.revokeObjectURL(workerUrl);
+        workerUrl = null;
+      }
+    };
+
+    const finish = (solution) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(solution);
+    };
+
+    const fallback = () => {
+      if (settled) return;
+      cleanup();
+      solvePowMainThread(challenge, difficulty).then(
+        sol => {
+          if (!settled) {
+            settled = true;
+            resolve(sol);
+          }
+        },
+        err => {
+          if (!settled) {
+            settled = true;
+            reject(err);
+          }
+        }
+      );
+    };
+
+    try {
+      const workerSource = `
+        self.onmessage = async (e) => {
+          const { challenge, difficulty, maxIterations } = e.data;
+          const encoder = new TextEncoder();
+          const fullBytes = Math.floor(difficulty / 2);
+          const hasOddNibble = difficulty % 2 === 1;
+          let counter = 0;
+          while (counter < maxIterations) {
+            const buf = await crypto.subtle.digest('SHA-256', encoder.encode(challenge + ':' + counter));
+            const u8 = new Uint8Array(buf);
+            let match = true;
+            for (let b = 0; b < fullBytes; b++) {
+              if (u8[b] !== 0) { match = false; break; }
+            }
+            if (match && hasOddNibble && (u8[fullBytes] & 0xF0) !== 0) match = false;
+            if (match) { self.postMessage({ solution: String(counter) }); return; }
+            counter += 1;
+          }
+          self.postMessage({ solution: null });
+        };
+      `;
+      workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }));
+      worker = new Worker(workerUrl);
+      timeoutId = setTimeout(() => finish(null), AUTH_POW_TIMEOUT_MS);
+      worker.onmessage = (e) => finish(e.data?.solution ?? null);
+      worker.onerror = () => fallback();
+      worker.postMessage({ challenge, difficulty, maxIterations: AUTH_POW_MAX_ITERATIONS });
+    } catch {
+      fallback();
+    }
+  });
+}
 
 async function solveDashboardAuthPow() {
   const ctx = await api('/api/dashboard/auth/challenge');
   if (!ctx?.required || !ctx.challenge || !ctx.powToken) return {};
-  const prefix = '0'.repeat(ctx.difficulty || 3);
-  const encoder = new TextEncoder();
-  let counter = 0;
-  while (counter < 2_000_000) {
-    const buf = await crypto.subtle.digest('SHA-256', encoder.encode(`${ctx.challenge}:${counter}`));
-    const hex = Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
-    if (hex.startsWith(prefix)) {
-      return { powToken: ctx.powToken, powSolution: String(counter) };
-    }
-    counter += 1;
+  const difficulty = Math.max(1, Math.min(5, Number(ctx.difficulty) || 3));
+  const powSolution = await solvePowInWorker(ctx.challenge, difficulty);
+  if (powSolution === null || powSolution === undefined) {
+    throw new Error('Could not complete security check. Please try again.');
   }
-  throw new Error('Could not complete security check. Please try again.');
+  return { powToken: ctx.powToken, powSolution };
 }
 
-export function useDashboard() {
+export function useDashboard({ tab = 'overview' } = {}) {
   const [booting, setBooting] = useState(true);
   const [developer, setDeveloper] = useState(null);
   const [defaultWeights, setDefaultWeights] = useState({});
@@ -85,14 +205,13 @@ export function useDashboard() {
   const [wlForm, setWlForm] = useState({ type: 'ip', value: '', note: '' });
 
   const activeProject = projects.find(p => p.id === activeId) || null;
+  const logsLengthRef = useRef(0);
+  logsLengthRef.current = logs.length;
+  const liveInFlightRef = useRef(false);
 
   const hasUnsavedPolicy = useMemo(() => {
     if (!activeProject || !policyForm) return false;
-    try {
-      return JSON.stringify(policyForm) !== JSON.stringify(activeProject.settings || {});
-    } catch {
-      return false;
-    }
+    return !deepEqual(policyForm, activeProject.settings || {});
   }, [activeProject, policyForm]);
 
   function notify(message) {
@@ -122,7 +241,7 @@ export function useDashboard() {
     }
   }
 
-  async function loadProjectLogs(projectId, search = '', { status = statusFilter, filters = logFilters, offset = 0, beforeId = null, append = false, silent = false } = {}) {
+  async function loadProjectLogs(projectId, search = '', { status = statusFilter, filters = logFilters, offset = 0, beforeId = null, append = false, silent = false, signal = undefined } = {}) {
     if (!projectId) return;
     if (!silent) setLogsLoading(true);
     try {
@@ -134,24 +253,26 @@ export function useDashboard() {
       if (filters.flag && filters.flag !== 'all') params.set('flag', filters.flag);
       if (filters.from) params.set('from', filters.from);
       if (filters.to) params.set('to', filters.to);
-      const res = await api(`/api/dashboard/projects/${projectId}/verifications?${params.toString()}`);
+      const res = await api(`/api/dashboard/projects/${projectId}/verifications?${params.toString()}`, signal ? { signal } : {});
       const nextRows = res.verifications || [];
       setLogs(prev => (append ? [...prev, ...nextRows] : nextRows));
       setHasMoreLogs(Boolean(res.hasMore));
       setProjects(prev => prev.map(p => (p.id === projectId ? { ...p, stats: res.stats } : p)));
     } catch (err) {
+      if (err?.name === 'AbortError' || signal?.aborted) return;
       if (!silent) notify(err.message);
     } finally {
-      if (!silent) setLogsLoading(false);
+      if (!silent && !signal?.aborted) setLogsLoading(false);
     }
   }
 
-  async function loadAnalytics(projectId, days = analyticsDays) {
+  async function loadAnalytics(projectId, days = analyticsDays, { signal = undefined } = {}) {
     if (!projectId) return;
     try {
-      const res = await api(`/api/dashboard/projects/${projectId}/analytics?days=${days}`);
+      const res = await api(`/api/dashboard/projects/${projectId}/analytics?days=${days}`, signal ? { signal } : {});
       setAnalytics(res.series || []);
-    } catch {
+    } catch (err) {
+      if (err?.name === 'AbortError' || signal?.aborted) return;
       setAnalytics([]);
     }
   }
@@ -222,13 +343,27 @@ export function useDashboard() {
   // Live-refresh overview stats, chart analytics, and activity logs every 5s while tab is visible
   useEffect(() => {
     if (!developer || !activeProject?.id) return;
+    if (tab !== 'overview' && tab !== 'logs') return;
     const projectId = activeProject.id;
+    let controller = null;
 
-    const refreshLive = () => {
+    const refreshLive = async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      loadAnalytics(projectId, analyticsDays);
-      if (logs.length <= PAGE_SIZE) {
-        loadProjectLogs(projectId, userFilter, { status: statusFilter, filters: logFilters, silent: true });
+      if (liveInFlightRef.current) return;
+      liveInFlightRef.current = true;
+      controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const signal = controller?.signal;
+      try {
+        const tasks = [];
+        if (tab === 'overview') {
+          tasks.push(loadAnalytics(projectId, analyticsDays, { signal }));
+        }
+        if (logsLengthRef.current <= PAGE_SIZE) {
+          tasks.push(loadProjectLogs(projectId, userFilter, { status: statusFilter, filters: logFilters, silent: true, signal }));
+        }
+        await Promise.all(tasks);
+      } finally {
+        liveInFlightRef.current = false;
       }
     };
 
@@ -241,11 +376,13 @@ export function useDashboard() {
     }
     return () => {
       clearInterval(timer);
+      if (controller) controller.abort();
+      liveInFlightRef.current = false;
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibility);
       }
     };
-  }, [developer?.id, activeProject?.id, analyticsDays, userFilter, statusFilter, logFilters, logs.length]);
+  }, [developer?.id, activeProject?.id, tab, analyticsDays, userFilter, statusFilter, logFilters]);
 
   function handleLoadMoreLogs() {
     if (!activeProject || logsLoading || !hasMoreLogs) return;
@@ -350,7 +487,7 @@ export function useDashboard() {
       const pow = await solveDashboardAuthPow();
       const endpoint = authMode === 'login' ? '/api/dashboard/auth/login' : '/api/dashboard/auth/register';
       const fallbackName = authForm.email ? authForm.email.split('@')[0] : 'Developer';
-      const res = await api(endpoint, {
+      await api(endpoint, {
         method: 'POST',
         body: JSON.stringify(
           authMode === 'login'
@@ -358,11 +495,6 @@ export function useDashboard() {
             : { ...authForm, name: authForm.name || fallbackName, verificationToken, ...pow }
         )
       });
-      if (res?.requiresOtp) {
-        setAuthMode('otp');
-        setAuthNotice(res.message || 'Enter the 6-digit verification code sent to your email.');
-        return;
-      }
       const nextParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('next') : '';
       if (nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')) {
         window.location.assign(nextParam);
