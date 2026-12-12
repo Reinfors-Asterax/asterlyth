@@ -83,6 +83,9 @@ function decodeTelemetryPayload(raw) {
 const DEFAULT_ENVELOPE_SALT = 'asterlyth-payload-v1:';
 const DECOY_ENVELOPE_SALT = 'asterlyth-payload-v1-compat:';
 const DECOY_POW_SALT = 'decoy-compat';
+const MAX_PUBLIC_KEY_ENVELOPE_LENGTH = 512 * 1024;
+let cachedPrivateKeyPem = '';
+let cachedPrivateKey = null;
 
 function getEnvelopeSalt() {
   const configured = String(process.env.ENVELOPE_SALT || '').trim();
@@ -91,6 +94,32 @@ function getEnvelopeSalt() {
     throw new Error('ENVELOPE_SALT is required in production.');
   }
   return DEFAULT_ENVELOPE_SALT;
+}
+
+function getEnvelopePrivateKey() {
+  const configured = String(process.env.ENVELOPE_PRIVATE_KEY || '').trim();
+  if (!configured) {
+    throw new Error('ENVELOPE_PRIVATE_KEY is required to decrypt public-key telemetry envelopes.');
+  }
+  const pem = configured.replace(/\\n/g, '\n');
+  if (pem !== cachedPrivateKeyPem) {
+    const key = crypto.createPrivateKey(pem);
+    if (
+      key.asymmetricKeyType !== 'rsa' ||
+      Number(key.asymmetricKeyDetails?.modulusLength || 0) < 2048
+    ) {
+      throw new TypeError('ENVELOPE_PRIVATE_KEY must be an RSA key with at least 2048 bits.');
+    }
+    cachedPrivateKeyPem = pem;
+    cachedPrivateKey = key;
+  }
+  return cachedPrivateKey;
+}
+
+function getEnvelopePublicKey() {
+  return crypto.createPublicKey(getEnvelopePrivateKey())
+    .export({ type: 'spki', format: 'pem' })
+    .toString();
 }
 
 function deriveEnvelopeKey(nonce, salt = getEnvelopeSalt()) {
@@ -108,6 +137,75 @@ function encryptTelemetryEnvelope(payload, nonce, salt = getEnvelopeSalt()) {
     d: Buffer.concat([iv, ciphertext, tag]).toString('base64url'),
     s: String(nonce || '')
   };
+}
+
+function decodeBase64Url(value) {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  const decoded = Buffer.from(value, 'base64url');
+  return decoded.length > 0 && decoded.toString('base64url') === value ? decoded : null;
+}
+
+function decryptPublicKeyEnvelope(d, s) {
+  if (typeof d !== 'string' || !d.startsWith('v2.')) return null;
+  if (d.length > MAX_PUBLIC_KEY_ENVELOPE_LENGTH || typeof s !== 'string' || s.length > 4096) {
+    return null;
+  }
+  const encoded = decodeBase64Url(d.slice(3));
+  if (!encoded) return null;
+
+  let envelope;
+  try {
+    envelope = JSON.parse(encoded.toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (
+    !envelope ||
+    envelope.v !== 2 ||
+    typeof envelope.k !== 'string' ||
+    typeof envelope.iv !== 'string' ||
+    typeof envelope.c !== 'string' ||
+    typeof envelope.t !== 'string'
+  ) {
+    return null;
+  }
+
+  const wrappedKey = decodeBase64Url(envelope.k);
+  const iv = decodeBase64Url(envelope.iv);
+  const ciphertext = decodeBase64Url(envelope.c);
+  const tag = decodeBase64Url(envelope.t);
+  if (!wrappedKey || !iv || iv.length !== 12 || !ciphertext || !tag || tag.length !== 16) {
+    return null;
+  }
+
+  const privateKey = getEnvelopePrivateKey();
+  if (
+    wrappedKey.length !== Number(privateKey.asymmetricKeyDetails?.modulusLength || 0) / 8 ||
+    ciphertext.length > MAX_PUBLIC_KEY_ENVELOPE_LENGTH
+  ) {
+    return null;
+  }
+  try {
+    const aesKey = crypto.privateDecrypt({
+      key: privateKey,
+      padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
+      oaepHash: 'sha256'
+    }, wrappedKey);
+    if (aesKey.length !== 32) return null;
+    const decipher = crypto.createDecipheriv('aes-256-gcm', aesKey, iv);
+    decipher.setAAD(Buffer.from(s, 'utf8'));
+    decipher.setAuthTag(tag);
+    const plaintext = Buffer.concat([
+      decipher.update(ciphertext),
+      decipher.final()
+    ]).toString('utf8');
+    const parsed = JSON.parse(plaintext);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function decryptTelemetryEnvelopeWithSalt(d, s, salt = getEnvelopeSalt()) {
@@ -130,13 +228,31 @@ function decryptTelemetryEnvelopeWithSalt(d, s, salt = getEnvelopeSalt()) {
   }
 }
 
+function legacyEnvelopeSalts() {
+  const configured = String(process.env.ENVELOPE_SALT || '').trim();
+  return [...new Set([configured, DEFAULT_ENVELOPE_SALT].filter(Boolean))];
+}
+
 function decryptTelemetryEnvelope(d, s) {
-  return decryptTelemetryEnvelopeWithSalt(d, s, getEnvelopeSalt());
+  if (typeof d === 'string' && d.startsWith('v2.')) {
+    return decryptPublicKeyEnvelope(d, s);
+  }
+  for (const salt of legacyEnvelopeSalts()) {
+    const payload = decryptTelemetryEnvelopeWithSalt(d, s, salt);
+    if (payload) return payload;
+  }
+  return null;
 }
 
 function decryptTelemetryEnvelopeWithMeta(d, s) {
-  const realPayload = decryptTelemetryEnvelopeWithSalt(d, s, getEnvelopeSalt());
-  if (realPayload) return { payload: realPayload, isDecoySalt: false };
+  if (typeof d === 'string' && d.startsWith('v2.')) {
+    const payload = decryptPublicKeyEnvelope(d, s);
+    return payload ? { payload, isDecoySalt: false } : null;
+  }
+  for (const salt of legacyEnvelopeSalts()) {
+    const payload = decryptTelemetryEnvelopeWithSalt(d, s, salt);
+    if (payload) return { payload, isDecoySalt: false };
+  }
   const decoyPayload = decryptTelemetryEnvelopeWithSalt(d, s, DECOY_ENVELOPE_SALT);
   if (decoyPayload) return { payload: decoyPayload, isDecoySalt: true };
   return null;
@@ -150,6 +266,8 @@ module.exports = {
   DECOY_ENVELOPE_SALT,
   DECOY_POW_SALT,
   getEnvelopeSalt,
+  getEnvelopePrivateKey,
+  getEnvelopePublicKey,
   decodeTelemetryPayload,
   encryptTelemetryEnvelope,
   decryptTelemetryEnvelope,

@@ -4,8 +4,21 @@ const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { DEFAULT_OPCODE_MAP, DEFAULT_STREAM_KEY, runVm } = require('../shared/vmEngine');
+const {
+  DEFAULT_STREAM_KEY,
+  deriveSessionOpcodeMap,
+  runVm
+} = require('../shared/vmEngine');
 const OPERATIONS = ['XOR_REG', 'ADD_MOD', 'ROTL_HEX', 'CONCAT', 'HASH_SHA256'];
+const RUNTIME_INVARIANT_PATHS = [
+  { op: 'CHECK_NATIVE', path: ['Function', 'prototype', 'toString'] },
+  { op: 'CHECK_NATIVE', path: ['Object', 'prototype', 'hasOwnProperty'] },
+  { op: 'CHECK_NATIVE', path: ['Uint8Array', 'from'] },
+  { op: 'CHECK_NATIVE', path: ['Math', 'imul'] },
+  { op: 'CHECK_NATIVE', path: ['JSON', 'stringify'] },
+  { op: 'GET_PROP', path: ['Uint8Array', 'BYTES_PER_ELEMENT'] },
+  { op: 'GET_PROP', path: ['Number', 'MAX_SAFE_INTEGER'] }
+];
 const MAX_ACTIVE_CHALLENGES = 10_000;
 const EXPIRY_PRUNE_BATCH_SIZE = 256;
 const AUTO_ROTATE_WINDOW_MS = 10 * 60 * 1000;
@@ -113,6 +126,22 @@ function randomInt(max) {
   return crypto.randomInt(0, max);
 }
 
+function selectRuntimeInvariantPaths() {
+  const candidates = RUNTIME_INVARIANT_PATHS.slice();
+  const selected = ['CHECK_NATIVE', 'GET_PROP'].map(op => {
+    const matching = candidates.filter(candidate => candidate.op === op);
+    const candidate = matching[randomInt(matching.length)];
+    const { path } = candidate;
+    candidates.splice(candidates.indexOf(candidate), 1);
+    return { op, path: path.slice() };
+  });
+  if (randomInt(2) > 0) {
+    const { op, path } = candidates[randomInt(candidates.length)];
+    selected.push({ op, path: path.slice() });
+  }
+  return selected;
+}
+
 function encodeProgram(program, opcodeMap) {
   return program.map(({ op, ...operands }) => {
     const code = opcodeMap[op];
@@ -121,29 +150,66 @@ function encodeProgram(program, opcodeMap) {
   });
 }
 
-function generateProgram() {
+function generateProgram(invariantPaths = selectRuntimeInvariantPaths(), random = randomInt) {
   const program = [];
   for (let signalIdx = 0; signalIdx < 4; signalIdx += 1) {
     program.push({ op: 'LOAD_SIGNAL', dst: signalIdx, signalIdx });
   }
-  program.push({ op: 'LOAD_CONST', dst: 4, constIdx: 0 });
-  program.push({ op: 'LOAD_CONST', dst: 5, constIdx: 1 });
+  const accumulator = random(2) === 0 ? 6 : 7;
+  const seedA = random(2) === 0 ? 4 : 5;
+  const seedB = seedA === 4 ? 5 : 4;
+  program.push({ op: 'LOAD_CONST', dst: seedA, constIdx: 0 });
+  program.push({ op: 'LOAD_CONST', dst: seedB, constIdx: 1 });
+  program.push({ op: 'CONCAT', dst: accumulator, a: 0, b: 1 });
 
-  const operationCount = randomInt(9) + 7;
+  const operationCount = random(6) + 7;
   for (let i = 0; i < operationCount; i += 1) {
-    const op = OPERATIONS[randomInt(OPERATIONS.length)];
+    const op = OPERATIONS[random(OPERATIONS.length)];
     if (op === 'ROTL_HEX' || op === 'HASH_SHA256') {
       program.push(op === 'ROTL_HEX'
-        ? { op, dst: 6, src: 6, shift: randomInt(32) + 1 }
-        : { op, dst: 6, src: 6 });
+        ? { op, dst: accumulator, src: accumulator, shift: random(32) + 1 }
+        : { op, dst: accumulator, src: accumulator });
     } else {
-      program.push({ op, dst: 6, a: 6, b: randomInt(6) });
+      program.push({ op, dst: accumulator, a: accumulator, b: random(6) });
     }
   }
 
-  program.push({ op: 'TAMPER_GATE', dst: 7, src: 6 });
-  program.push({ op: 'HASH_SHA256', dst: 7, src: 7 });
-  program.push({ op: 'RET', src: 7 });
+  const invariantOffset = random(2);
+  for (let index = 0; index < invariantPaths.length; index += 1) {
+    const { op } = invariantPaths[index];
+    const dst = (index + invariantOffset) % 2 === 0 ? seedA : seedB;
+    program.push({ op, dst, constIdx: index + 2 });
+    program.push({ op: 'CONCAT', dst: accumulator, a: accumulator, b: dst });
+  }
+
+  const conditionRegister = random(3) + 1;
+  const selectedRegister = random(2) === 0 ? seedA : seedB;
+  program.push({ op: 'ADD_MOD', dst: seedA, a: seedA, b: seedB });
+  program.push({ op: 'XOR_REG', dst: seedB, a: seedB, b: conditionRegister });
+  program.push({
+    op: 'SELECT_REG',
+    dst: selectedRegister,
+    condReg: conditionRegister,
+    trueReg: seedA,
+    falseReg: seedB
+  });
+  program.push({ op: 'CONCAT', dst: accumulator, a: accumulator, b: selectedRegister });
+  let secondaryCondition = random(3) + 1;
+  if (secondaryCondition === conditionRegister) {
+    secondaryCondition = (secondaryCondition % 3) + 1;
+  }
+  program.push({
+    op: 'SELECT_REG',
+    dst: seedB,
+    condReg: secondaryCondition,
+    trueReg: accumulator,
+    falseReg: seedA
+  });
+  program.push({ op: 'CONCAT', dst: accumulator, a: accumulator, b: seedB });
+  program.push({ op: 'ADD_MOD', dst: accumulator, a: accumulator, b: 0 });
+  const outputRegister = random(2) === 0 ? seedA : seedB;
+  program.push({ op: 'HASH_SHA256', dst: outputRegister, src: accumulator });
+  program.push({ op: 'RET', src: outputRegister });
   return program;
 }
 
@@ -316,7 +382,7 @@ function createChallengeService({
   function getSlot(buildSlot) {
     const requestedSlot = Number.isInteger(Number(buildSlot)) ? Number(buildSlot) : 0;
     if (requestedSlot === -1) {
-      return { slot: -1, opcodeMap: DEFAULT_OPCODE_MAP, streamKey: DEFAULT_STREAM_KEY };
+      return { slot: -1, streamKey: DEFAULT_STREAM_KEY };
     }
     let stat = null;
     try {
@@ -324,7 +390,7 @@ function createChallengeService({
     } catch (error) {
       if (error.code === 'ENOENT') {
         if (!cachedManifest) {
-          return { slot: 0, opcodeMap: DEFAULT_OPCODE_MAP, streamKey: DEFAULT_STREAM_KEY };
+          return { slot: 0, streamKey: DEFAULT_STREAM_KEY };
         }
       } else {
         throw error;
@@ -346,7 +412,7 @@ function createChallengeService({
       throw new Error('SDK VM pool manifest has no slots.');
     }
     const selected = cachedManifest.slots.find(entry => entry.slot === requestedSlot);
-    if (!selected || !selected.opcodeMap || !/^[0-9a-f]{64}$/i.test(selected.streamKey || '')) {
+    if (!selected || !/^[0-9a-f]{64}$/i.test(selected.streamKey || '')) {
       throw new Error('Requested SDK VM slot is not available.');
     }
     return selected;
@@ -380,11 +446,15 @@ function createChallengeService({
     const originHost = getOriginHost(origin);
     if (originHost === null) throw new TypeError('Invalid challenge origin.');
     const slot = getSlot(buildSlot);
-    const program = generateProgram();
-    const bytecode = encodeProgram(program, slot.opcodeMap);
+    const sessionNonce = String(nonce || '');
+    const sessionOpcodeMap = await deriveSessionOpcodeMap(slot.streamKey, sessionNonce);
+    const invariantPaths = selectRuntimeInvariantPaths();
+    const program = generateProgram(invariantPaths);
+    const bytecode = encodeProgram(program, sessionOpcodeMap);
     const constants = [
       crypto.randomBytes(16).toString('hex'),
-      crypto.randomBytes(16).toString('hex')
+      crypto.randomBytes(16).toString('hex'),
+      ...invariantPaths.map(({ path }) => path)
     ];
     const challengeId = crypto.randomBytes(18).toString('base64url');
     const expiresAt = now() + ttlMs;
@@ -395,9 +465,9 @@ function createChallengeService({
       program,
       bytecode,
       constants,
-      expectedOpcodeMap: slot.opcodeMap,
+      expectedOpcodeMap: sessionOpcodeMap,
       streamKey: slot.streamKey,
-      nonce: String(nonce || ''),
+      nonce: sessionNonce,
       siteId: boundSiteId,
       ipHash: hashClientIp(ipAddress, ipBindingKey),
       originHost,

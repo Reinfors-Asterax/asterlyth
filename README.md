@@ -72,7 +72,7 @@ Open `http://localhost:5173/dashboard` (Vite proxies `/api`, `/sdk`, and `/healt
 
 For production-style single-server runs (Express serving built `web/dist`), run `npm run build:web` then `npm start`.
 
-The `npm run build:web` command only builds the web app. For deployment output that includes the SDK pool, use `npm run build`, then start the server with `NODE_ENV=production`. The full build runs the SDK builder in production mode, which requires a strong `SESSION_SECRET` and a non-empty `ENVELOPE_SALT`. Run it in the deployment environment before starting the server.
+The `npm run build:web` command only builds the web app. For deployment output that includes the SDK pool, use `npm run build`, then start the server with `NODE_ENV=production`. The full build runs the SDK builder in production mode, which requires a strong `SESSION_SECRET` and an `ENVELOPE_PRIVATE_KEY` in PKCS#8 PEM format. The build derives and embeds only the matching public key. Run it in the deployment environment before starting the server.
 
 The sample `.env.example` uses MariaDB settings. For a local SQLite database, set `DB_TYPE=sqlite` and leave the remote database fields unused.
 
@@ -105,7 +105,7 @@ See `.env.example` for the full list. The important ones:
 | `RESEND_API_KEY`, `EMAIL_FROM` | *(empty)* | Password reset email delivery via Resend (prints link to console if empty) |
 | `ALLOW_REGISTRATION` | `true` | Set to `false` to lock down new developer signups |
 
-`ENVELOPE_SALT` must be set for a production SDK build. The value is embedded in the browser SDK, so treat it as public build data rather than a credential. `AUTO_ROTATE_BURST_THRESHOLD` defaults to `25`; in production, reaching that many security signals within 10 minutes can start an SDK rotation. Rotations have a 30-minute cooldown.
+`ENVELOPE_PRIVATE_KEY` is used only by the server and SDK build process; the browser SDK receives its matching public key. `ENVELOPE_SALT` is retained only to decrypt envelopes from older SDK builds during migration and is no longer embedded in new real SDK bundles. Once old bundles are retired, rotate and remove the legacy salt. `AUTO_ROTATE_BURST_THRESHOLD` defaults to `25`; in production, reaching that many security signals within 10 minutes can start an SDK rotation. Rotations have a 30-minute cooldown.
 
 ## SDK pool and rotation
 
@@ -114,6 +114,12 @@ See `.env.example` for the full list. The important ones:
 The server caches compressed pool bundles in memory, up to 5 MiB, and checks the manifest timestamp to reload a newly activated pool. PM2 schedules a pool refresh every six hours. In production, the in-memory security monitor can also start a detached build after a burst of invalid VM proofs, decoy SDK detections, or unauthorized Origin attempts. The rotation process has a 30-minute cooldown and uses a lock file to prevent duplicate builds.
 
 For a quick single-variant build, run `npm run build:sdk -- --pool-size=1`.
+
+SDK builds accept `--seed=<value>` (or `ASTERLYTH_BUILD_SEED`) to reproduce per-slot VM keys and obfuscator output. For example, `npm run build:sdk -- --seed=release-2026-01` uses the same output-affecting randomness on each run; when omitted, the builder generates and prints a seed. The seed is build input only: it is not embedded as a runtime secret and must not be used for authentication or verification. Use `--out-dir=<path>` to build into an isolated directory without replacing `public/sdk/`.
+
+Byte-identical output also depends on unchanged source files, installed dependency versions, Node.js version and platform, build options, and configuration. `SDK_BUILD_MODE`, pool-size options, `SDK_DOMAIN_LOCK`, and the public key derived from `ENVELOPE_PRIVATE_KEY` affect bundle contents; `NODE_ENV` controls the production build guard. The private key itself is not embedded. Build lock tokens and temporary filenames remain nondeterministic but do not affect generated files; runtime challenge nonces, IVs, and opcode maps also remain random or session-dependent by design.
+
+The SDK API and challenge wire format are unchanged. The internal `DEFAULT_OPCODE_MAP` export was removed; internal VM consumers should derive mappings with `deriveSessionOpcodeMap(streamKey, sessionNonce)`, including when the nonce is empty. String and VM transformations are client-side defense in depth, not authentication; the server remains authoritative.
 
 ## Integration Flows
 

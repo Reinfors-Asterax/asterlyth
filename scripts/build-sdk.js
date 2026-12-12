@@ -1,14 +1,19 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const os = require('node:os');
+const zlib = require('node:zlib');
 const esbuild = require('esbuild');
 const JavaScriptObfuscator = require('javascript-obfuscator');
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const { loadEnv } = require('../src/config/loadEnv');
 const { loadConfig } = require('../src/config/runtimeConfig');
-const { getEnvelopeSalt, DECOY_ENVELOPE_SALT, DECOY_POW_SALT } = require('../src/config/telemetryKeys');
-const { DEFAULT_OPCODE_MAP, DEFAULT_STREAM_KEY } = require('../src/shared/vmEngine');
+const {
+  DEFAULT_ENVELOPE_SALT,
+  DECOY_ENVELOPE_SALT,
+  DECOY_POW_SALT,
+  getEnvelopePublicKey
+} = require('../src/config/telemetryKeys');
+const { DEFAULT_STREAM_KEY } = require('../src/shared/vmEngine');
 
 if (process.argv.includes('--production')) {
   process.env.NODE_ENV = 'production';
@@ -18,39 +23,42 @@ const rootDir = path.resolve(__dirname, '..');
 loadEnv(rootDir);
 const config = loadConfig();
 
-if (config.isProduction && !String(process.env.ENVELOPE_SALT || '').trim()) {
-  console.error('[ASTERLYTH] Refusing to build SDK in production without ENVELOPE_SALT set.');
+if (config.isProduction && !String(process.env.ENVELOPE_PRIVATE_KEY || '').trim()) {
+  console.error('[ASTERLYTH] Refusing to build SDK in production without ENVELOPE_PRIVATE_KEY set.');
   process.exit(1);
 }
 
 const entryFile = path.join(rootDir, 'src', 'sdk', 'asterlyth.js');
-const outDir = path.join(rootDir, 'public', 'sdk');
+const defaultOutDir = path.join(rootDir, 'public', 'sdk');
+const outDirArg = process.argv.find(value => value.startsWith('--out-dir='));
+if (outDirArg !== undefined && !outDirArg.slice('--out-dir='.length)) {
+  throw new Error('--out-dir must not be empty.');
+}
+const outDir = workerData?.asterlythBuildWorker
+  ? path.resolve(workerData.outDir)
+  : outDirArg
+    ? path.resolve(rootDir, outDirArg.slice('--out-dir='.length))
+  : defaultOutDir;
 const poolDir = path.join(outDir, 'pool');
 const stagingDir = path.join(outDir, '.pool-tmp');
 const previousPoolDir = path.join(outDir, '.pool-old');
 const buildLockFile = path.join(outDir, '.build.lock');
 const BUILD_LOCK_STALE_MS = 30 * 60 * 1000;
-const BUILD_CONCURRENCY = Math.min(2, Math.max(1, os.cpus().length - 1));
-const opcodeNames = [
-  'LOAD_CONST',
-  'LOAD_SIGNAL',
-  'XOR_REG',
-  'ADD_MOD',
-  'ROTL_HEX',
-  'CONCAT',
-  'HASH_SHA256',
-  'TAMPER_GATE',
-  'RET'
-];
+const BUILD_CONCURRENCY = 2;
+const envelopePublicKey = String(process.env.ENVELOPE_PRIVATE_KEY || '').trim()
+  ? getEnvelopePublicKey()
+  : '';
 const SDK_TARGETS = {
   real: {
     signalVersion: '2',
-    envelopeSalt: getEnvelopeSalt(),
+    envelopeSalt: DEFAULT_ENVELOPE_SALT,
+    envelopePublicKey,
     powSalt: ''
   },
   decoy: {
     signalVersion: '2d',
     envelopeSalt: DECOY_ENVELOPE_SALT,
+    envelopePublicKey: '',
     powSalt: DECOY_POW_SALT
   }
 };
@@ -75,13 +83,60 @@ function parseDecoyPoolSize(poolSize) {
   return size;
 }
 
-function createOpcodeMap() {
-  const values = Array.from({ length: 254 }, (_value, index) => index + 1);
-  for (let i = values.length - 1; i > 0; i -= 1) {
-    const j = crypto.randomInt(i + 1);
-    [values[i], values[j]] = [values[j], values[i]];
+function resolveBuildSeed() {
+  const seedArg = process.argv.find(value => value.startsWith('--seed='));
+  const cliSeed = seedArg?.slice('--seed='.length);
+  const envSeed = process.env.ASTERLYTH_BUILD_SEED;
+  if (cliSeed !== undefined && envSeed !== undefined && cliSeed !== envSeed) {
+    throw new Error('--seed and ASTERLYTH_BUILD_SEED must match when both are provided.');
   }
-  return Object.fromEntries(opcodeNames.map((name, index) => [name, values[index]]));
+  const value = cliSeed ?? envSeed ?? crypto.randomBytes(32).toString('hex');
+  if (!value) throw new Error('Build seed must not be empty.');
+  return {
+    value,
+    seed: crypto.createHash('sha256').update(`asterlyth-sdk-build:v1:${value}`, 'utf8').digest()
+  };
+}
+
+function deriveBuildBytes(seed, label, length) {
+  const chunks = [];
+  let total = 0;
+  for (let counter = 0; total < length; counter += 1) {
+    const block = crypto.createHmac('sha256', seed)
+      .update(`asterlyth-sdk-build:v1:${label}:${counter}`, 'utf8')
+      .digest();
+    chunks.push(block);
+    total += block.length;
+  }
+  return Buffer.concat(chunks, total).subarray(0, length);
+}
+
+function deriveObfuscatorSeed(seed, label) {
+  const value = deriveBuildBytes(seed, label, 4).readUInt32BE(0) & 0x7fffffff;
+  return value || 1;
+}
+
+function withSeededMathRandom(seed, label, build) {
+  let counter = 0;
+  const originalRandom = Math.random;
+  const originalObfuscate = JavaScriptObfuscator.obfuscate;
+  Math.random = () => {
+    const block = crypto.createHmac('sha256', seed)
+      .update(`asterlyth-sdk-build:v1:math-random:${label}:${counter}`, 'utf8')
+      .digest();
+    counter += 1;
+    return block.readUInt32BE(0) / 0x1_0000_0000;
+  };
+  JavaScriptObfuscator.obfuscate = (source, options = {}) => originalObfuscate(source, {
+    ...options,
+    seed: options.seed || deriveObfuscatorSeed(seed, `nested:${label}:${counter++}`)
+  });
+  try {
+    return build();
+  } finally {
+    JavaScriptObfuscator.obfuscate = originalObfuscate;
+    Math.random = originalRandom;
+  }
 }
 
 function atomicWrite(filePath, contents) {
@@ -90,15 +145,35 @@ function atomicWrite(filePath, contents) {
   fs.renameSync(temporary, filePath);
 }
 
-async function buildBundle(fileName, target, outFile, { slot, opcodeMap, streamKey }) {
+function mutateObfuscatorRotationLoops(code) {
+  return code.replace(/while\s*\(\s*!!\[\]\s*\)/g, 'for (;;)');
+}
+
+function buildPowWorkerCode(powSalt, seed, label) {
+  const source = `self.onmessage=async(e)=>{const{challenge,difficulty,maxIterations}=e.data;const encoder=new TextEncoder;const fullBytes=Math.floor(difficulty/2);const hasOddNibble=difficulty%2===1;let counter=0;while(counter<maxIterations){const data=encoder.encode(challenge+':'+${JSON.stringify(powSalt)}+counter);const buf=await crypto.subtle.digest('SHA-256',data);const u8=new Uint8Array(buf);let match=true;for(let b=0;b<fullBytes;b++){if(u8[b]!==0){match=false;break;}}if(match&&hasOddNibble&&(u8[fullBytes]&0xF0)!==0)match=false;if(match){self.postMessage({solution:String(counter)});return;}counter++;}self.postMessage({solution:null});};`;
+  const minified = esbuild.transformSync(source, { minify: true, target: 'es2018' }).code;
+  return mutateObfuscatorRotationLoops(withSeededMathRandom(seed, `pow-worker:${label}`, () => JavaScriptObfuscator.obfuscate(minified, {
+    compact: true,
+    seed: deriveObfuscatorSeed(seed, `pow-worker:${label}`),
+    stringArray: true,
+    stringArrayEncoding: ['base64'],
+    stringArrayThreshold: 1,
+    numbersToExpressions: false
+  }).getObfuscatedCode()));
+}
+
+async function buildBundle(fileName, target, outFile, { slot, keyPartA, keyPartB, buildSeed }) {
+  const powWorkerCode = buildPowWorkerCode(target.powSalt, buildSeed, fileName);
   const result = await esbuild.build({
     define: {
       __ASTERLYTH_SIGNAL_VERSION__: JSON.stringify(target.signalVersion),
       __ASTERLYTH_ENVELOPE_SALT__: JSON.stringify(target.envelopeSalt),
+      __ASTERLYTH_ENVELOPE_PUBLIC_KEY__: JSON.stringify(target.envelopePublicKey),
       __ASTERLYTH_POW_SALT__: JSON.stringify(target.powSalt),
-      __ASTERLYTH_OPCODE_MAP__: JSON.stringify(opcodeMap),
       __ASTERLYTH_BUILD_SLOT__: String(slot),
-      __ASTERLYTH_STREAM_KEY__: JSON.stringify(streamKey)
+      __ASTERLYTH_KEY_A__: JSON.stringify(keyPartA),
+      __ASTERLYTH_KEY_B__: JSON.stringify(keyPartB),
+      __ASTERLYTH_POW_WORKER_CODE__: JSON.stringify(powWorkerCode)
     },
     entryPoints: [entryFile],
     bundle: true,
@@ -109,32 +184,49 @@ async function buildBundle(fileName, target, outFile, { slot, opcodeMap, streamK
     legalComments: 'none'
   });
 
-  const seed = crypto.randomInt(1, 0x7fffffff);
-  const obfuscated = JavaScriptObfuscator.obfuscate(result.outputFiles[0].text, {
+  const minifiedCode = result.outputFiles[0].text;
+  const seed = deriveObfuscatorSeed(buildSeed, `bundle:${fileName}`);
+  const obfuscated = withSeededMathRandom(buildSeed, `bundle:${fileName}`, () => JavaScriptObfuscator.obfuscate(minifiedCode, {
     compact: true,
     seed,
-    identifierNamesGenerator: 'hexadecimal',
+    identifierNamesGenerator: 'mangled-shuffled',
     stringArray: true,
     stringArrayEncoding: ['base64'],
+    stringArrayThreshold: 1,
+    stringArrayIndexShift: true,
+    stringArrayWrappersCount: 1,
+    stringArrayWrappersChainedCalls: false,
     stringArrayRotate: true,
     stringArrayShuffle: true,
     stringArrayCallsTransform: true,
-    stringArrayCallsTransformThreshold: 0.5,
+    stringArrayCallsTransformThreshold: 0.35,
     splitStrings: true,
-    splitStringsChunkLength: 8,
-    numbersToExpressions: true,
+    splitStringsChunkLength: 12 + (slot % 5),
+    numbersToExpressions: false,
     controlFlowFlattening: true,
-    controlFlowFlatteningThreshold: 0.35,
+    controlFlowFlatteningThreshold: 0.25 + ((slot % 4) * 0.05),
     domainLock: config.sdkDomainLock,
     debugProtection: false,
     selfDefending: false,
     deadCodeInjection: true,
-    deadCodeInjectionThreshold: 0.15
-  });
-  const code = obfuscated.getObfuscatedCode();
+    deadCodeInjectionThreshold: 0.05
+  }));
+  const code = mutateObfuscatorRotationLoops(obfuscated.getObfuscatedCode());
   atomicWrite(outFile, code);
-  const sizeKb = (Buffer.byteLength(code, 'utf8') / 1024).toFixed(1);
-  console.log(`[ASTERLYTH] Built slot ${slot} ${fileName} (seed=${seed}) -> ${path.relative(rootDir, outFile)} (${sizeKb} KB)`);
+  const minifiedBytes = Buffer.byteLength(minifiedCode, 'utf8');
+  const outputBytes = Buffer.byteLength(code, 'utf8');
+  const minifiedGzipBytes = zlib.gzipSync(minifiedCode).length;
+  const outputGzipBytes = zlib.gzipSync(code).length;
+  const outputKb = (outputBytes / 1024).toFixed(1);
+  const minifiedKb = (minifiedBytes / 1024).toFixed(1);
+  const outputGzipKb = (outputGzipBytes / 1024).toFixed(1);
+  const minifiedGzipKb = (minifiedGzipBytes / 1024).toFixed(1);
+  const expansionKb = ((outputBytes - minifiedBytes) / 1024).toFixed(1);
+  console.log(
+    `[ASTERLYTH] Built slot ${slot} ${fileName} (seed=${seed}) -> ${path.relative(rootDir, outFile)} ` +
+    `(raw ${outputKb} KB; esbuild ${minifiedKb} KB + obfuscation ${expansionKb} KB; ` +
+    `gzip ${outputGzipKb} KB; esbuild gzip ${minifiedGzipKb} KB)`
+  );
   return code;
 }
 
@@ -198,8 +290,8 @@ function acquireBuildLock() {
   };
 }
 
-async function buildPoolSlot({ slot, opcodeMap, streamKey, decoyPoolSize }) {
-  const options = { slot, opcodeMap, streamKey };
+async function buildPoolSlot({ slot, keyPartA, keyPartB, decoyPoolSize, buildSeed }) {
+  const options = { slot, keyPartA, keyPartB, buildSeed };
   await buildBundle(
     `asterlyth-${slot}.js`,
     SDK_TARGETS.real,
@@ -216,34 +308,38 @@ async function buildPoolSlot({ slot, opcodeMap, streamKey, decoyPoolSize }) {
   }
 }
 
-function runWorkerPool(tasks, concurrency) {
+function runWorkerPool(tasks, concurrency, workerOutDir) {
   if (tasks.length === 0) return Promise.resolve();
   return new Promise((resolve, reject) => {
-    const workers = [];
-    let nextTask = 0;
     let completed = 0;
     let settled = false;
+    const workerCount = Math.min(concurrency, tasks.length);
+    const workerStates = [];
 
     const terminateWorkers = () => Promise.all(
-      workers.map(worker => worker.terminate().catch(() => 0))
+      workerStates.map(({ worker }) => worker.terminate().catch(() => 0))
     );
     const fail = error => {
       if (settled) return;
       settled = true;
       terminateWorkers().finally(() => reject(error));
     };
-    const dispatch = worker => {
-      const task = tasks[nextTask];
-      nextTask += 1;
-      if (task) worker.postMessage(task);
+    const dispatch = state => {
+      const task = state.tasks[state.next];
+      state.next += 1;
+      if (task) state.worker.postMessage(task);
     };
 
-    const workerCount = Math.min(concurrency, tasks.length);
     for (let index = 0; index < workerCount; index += 1) {
       const worker = new Worker(__filename, {
-        workerData: { asterlythBuildWorker: true }
+        workerData: { asterlythBuildWorker: true, outDir: workerOutDir }
       });
-      workers.push(worker);
+      const state = {
+        worker,
+        tasks: tasks.filter((_task, taskIndex) => taskIndex % workerCount === index),
+        next: 0
+      };
+      workerStates.push(state);
       worker.on('message', result => {
         if (!result.ok) {
           fail(new Error(result.error));
@@ -255,18 +351,19 @@ function runWorkerPool(tasks, concurrency) {
           terminateWorkers().then(resolve, reject);
           return;
         }
-        dispatch(worker);
+        dispatch(state);
       });
       worker.on('error', fail);
       worker.on('exit', code => {
         if (!settled) fail(new Error(`SDK build worker exited unexpectedly with code ${code}.`));
       });
-      dispatch(worker);
+      dispatch(state);
     }
   });
 }
 
 async function buildSdk() {
+  const { seed: buildSeed, value: buildSeedValue } = resolveBuildSeed();
   const poolSize = parsePoolSize();
   const decoyPoolSize = parseDecoyPoolSize(poolSize);
   const mode = String(process.env.SDK_BUILD_MODE || 'all').toLowerCase();
@@ -284,32 +381,43 @@ async function buildSdk() {
 
     const slots = [];
     for (let slot = 0; slot < poolSize; slot += 1) {
+      const keyPartA = deriveBuildBytes(buildSeed, `slot:${slot}:key-a`, 32).toString('hex');
+      const keyPartB = deriveBuildBytes(buildSeed, `slot:${slot}:key-b`, 32).toString('hex');
       slots.push({
         slot,
-        opcodeMap: createOpcodeMap(),
-        streamKey: crypto.randomBytes(32).toString('hex')
+        keyPartA,
+        keyPartB,
+        streamKey: crypto.createHash('sha256')
+          .update(`${keyPartA}:${keyPartB}`)
+          .digest('hex')
       });
     }
     await runWorkerPool(
-      slots.map(({ slot, opcodeMap, streamKey }) => ({
+      slots.map(({ slot, keyPartA, keyPartB }) => ({
         slot,
-        opcodeMap,
-        streamKey,
-        decoyPoolSize
+        keyPartA,
+        keyPartB,
+        decoyPoolSize,
+        buildSeed
       })),
-      BUILD_CONCURRENCY
+      BUILD_CONCURRENCY,
+      outDir
     );
 
     fs.writeFileSync(
       path.join(stagingDir, 'pool-manifest.json'),
-      JSON.stringify({ slots, decoyPoolSize }, null, 2),
+      JSON.stringify({
+        slots: slots.map(({ slot, streamKey }) => ({ slot, streamKey })),
+        decoyPoolSize
+      }, null, 2),
       'utf8'
     );
 
     const fallbackOptions = {
       slot: -1,
-      opcodeMap: DEFAULT_OPCODE_MAP,
-      streamKey: DEFAULT_STREAM_KEY
+      keyPartA: DEFAULT_STREAM_KEY,
+      keyPartB: '',
+      buildSeed
     };
     if (mode !== 'decoy') {
       await buildBundle('asterlyth.js', SDK_TARGETS.real, path.join(outDir, 'asterlyth.js'), fallbackOptions);
@@ -328,6 +436,7 @@ async function buildSdk() {
 
     fs.rmSync(previousPoolDir, { recursive: true, force: true });
     console.log(`[ASTERLYTH] Activated ${poolSize}-slot SDK VM pool with ${decoyPoolSize} decoys (${BUILD_CONCURRENCY} workers).`);
+    console.log(`[ASTERLYTH] Build seed: ${buildSeedValue}`);
   } finally {
     releaseBuildLock();
   }

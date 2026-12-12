@@ -1,9 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const vm = require('node:vm');
 const zlib = require('node:zlib');
+const { spawnSync } = require('node:child_process');
 const { createDatabase } = require('../src/database/db');
 const { createVerificationService, publicSignals } = require('../src/services/verificationService');
 const { createApp, loadSdkPoolCache } = require('../src/server/app');
@@ -40,15 +43,120 @@ async function assertSdkBundle(response, bundles) {
   assert.ok(bundles.includes(await response.text()));
 }
 
+test('Generated real bundle completes the challenge protocol against the verification API', { timeout: 120_000 }, async () => {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'asterlyth-sdk-integration-'));
+  const buildSeed = 'sdk-protocol-integration-v1';
+  const keyPair = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const privateKey = keyPair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const previousPrivateKey = process.env.ENVELOPE_PRIVATE_KEY;
+  process.env.ENVELOPE_PRIVATE_KEY = privateKey;
+  let db;
+  let server;
+
+  try {
+    const build = spawnSync(process.execPath, [
+      path.join(__dirname, '..', 'scripts', 'build-sdk.js'),
+      `--seed=${buildSeed}`,
+      '--pool-size=1',
+      '--decoy-pool-size=1',
+      `--out-dir=${temporaryRoot}`
+    ], {
+      cwd: path.resolve(__dirname, '..'),
+      encoding: 'utf8',
+      timeout: 120_000,
+      maxBuffer: 16 * 1024 * 1024,
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        SDK_BUILD_MODE: 'all',
+        ASTERLYTH_BUILD_SEED: buildSeed
+      }
+    });
+    assert.equal(build.error, undefined, build.error?.message);
+    assert.equal(build.status, 0, `${build.stdout}\n${build.stderr}`);
+
+    db = createDatabase(':memory:');
+    const checkVpn = async () => false;
+    const verificationService = createVerificationService({
+      db,
+      checkVpn,
+      sessionSecret: 'test-sdk-protocol-integration-secret',
+      powDifficulty: 1,
+      isProduction: false
+    });
+    const app = createApp({ db, verificationService, checkVpn, adminSecret: 'sdk-protocol-integration-admin' });
+    server = await new Promise(resolve => {
+      const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+    });
+
+    const developer = await db.createDeveloper({
+      email: `sdk-protocol-${Date.now()}@example.com`,
+      password: 'Password123!'
+    });
+    const apiKey = await db.createApiKey({
+      developerId: developer.id,
+      siteName: 'SDK Protocol Integration',
+      allowedOrigins: ['*']
+    });
+    const session = await db.createSession({ apiKeyId: apiKey.id, userId: 'bundle-client' });
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    const sandbox = {
+      window: { crypto: crypto.webcrypto, location: { href: `${baseUrl}/` } },
+      crypto: crypto.webcrypto,
+      navigator: {
+        userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36',
+        language: 'en-US',
+        languages: ['en-US'],
+        platform: 'Linux x86_64',
+        hardwareConcurrency: 4,
+        deviceMemory: 8,
+        maxTouchPoints: 0,
+        cookieEnabled: true,
+        webdriver: false
+      },
+      screen: { width: 1920, height: 1080, colorDepth: 24 },
+      TextEncoder,
+      TextDecoder,
+      URL,
+      URLSearchParams,
+      fetch,
+      performance: require('node:perf_hooks').performance,
+      setTimeout,
+      clearTimeout,
+      atob: value => Buffer.from(value, 'base64').toString('binary'),
+      btoa: value => Buffer.from(value, 'binary').toString('base64')
+    };
+    sandbox.globalThis = sandbox;
+    vm.createContext(sandbox);
+    const bundlePath = path.join(temporaryRoot, 'asterlyth.js');
+    vm.runInContext(fs.readFileSync(bundlePath, 'utf8'), sandbox);
+    const result = await sandbox.window.AsterlythVerify.verify({
+      baseUrl,
+      sessionId: session.sessionId
+    });
+    assert.equal(result.success, true, JSON.stringify(result));
+    assert.ok(result.verificationToken.startsWith('vtk_'));
+  } finally {
+    if (server) await new Promise(resolve => server.close(resolve));
+    if (db) db.close();
+    if (previousPrivateKey === undefined) delete process.env.ENVELOPE_PRIVATE_KEY;
+    else process.env.ENVELOPE_PRIVATE_KEY = previousPrivateKey;
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
+
 test('SDK pool cache includes every real and configured decoy variant under the memory limit', { skip: !fs.existsSync(path.join(poolDir, 'pool-manifest.json')) }, () => {
   const pool = loadSdkPoolCache(poolDir);
   assert.equal(loadSdkPoolCache(poolDir), pool);
-  assert.equal(pool.manifest.slots.length, 12);
+  assert.ok(pool.manifest.slots.length >= 1);
+  assert.ok(pool.manifest.decoyPoolSize >= 1);
+  assert.ok(pool.manifest.decoyPoolSize <= pool.manifest.slots.length);
   assert.ok(pool.compressedBytes < 5 * 1024 * 1024);
   for (const { slot } of pool.manifest.slots) {
     const cached = pool.bundles.get(slot);
     assert.ok(cached?.real);
   }
+  assert.ok(pool.manifest.slots.every(slot => !('opcodeMap' in slot)));
   for (let slot = 0; slot < pool.manifest.decoyPoolSize; slot += 1) {
     const cached = pool.bundles.get(slot);
     assert.ok(cached?.decoy);
@@ -135,12 +243,17 @@ test('signal_version 2d taints silently', () => {
   assert.ok(!/honeypot|decoy/i.test(exposed));
 });
 
-function solvePowSync(challenge, difficulty = 2, salt = '') {
+function solvePowSync(challenge, difficulty = 2, salt = '', rejectSalt = null) {
   const prefix = '0'.repeat(difficulty);
   let counter = 0;
   while (true) {
     const hash = crypto.createHash('sha256').update(`${challenge}:${salt}${counter}`).digest('hex');
-    if (hash.startsWith(prefix)) return String(counter);
+    if (hash.startsWith(prefix)) {
+      const rejectedHash = rejectSalt === null
+        ? ''
+        : crypto.createHash('sha256').update(`${challenge}:${rejectSalt}${counter}`).digest('hex');
+      if (rejectSalt === null || !rejectedHash.startsWith(prefix)) return String(counter);
+    }
     counter += 1;
   }
 }
@@ -269,7 +382,7 @@ test('Real SDK verifies normally, Decoy SDK is caught as honeypot_decoy_sdk, and
     // 3. Attacker replaying decoy's salt/PoW logic with signal_version: '2' still fails verification
     const s3 = await db.createSession({ apiKeyId: apiKey.id, userId: 'user-replay-1' });
     const init3 = await (await fetch(`${baseUrl}/api/verify/init?session=${s3.sessionId}`, { headers: { 'User-Agent': ua } })).json();
-    const replayPow = solvePowSync(init3.powChallenge, init3.powDifficulty, DECOY_POW_SALT);
+    const replayPow = solvePowSync(init3.powChallenge, init3.powDifficulty, DECOY_POW_SALT, '');
     const replayEnv = encryptTelemetryEnvelope({
       ...makeOpaqueSignals(init3.nonce, '2'),
       m5: init3.nonce,

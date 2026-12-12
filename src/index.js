@@ -1,11 +1,13 @@
 require('./config/loadEnv').loadEnv();
 const { loadConfig } = require('./config/runtimeConfig');
+const { getEnvelopePrivateKey } = require('./config/telemetryKeys');
 const { createDatabase } = require('./database/db');
 const { createVpnChecker } = require('./services/vpnDetector');
 const { createVerificationService } = require('./services/verificationService');
 const { createApp } = require('./server/app');
 
 const config = loadConfig();
+if (config.isProduction) getEnvelopePrivateKey();
 const db = createDatabase(config);
 const checkVpn = createVpnChecker();
 const verificationService = createVerificationService({

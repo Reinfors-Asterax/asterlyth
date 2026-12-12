@@ -12,13 +12,21 @@
   'use strict';
 
   const ENVELOPE_SALT = typeof __ASTERLYTH_ENVELOPE_SALT__ !== 'undefined' ? __ASTERLYTH_ENVELOPE_SALT__ : 'asterlyth-payload-v1:';
+  const ENVELOPE_PUBLIC_KEY = typeof __ASTERLYTH_ENVELOPE_PUBLIC_KEY__ !== 'undefined'
+    ? __ASTERLYTH_ENVELOPE_PUBLIC_KEY__
+    : '';
   const POW_SALT = typeof __ASTERLYTH_POW_SALT__ !== 'undefined' ? __ASTERLYTH_POW_SALT__ : '';
-  const { DEFAULT_OPCODE_MAP, DEFAULT_STREAM_KEY, runVm } = require('../shared/vmEngine');
-  const VM_OPCODE_MAP = typeof __ASTERLYTH_OPCODE_MAP__ !== 'undefined' ? __ASTERLYTH_OPCODE_MAP__ : DEFAULT_OPCODE_MAP;
-  const VM_STREAM_KEY = typeof __ASTERLYTH_STREAM_KEY__ !== 'undefined' ? __ASTERLYTH_STREAM_KEY__ : DEFAULT_STREAM_KEY;
+  const { DEFAULT_STREAM_KEY, runVm } = require('../shared/vmEngine');
+  const VM_KEY_PART_A = typeof __ASTERLYTH_KEY_A__ !== 'undefined' ? __ASTERLYTH_KEY_A__ : DEFAULT_STREAM_KEY;
+  const VM_KEY_PART_B = typeof __ASTERLYTH_KEY_B__ !== 'undefined' ? __ASTERLYTH_KEY_B__ : '';
+  const POW_WORKER_CODE = typeof __ASTERLYTH_POW_WORKER_CODE__ !== 'undefined'
+    ? __ASTERLYTH_POW_WORKER_CODE__
+    : `self.onmessage=async(e)=>{const{challenge,difficulty,maxIterations}=e.data;const encoder=new TextEncoder;const fullBytes=Math.floor(difficulty/2);const hasOddNibble=difficulty%2===1;let counter=0;while(counter<maxIterations){const data=encoder.encode(challenge+':'+${JSON.stringify(POW_SALT)}+counter);const buf=await crypto.subtle.digest('SHA-256',data);const u8=new Uint8Array(buf);let match=true;for(let b=0;b<fullBytes;b++){if(u8[b]!==0){match=false;break;}}if(match&&hasOddNibble&&(u8[fullBytes]&0xF0)!==0)match=false;if(match){self.postMessage({solution:String(counter)});return;}counter++;}self.postMessage({solution:null});};`;
   const BUILD_SLOT = typeof __ASTERLYTH_BUILD_SLOT__ !== 'undefined' ? __ASTERLYTH_BUILD_SLOT__ : 0;
   let vmRunnerSourceHash = null;
   let vmRunnerSourceHashPromise = null;
+  let cleanNativeToString = null;
+  let envelopePublicCryptoKeyPromise = null;
 
   function getWebCrypto() {
     try {
@@ -162,29 +170,7 @@
         }
 
         try {
-          const workerSource = `
-            self.onmessage = async (e) => {
-              const { challenge, difficulty, maxIterations } = e.data;
-              const encoder = new TextEncoder();
-              const fullBytes = Math.floor(difficulty / 2);
-              const hasOddNibble = difficulty % 2 === 1;
-              let counter = 0;
-              while (counter < maxIterations) {
-                const data = encoder.encode(challenge + ':' + ${JSON.stringify(POW_SALT)} + counter);
-                const buf = await crypto.subtle.digest('SHA-256', data);
-                const u8 = new Uint8Array(buf);
-                let match = true;
-                for (let b = 0; b < fullBytes; b++) {
-                  if (u8[b] !== 0) { match = false; break; }
-                }
-                if (match && hasOddNibble && (u8[fullBytes] & 0xF0) !== 0) match = false;
-                if (match) { self.postMessage({ solution: String(counter) }); return; }
-                counter++;
-              }
-              self.postMessage({ solution: null });
-            };
-          `;
-          workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }));
+          workerUrl = URL.createObjectURL(new Blob([POW_WORKER_CODE], { type: 'application/javascript' }));
           worker = new Worker(workerUrl);
           worker.onmessage = e => finish(e.data?.solution ?? null);
           worker.onerror = () => fallbackOrFail();
@@ -362,7 +348,7 @@
     return /adreno|mali|apple gpu|apple a|powervr|sgx|xclipse|immortalis|android|iphone|ipad|ipod|harmonyos|mobile/.test(value);
   }
 
-  function inspectApiIntegrity() {
+  function collectAutomationMarkers() {
     const reasons = [];
     try {
       if (navigator.webdriver) reasons.push('webdriver');
@@ -373,66 +359,114 @@
     } catch {
       // Optional
     }
+    return reasons;
+  }
 
+  function inspectNativeApiSurface(cleanWindow, cleanToString) {
+    const reasons = [];
+    const isNative = fn => typeof fn === 'function' && /\[native code\]/.test(cleanToString.call(fn));
+    const glPrototype = window.WebGLRenderingContext?.prototype;
+    const hardwareGetter = Object.getOwnPropertyDescriptor(window.Navigator?.prototype || {}, 'hardwareConcurrency')?.get;
+    const platformGetter = Object.getOwnPropertyDescriptor(window.Navigator?.prototype || {}, 'platform')?.get;
+    const canvasToDataUrl = window.HTMLCanvasElement?.prototype?.toDataURL;
+    const docCreateElement = window.Document?.prototype?.createElement;
+    const wasmCompile = cleanWindow.WebAssembly?.compile;
+    const currentSubtlePrototype = window.SubtleCrypto?.prototype ||
+      window.crypto?.subtle?.constructor?.prototype;
+    const cleanSubtlePrototype = cleanWindow.SubtleCrypto?.prototype ||
+      cleanWindow.crypto?.subtle?.constructor?.prototype;
+
+    if (glPrototype?.getParameter && !isNative(glPrototype.getParameter)) reasons.push('webgl_get_parameter');
+    if (hardwareGetter && !isNative(hardwareGetter)) reasons.push('hardware_concurrency');
+    if (platformGetter && !isNative(platformGetter)) reasons.push('navigator_platform');
+    if (canvasToDataUrl && !isNative(canvasToDataUrl)) reasons.push('canvas_to_data_url');
+    if (docCreateElement && !isNative(docCreateElement)) reasons.push('document_create_element');
+    if (!isNative(Function.prototype.toString)) reasons.push('function_to_string');
+    if (wasmCompile && !isNative(wasmCompile)) reasons.push('wasm_compile');
+    for (const method of ['decrypt', 'digest']) {
+      const currentMethod = currentSubtlePrototype?.[method];
+      const cleanMethod = cleanSubtlePrototype?.[method];
+      if (
+        typeof cleanMethod === 'function' &&
+        (typeof currentMethod !== 'function' ||
+          !isNative(currentMethod) ||
+          cleanToString.call(currentMethod) !== cleanToString.call(cleanMethod))
+      ) {
+        reasons.push(`subtle_crypto_${method}`);
+      }
+    }
+    return reasons;
+  }
+
+  function inspectHostDescriptors(cleanToString) {
+    const reasons = [];
+    const isNative = fn => typeof fn === 'function' && /\[native code\]/.test(cleanToString.call(fn));
+    const glPrototype = window.WebGLRenderingContext?.prototype;
+    if (Object.prototype.hasOwnProperty.call(navigator, 'hardwareConcurrency')) {
+      reasons.push('hardware_concurrency_override');
+    }
+    if (
+      Object.prototype.hasOwnProperty.call(glPrototype || {}, 'getParameter') &&
+      Object.getOwnPropertyDescriptor(glPrototype, 'getParameter')?.writable === false
+    ) {
+      reasons.push('webgl_descriptor');
+    }
+    const wdInstanceDesc = Object.getOwnPropertyDescriptor(navigator, 'webdriver');
+    if (wdInstanceDesc) reasons.push('webdriver_instance_descriptor');
+    const wdProtoDesc = Object.getOwnPropertyDescriptor(window.Navigator?.prototype || {}, 'webdriver');
+    if (wdProtoDesc && ('value' in wdProtoDesc || (wdProtoDesc.get && !isNative(wdProtoDesc.get)))) {
+      reasons.push('webdriver_proto_descriptor');
+    }
+    return reasons;
+  }
+
+  function inspectStringifierIntegrity(cleanToString) {
+    const toStr = Function.prototype.toString;
+    const toStrDesc = Object.getOwnPropertyDescriptor(Function.prototype, 'toString');
+    if (!toStrDesc || typeof toStrDesc.value !== 'function' || toStrDesc.get || toStrDesc.set) {
+      return ['function_tostring_proxy'];
+    }
+    if (
+      'prototype' in toStr ||
+      Object.getPrototypeOf(toStr) !== Function.prototype ||
+      toStr.name !== 'toString' ||
+      toStr.length !== 0 ||
+      cleanToString.call(toStr) !== toStr.call(toStr)
+    ) {
+      return ['function_tostring_proxy'];
+    }
+    try {
+      toStr.call({});
+      return ['function_tostring_proxy'];
+    } catch (error) {
+      return error instanceof TypeError ? [] : ['function_tostring_proxy'];
+    }
+  }
+
+  function inspectApiIntegrity() {
+    const reasons = collectAutomationMarkers();
     let frame;
+    cleanNativeToString = null;
     try {
       frame = document.createElement('iframe');
       frame.hidden = true;
       document.documentElement.appendChild(frame);
       const cleanWindow = frame.contentWindow;
       const cleanToString = cleanWindow.Function.prototype.toString;
+      cleanNativeToString = cleanToString;
       if (navigator.webdriver !== cleanWindow.navigator.webdriver) reasons.push('webdriver_mismatch');
       if (navigator.userAgent !== cleanWindow.navigator.userAgent) reasons.push('user_agent_mismatch');
       if (screen.width !== cleanWindow.screen.width) reasons.push('screen_width_mismatch');
-      const isNative = fn => typeof fn === 'function' && /\[native code\]/.test(cleanToString.call(fn));
-      const glPrototype = window.WebGLRenderingContext?.prototype;
-      const hardwareGetter = Object.getOwnPropertyDescriptor(window.Navigator?.prototype || {}, 'hardwareConcurrency')?.get;
-      const platformGetter = Object.getOwnPropertyDescriptor(window.Navigator?.prototype || {}, 'platform')?.get;
-      const canvasToDataUrl = window.HTMLCanvasElement?.prototype?.toDataURL;
-      const docCreateElement = window.Document?.prototype?.createElement;
-      const wasmCompile = cleanWindow.WebAssembly?.compile;
-
-      if (glPrototype?.getParameter && !isNative(glPrototype.getParameter)) reasons.push('webgl_get_parameter');
-      if (hardwareGetter && !isNative(hardwareGetter)) reasons.push('hardware_concurrency');
-      if (platformGetter && !isNative(platformGetter)) reasons.push('navigator_platform');
-      if (canvasToDataUrl && !isNative(canvasToDataUrl)) reasons.push('canvas_to_data_url');
-      if (docCreateElement && !isNative(docCreateElement)) reasons.push('document_create_element');
-      if (!isNative(Function.prototype.toString)) reasons.push('function_to_string');
-      if (wasmCompile && !isNative(wasmCompile)) reasons.push('wasm_compile');
-      if (/Chrome\/|Edg\//i.test(navigator.userAgent || '') && !/Android|Mobile|iPhone|iPad/i.test(navigator.userAgent || '') && typeof window.chrome === 'undefined') {
+      if (
+        /Chrome\/|Edg\//i.test(navigator.userAgent || '') &&
+        !/Android|Mobile|iPhone|iPad/i.test(navigator.userAgent || '') &&
+        typeof window.chrome === 'undefined'
+      ) {
         reasons.push('missing_window_chrome');
       }
-      if (Object.prototype.hasOwnProperty.call(navigator, 'hardwareConcurrency')) reasons.push('hardware_concurrency_override');
-      if (Object.prototype.hasOwnProperty.call(glPrototype || {}, 'getParameter') &&
-        Object.getOwnPropertyDescriptor(glPrototype, 'getParameter')?.writable === false) reasons.push('webgl_descriptor');
-
-      const wdInstanceDesc = Object.getOwnPropertyDescriptor(navigator, 'webdriver');
-      if (wdInstanceDesc) reasons.push('webdriver_instance_descriptor');
-      const wdProtoDesc = Object.getOwnPropertyDescriptor(window.Navigator?.prototype || {}, 'webdriver');
-      if (wdProtoDesc && ('value' in wdProtoDesc || (wdProtoDesc.get && !isNative(wdProtoDesc.get)))) {
-        reasons.push('webdriver_proto_descriptor');
-      }
-
-      const toStr = Function.prototype.toString;
-      const toStrDesc = Object.getOwnPropertyDescriptor(Function.prototype, 'toString');
-      if (!toStrDesc || typeof toStrDesc.value !== 'function' || toStrDesc.get || toStrDesc.set) {
-        reasons.push('function_tostring_proxy');
-      } else if (
-        'prototype' in toStr ||
-        Object.getPrototypeOf(toStr) !== Function.prototype ||
-        toStr.name !== 'toString' ||
-        toStr.length !== 0 ||
-        cleanToString.call(toStr) !== toStr.call(toStr)
-      ) {
-        reasons.push('function_tostring_proxy');
-      } else {
-        try {
-          toStr.call({});
-          reasons.push('function_tostring_proxy');
-        } catch (err) {
-          if (!(err instanceof TypeError)) reasons.push('function_tostring_proxy');
-        }
-      }
+      reasons.push(...inspectNativeApiSurface(cleanWindow, cleanToString));
+      reasons.push(...inspectHostDescriptors(cleanToString));
+      reasons.push(...inspectStringifierIntegrity(cleanToString));
     } catch {
       // Optional APIs
     } finally {
@@ -441,70 +475,124 @@
     return [...new Set(reasons)].sort();
   }
 
-  async function collectSignals(nonce) {
-    if (!getWebCrypto()) throw new Error('Web Crypto API is required to collect verification signals.');
+  async function collectRuntimeInputs(nonce) {
     const runtime = await inspectRuntimeEnvironment(nonce);
+    const audioPromise = getAudio();
     await yieldToBrowser();
-    const { gpu, glCaps: gl, webgl } = getWebGlSnapshot();
+    const graphics = getWebGlSnapshot();
     await yieldToBrowser();
     const apiIntegrityReasons = inspectApiIntegrity();
-    const audioResult = await getAudio();
-    const audio = audioResult.value;
-    const integrityReasons = [...new Set([
-      ...runtime.reasons,
-      ...apiIntegrityReasons,
-      ...(audioResult.unstable ? ['audio_unstable'] : [])
-    ])].sort();
-    const integrityState = integrityReasons.length ? `tampered:${integrityReasons.join(',')}` : 'ok';
+    const audioResult = await audioPromise;
+    return { runtime, graphics, apiIntegrityReasons, audioResult };
+  }
+
+  function readSignalEnvironment() {
     const cpu = navigator.hardwareConcurrency || 0;
     const platform = navigator.platform || '';
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown_tz';
     const tzOffset = new Date().getTimezoneOffset();
-    const env = `ENV:${timezone}|LANG:${navigator.language || ''}|LANGS:${(navigator.languages || []).join(',')}|MEM:${navigator.deviceMemory || 0}|DEPTH:${screen.colorDepth || 0}|PIXEL:${window.devicePixelRatio || 1}|COOKIE:${navigator.cookieEnabled ? 1 : 0}`;
+    const descriptor = `ENV:${timezone}|LANG:${navigator.language || ''}|LANGS:${(navigator.languages || []).join(',')}|MEM:${navigator.deviceMemory || 0}|DEPTH:${screen.colorDepth || 0}|PIXEL:${window.devicePixelRatio || 1}|COOKIE:${navigator.cookieEnabled ? 1 : 0}`;
+    return { cpu, platform, timezone, tzOffset, descriptor };
+  }
 
-    let mediaHash = '';
+  async function collectMediaHash() {
     try {
       const devices = (await navigator.mediaDevices?.enumerateDevices?.()) || [];
       const counts = devices.reduce((all, item) => ({ ...all, [item.kind]: (all[item.kind] || 0) + 1 }), {});
-      mediaHash = await digest(`MEDIA:${counts.audioinput || 0}|${counts.videoinput || 0}|${counts.audiooutput || 0}`);
+      return await digest(`MEDIA:${counts.audioinput || 0}|${counts.videoinput || 0}|${counts.audiooutput || 0}`);
     } catch {
-      // Optional
+      return '';
     }
+  }
 
-    const hardware = await digest(`GPU:[${gpu}]|RAWGL:[${webgl.renderer}]|GL:[${gl}]|CPU:[${cpu}]|PLAT:[${platform.toLowerCase()}]|TZ:[${timezone}]|FONTS:[${runtime.fontProfile}]|CANVAS:[${runtime.canvasHash}]`);
-    const hardwareHash = await digest(`HW:${gpu}|${webgl.renderer}|${gl}|${cpu}|${platform.toLowerCase()}`);
-    const renderHash = await digest(`RND:${runtime.canvasHash}|${audio}|${runtime.fontProfile}`);
+  async function deriveSignalHashes(inputs, environment) {
+    const { runtime, graphics, audioResult } = inputs;
+    const { gpu, glCaps: gl, webgl } = graphics;
+    const profileMix = Math.imul(
+      (environment.cpu ^ Number(webgl.extensions || 0)) >>> 0,
+      2654435761
+    ) >>> 0;
+    const audio = audioResult.value;
+    const [hardware, hardwareHash, renderHash, gpuHash, cpuHash, environmentHash, mediaHash] = await Promise.all([
+      digest(`GPU:[${gpu}]|RAWGL:[${webgl.renderer}]|GL:[${gl}]|CPU:[${environment.cpu}]|PLAT:[${environment.platform.toLowerCase()}]|TZ:[${environment.timezone}]|FONTS:[${runtime.fontProfile}]|CANVAS:[${runtime.canvasHash}]|MIX:${profileMix}`),
+      digest(`HW:${gpu}|${webgl.renderer}|${gl}|${environment.cpu}|${environment.platform.toLowerCase()}`),
+      digest(`RND:${runtime.canvasHash}|${audio}|${runtime.fontProfile}`),
+      digest(`GPU:${gpu}`),
+      digest(`CPU:${environment.cpu}|GL:${gl}|AUDIO:${audio}`),
+      digest(environment.descriptor),
+      collectMediaHash()
+    ]);
+    return { hardware, hardwareHash, renderHash, gpuHash, cpuHash, environmentHash, mediaHash };
+  }
 
-    return {
-      s0: `hw_${hardware.slice(0, 20)}`,
-      s1: hardwareHash,
-      s2: renderHash,
-      s3: gpu,
-      s4: `gpu_${(await digest(`GPU:${gpu}`)).slice(0, 16)}`,
-      s5: `cpu_${(await digest(`CPU:${cpu}|GL:${gl}|AUDIO:${audio}`)).slice(0, 16)}`,
-      s6: `${screen.width}x${screen.height}`,
-      s7: cpu,
-      s8: platform,
-      s9: audio,
-      s10: gl,
-      s11: webgl.renderer,
-      s12: webgl.extensions,
-      s13: runtime.canvasHash,
-      s14: runtime.wasmState,
-      s15: runtime.fontProfile,
-      s16: runtime.timingJitter.toFixed(4),
-      s17: typeof __ASTERLYTH_SIGNAL_VERSION__ !== 'undefined' ? __ASTERLYTH_SIGNAL_VERSION__ : '2',
-      s18: await digest(env),
-      s19: timezone,
-      s20: tzOffset,
-      s21: mediaHash,
-      s22: integrityState,
-      s23: await digest(`${nonce}|${integrityState}`),
-      s24: '',
-      s25: mobileHardware(gpu) ? '1' : '0',
-      s26: String(navigator.language || '').slice(0, 32),
-      s27: Number.isFinite(Number(navigator.maxTouchPoints)) ? Math.max(0, Math.min(255, Number(navigator.maxTouchPoints))) : 0
-    };
+  function assembleSignalGroups(inputs, environment, hashes, integrityState) {
+    const { runtime, graphics, audioResult } = inputs;
+    const { gpu, glCaps: gl, webgl } = graphics;
+    const version = typeof __ASTERLYTH_SIGNAL_VERSION__ !== 'undefined'
+      ? __ASTERLYTH_SIGNAL_VERSION__
+      : '2';
+    return Object.assign(
+      {
+        s0: `hw_${hashes.hardware.slice(0, 20)}`,
+        s1: hashes.hardwareHash,
+        s2: hashes.renderHash
+      },
+      {
+        s3: gpu,
+        s4: `gpu_${hashes.gpuHash.slice(0, 16)}`,
+        s5: `cpu_${hashes.cpuHash.slice(0, 16)}`,
+        s6: `${screen.width}x${screen.height}`,
+        s7: environment.cpu,
+        s8: environment.platform,
+        s9: audioResult.value
+      },
+      {
+        s10: gl,
+        s11: webgl.renderer,
+        s12: webgl.extensions,
+        s13: runtime.canvasHash
+      },
+      {
+        s14: runtime.wasmState,
+        s15: runtime.fontProfile,
+        s16: runtime.timingJitter.toFixed(4),
+        s17: version
+      },
+      {
+        s18: hashes.environmentHash,
+        s19: environment.timezone,
+        s20: environment.tzOffset
+      },
+      { s21: hashes.mediaHash },
+      {
+        s22: integrityState,
+        s23: ''
+      },
+      {
+        s24: '',
+        s25: mobileHardware(gpu) ? '1' : '0',
+        s26: String(navigator.language || '').slice(0, 32),
+        s27: Number.isFinite(Number(navigator.maxTouchPoints))
+          ? Math.max(0, Math.min(255, Number(navigator.maxTouchPoints)))
+          : 0
+      }
+    );
+  }
+
+  async function collectSignals(nonce) {
+    if (!getWebCrypto()) throw new Error('Web Crypto API is required to collect verification signals.');
+    const inputs = await collectRuntimeInputs(nonce);
+    const environment = readSignalEnvironment();
+    const integrityReasons = [...new Set([
+      ...inputs.runtime.reasons,
+      ...inputs.apiIntegrityReasons,
+      ...(inputs.audioResult.unstable ? ['audio_unstable'] : [])
+    ])].sort();
+    const integrityState = integrityReasons.length ? `tampered:${integrityReasons.join(',')}` : 'ok';
+    const hashes = await deriveSignalHashes(inputs, environment);
+    const signals = assembleSignalGroups(inputs, environment, hashes, integrityState);
+    signals.s23 = await digest(`${nonce}|${integrityState}`);
+    return signals;
   }
 
   function detectFormIntent(targetForm) {
@@ -558,6 +646,7 @@
   const PAGE_LOAD_TS = Date.now();
   const behaviorState = {
     pointerMoves: 0,
+    pointerSamples: 0,
     directionChanges: 0,
     scrollCount: 0,
     touchCount: 0,
@@ -565,10 +654,47 @@
     untrustedEvents: 0,
     lastPointer: null,
     lastVec: null,
+    lastSpeed: null,
     lastKeyTs: null,
     keyMean: 0,
-    keyM2: 0
+    keyM2: 0,
+    velocityCount: 0,
+    velMean: 0,
+    velM2: 0,
+    accelerationCount: 0,
+    accelMean: 0,
+    accelM2: 0,
+    focusTransitions: 0,
+    visibilityTransitions: 0,
+    lastHasFocus: null,
+    lastVisibilityState: null,
+    hasFocus: false,
+    visibilityState: 'unknown'
   };
+
+  function updateFocusVisibility() {
+    if (typeof document === 'undefined') return;
+    let hasFocus = false;
+    try {
+      hasFocus = typeof document.hasFocus === 'function' && document.hasFocus();
+    } catch {
+      hasFocus = false;
+    }
+    const visibilityState = String(document.visibilityState || 'unknown');
+    if (behaviorState.lastHasFocus !== null && behaviorState.lastHasFocus !== hasFocus) {
+      if (behaviorState.focusTransitions < 10000) behaviorState.focusTransitions += 1;
+    }
+    if (
+      behaviorState.lastVisibilityState !== null &&
+      behaviorState.lastVisibilityState !== visibilityState
+    ) {
+      if (behaviorState.visibilityTransitions < 10000) behaviorState.visibilityTransitions += 1;
+    }
+    behaviorState.lastHasFocus = hasFocus;
+    behaviorState.lastVisibilityState = visibilityState;
+    behaviorState.hasFocus = hasFocus;
+    behaviorState.visibilityState = visibilityState;
+  }
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const recordUntrusted = (e) => {
@@ -581,12 +707,29 @@
     const onPointerMove = (e) => {
       if (recordUntrusted(e)) return;
       if (behaviorState.pointerMoves < 10000) behaviorState.pointerMoves += 1;
+      if (behaviorState.pointerSamples < 10000) behaviorState.pointerSamples += 1;
       const x = typeof e.clientX === 'number' ? e.clientX : 0;
       const y = typeof e.clientY === 'number' ? e.clientY : 0;
+      const timestamp = typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
       if (behaviorState.lastPointer) {
         const dx = x - behaviorState.lastPointer.x;
         const dy = y - behaviorState.lastPointer.y;
         const len = Math.hypot(dx, dy);
+        const elapsed = Math.max(1, Math.min(1000, timestamp - behaviorState.lastPointer.timestamp));
+        const speed = len / elapsed;
+        behaviorState.velocityCount += 1;
+        const velocityDelta = speed - behaviorState.velMean;
+        behaviorState.velMean += velocityDelta / behaviorState.velocityCount;
+        behaviorState.velM2 += velocityDelta * (speed - behaviorState.velMean);
+        if (behaviorState.lastSpeed !== null) {
+          const acceleration = (speed - behaviorState.lastSpeed) / elapsed;
+          behaviorState.accelerationCount += 1;
+          const accelerationDelta = acceleration - behaviorState.accelMean;
+          behaviorState.accelMean += accelerationDelta / behaviorState.accelerationCount;
+          behaviorState.accelM2 += accelerationDelta * (acceleration - behaviorState.accelMean);
+        }
         if (len > 2) {
           const vx = dx / len;
           const vy = dy / len;
@@ -597,11 +740,10 @@
             }
           }
           behaviorState.lastVec = { x: vx, y: vy };
-          behaviorState.lastPointer = { x, y };
         }
-      } else {
-        behaviorState.lastPointer = { x, y };
+        behaviorState.lastSpeed = speed;
       }
+      behaviorState.lastPointer = { x, y, timestamp };
     };
     const onKeyDown = (e) => {
       if (recordUntrusted(e)) return;
@@ -630,11 +772,22 @@
     document.addEventListener('keydown', onKeyDown, { passive: true });
     window.addEventListener('scroll', onScroll, { passive: true });
     document.addEventListener('touchstart', onTouch, { passive: true });
+    updateFocusVisibility();
+    window.addEventListener('focus', updateFocusVisibility);
+    window.addEventListener('blur', updateFocusVisibility);
+    document.addEventListener('visibilitychange', updateFocusVisibility);
   }
 
   function getBehaviorSummary() {
+    updateFocusVisibility();
     const variance = behaviorState.keyCount > 1
       ? Math.round(behaviorState.keyM2 / (behaviorState.keyCount - 1))
+      : 0;
+    const velocityVariance = behaviorState.velocityCount > 1
+      ? behaviorState.velM2 / (behaviorState.velocityCount - 1)
+      : 0;
+    const accelerationVariance = behaviorState.accelerationCount > 1
+      ? behaviorState.accelM2 / (behaviorState.accelerationCount - 1)
       : 0;
     return {
       b0: behaviorState.pointerMoves,
@@ -644,7 +797,15 @@
       b4: behaviorState.scrollCount,
       b5: behaviorState.touchCount,
       b6: Math.max(0, Date.now() - PAGE_LOAD_TS),
-      b7: behaviorState.untrustedEvents
+      b7: behaviorState.untrustedEvents,
+      p0: behaviorState.pointerSamples,
+      p1: Math.round(velocityVariance * 1000) / 1000,
+      p2: Math.round(accelerationVariance * 1000) / 1000,
+      p3: Math.round(behaviorState.velMean * 1000) / 1000,
+      p4: behaviorState.focusTransitions,
+      p5: behaviorState.visibilityTransitions,
+      p6: behaviorState.hasFocus ? 1 : 0,
+      p7: behaviorState.visibilityState
     };
   }
 
@@ -654,10 +815,60 @@
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
 
+  function fromBase64(value) {
+    const binary = atob(value);
+    return Uint8Array.from(binary, character => character.charCodeAt(0));
+  }
+
   async function encryptEnvelope(payload, nonce) {
     const cryptoApi = getWebCrypto();
     if (!cryptoApi) throw new Error('Web Crypto API is required to encrypt verification telemetry.');
     const enc = new TextEncoder();
+    if (ENVELOPE_PUBLIC_KEY) {
+      const publicKeyDer = ENVELOPE_PUBLIC_KEY
+        .replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s/g, '');
+      if (!envelopePublicCryptoKeyPromise) {
+        envelopePublicCryptoKeyPromise = cryptoApi.subtle.importKey(
+          'spki',
+          fromBase64(publicKeyDer),
+          { name: 'RSA-OAEP', hash: 'SHA-256' },
+          false,
+          ['encrypt']
+        );
+      }
+      let publicKey;
+      try {
+        publicKey = await envelopePublicCryptoKeyPromise;
+      } catch (error) {
+        envelopePublicCryptoKeyPromise = null;
+        throw error;
+      }
+      const aesKeyBytes = cryptoApi.getRandomValues(new Uint8Array(32));
+      const aesKey = await cryptoApi.subtle.importKey('raw', aesKeyBytes, { name: 'AES-GCM' }, false, ['encrypt']);
+      const iv = cryptoApi.getRandomValues(new Uint8Array(12));
+      const encrypted = new Uint8Array(await cryptoApi.subtle.encrypt({
+        name: 'AES-GCM',
+        iv,
+        additionalData: enc.encode(String(nonce || ''))
+      }, aesKey, enc.encode(JSON.stringify(payload || {}))));
+      const tagOffset = encrypted.length - 16;
+      const wrappedKey = new Uint8Array(await cryptoApi.subtle.encrypt(
+        { name: 'RSA-OAEP' },
+        publicKey,
+        aesKeyBytes
+      ));
+      const envelope = {
+        v: 2,
+        k: toBase64Url(wrappedKey),
+        iv: toBase64Url(iv),
+        c: toBase64Url(encrypted.subarray(0, tagOffset)),
+        t: toBase64Url(encrypted.subarray(tagOffset))
+      };
+      return {
+        d: `v2.${toBase64Url(enc.encode(JSON.stringify(envelope)))}`,
+        s: String(nonce || '')
+      };
+    }
     const keyMaterial = await cryptoApi.subtle.digest('SHA-256', enc.encode(`${ENVELOPE_SALT}${nonce}`));
     const key = await cryptoApi.subtle.importKey('raw', keyMaterial, { name: 'AES-GCM' }, false, ['encrypt']);
     const iv = cryptoApi.getRandomValues(new Uint8Array(12));
@@ -687,7 +898,8 @@
     };
   }
 
-  async function createVmProof(baseUrl, nonce, signals, deviceToken) {
+  async function createVmProof(baseUrl, nonce, signals, deviceToken, behavior = {}) {
+    const signalDigest = await digest(JSON.stringify({ signals, behavior }));
     const challengeRequest = { buildSlot: BUILD_SLOT, m5: nonce };
     const challengeRes = await fetch(`${baseUrl}/api/gateway/challenge`, {
       method: 'POST',
@@ -702,10 +914,12 @@
     const proof = await runVm(
       challenge.bytecode,
       challenge.constants,
-      [signals.s0, signals.s2, deviceToken, nonce],
+      [signalDigest, signals.s2, deviceToken, nonce],
       {
-        opcodeMap: VM_OPCODE_MAP,
-        streamKey: VM_STREAM_KEY,
+        streamKey: VM_KEY_PART_A,
+        keyPartB: VM_KEY_PART_B,
+        sessionNonce: nonce,
+        nativeToString: cleanNativeToString || undefined,
         isTampered: String(signals.s22 || '').startsWith('tampered:') ||
           await isVmRunnerTampered()
       }
@@ -760,7 +974,8 @@
       collectSignals(ctx.nonce),
       ctx.powChallenge ? solvePoW(ctx.powChallenge, ctx.powDifficulty || 4) : Promise.resolve('')
     ]);
-    const vmProof = await createVmProof(cleanBase, ctx.nonce, signals, ctx.deviceToken);
+    const behavior = getBehaviorSummary();
+    const vmProof = await createVmProof(cleanBase, ctx.nonce, signals, ctx.deviceToken, behavior);
 
     const explicitAction = action && (String(action).toLowerCase() === 'register' || String(action).toLowerCase() === 'login')
       ? String(action).toLowerCase()
@@ -783,7 +998,7 @@
       csrfNonce: ctx.nonce,
       powSolution,
       deviceToken: ctx.deviceToken,
-      behavior: getBehaviorSummary(),
+      behavior,
       ...vmProof
     });
     const envelope = await encryptEnvelope(packed, ctx.nonce);
@@ -802,7 +1017,14 @@
     if (data.status === 'step_up' && data.stepUpChallenge && typeof document !== 'undefined') {
       progress('step_up');
       const stepUpPow = await showStepUpModal(data.stepUpChallenge);
-      const stepUpVmProof = await createVmProof(cleanBase, data.stepUpChallenge.nonce, signals, ctx.deviceToken);
+      const stepUpBehavior = getBehaviorSummary();
+      const stepUpVmProof = await createVmProof(
+        cleanBase,
+        data.stepUpChallenge.nonce,
+        signals,
+        ctx.deviceToken,
+        stepUpBehavior
+      );
       const stepUpPacked = packPayload({
         signals,
         siteKey,
@@ -814,7 +1036,7 @@
         powSolution: stepUpPow,
         stepUpCompleted: true,
         deviceToken: ctx.deviceToken,
-        behavior: getBehaviorSummary(),
+        behavior: stepUpBehavior,
         ...stepUpVmProof
       });
       const stepUpEnvelope = await encryptEnvelope(stepUpPacked, data.stepUpChallenge.nonce);

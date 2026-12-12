@@ -308,7 +308,7 @@ export function AuthScreen({
                             ? t.emailVerification.widgetVerified
                             : t.emailVerification.widgetPrompt
                       }
-                      className={`w-7 h-7 rounded-[6px] border-[1.5px] inline-flex items-center justify-center shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a] ${
+                      className={`w-7 h-7 rounded-md border-[1.5px] inline-flex items-center justify-center shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#156946] dark:focus-visible:outline-[#4cc38a] ${
                         widgetState === 'verified'
                           ? 'border-[#156946] bg-[#156946] text-[#faf7f2] cursor-default'
                           : widgetState === 'checking'

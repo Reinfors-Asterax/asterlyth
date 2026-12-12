@@ -5,13 +5,20 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
+const esbuild = require('esbuild');
 
 const { createDatabase } = require('../src/database/db');
 const { createVerificationService } = require('../src/services/verificationService');
 const { createApp } = require('../src/server/app');
 const { validateBrowserSignals, expectedIntegrityHash } = require('../src/services/browserSignalValidation');
-const { encryptTelemetryEnvelope, decryptTelemetryEnvelope } = require('../src/config/telemetryKeys');
+const {
+  encryptTelemetryEnvelope,
+  decryptTelemetryEnvelope,
+  decryptTelemetryEnvelopeWithMeta
+} = require('../src/config/telemetryKeys');
 const { loadEnv } = require('../src/config/loadEnv');
+const { DEFAULT_STREAM_KEY, OPCODE_NAMES } = require('../src/shared/vmEngine');
+const sdkSource = require('../src/sdk/asterlyth');
 
 function solvePowSync(challenge, difficulty = 2) {
   const prefix = '0'.repeat(difficulty);
@@ -54,13 +61,83 @@ function makeOpaqueSignals(nonce, state = 'ok') {
   };
 }
 
+test('Public SDK exports retain their existing names and signatures', () => {
+  const expectedArities = {
+    digest: 1,
+    solvePoW: 1,
+    collectSignals: 1,
+    packPayload: 0,
+    encryptEnvelope: 2,
+    verify: 0,
+    blindUserId: 2,
+    render: 1,
+    openModal: 0
+  };
+  assert.deepEqual(Object.keys(sdkSource).sort(), Object.keys(expectedArities).sort());
+  for (const [name, arity] of Object.entries(expectedArities)) {
+    assert.equal(typeof sdkSource[name], 'function');
+    assert.equal(sdkSource[name].length, arity);
+  }
+});
+
 test('Polymorphic SDK build output is obfuscated and exposes encryptEnvelope + packPayload', () => {
   const builtPath = path.join(__dirname, '..', 'public', 'sdk', 'asterlyth.js');
   assert.equal(fs.existsSync(builtPath), true, 'Run npm run build before running tests');
-  const code = fs.readFileSync(builtPath, 'utf8');
-  assert.match(code, /_0x[0-9a-f]+/i);
-  for (const leaked of ['hardware_hash', 'webgl_renderer', 'integrity_state', 'csrf_nonce', 'pow_solution']) {
-    assert.equal(code.includes(leaked), false, `Obfuscated bundle should not expose ${leaked}`);
+  const bundles = [
+    { file: builtPath, streamKeys: [DEFAULT_STREAM_KEY] },
+    {
+      file: path.join(__dirname, '..', 'public', 'sdk', 'asterlyth-decoy.js'),
+      streamKeys: [DEFAULT_STREAM_KEY]
+    }
+  ];
+  const poolPath = path.join(__dirname, '..', 'public', 'sdk', 'pool');
+  const manifestPath = path.join(poolPath, 'pool-manifest.json');
+  if (fs.existsSync(manifestPath)) {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    for (const { slot, streamKey } of manifest.slots) {
+      bundles.push({
+        file: path.join(poolPath, `asterlyth-${slot}.js`),
+        streamKeys: [streamKey]
+      });
+      if (slot < manifest.decoyPoolSize) {
+        bundles.push({
+          file: path.join(poolPath, `asterlyth-decoy-${slot}.js`),
+          streamKeys: [streamKey]
+        });
+      }
+    }
+  }
+
+  let code = '';
+  for (const [index, bundle] of bundles.entries()) {
+    const bundleCode = fs.readFileSync(bundle.file, 'utf8');
+    if (index === 0) code = bundleCode;
+    assert.doesNotMatch(bundleCode, /function\s+(?:verify|runVm|encryptEnvelope|packPayload)\s*\(/);
+    for (const leaked of [
+      'hardware_hash',
+      'webgl_renderer',
+      'integrity_state',
+      'csrf_nonce',
+      'pow_solution',
+      'self.onmessage',
+      '__ASTERLYTH_OPCODE_MAP__',
+      '__ASTERLYTH_STREAM_KEY__',
+      '__ASTERLYTH_POW_WORKER_CODE__'
+    ]) {
+      assert.equal(bundleCode.includes(leaked), false, `Obfuscated bundle should not expose ${leaked}`);
+    }
+    for (const opcodeName of OPCODE_NAMES) {
+      assert.equal(
+        new RegExp(`\\b${opcodeName}\\b`).test(bundleCode),
+        false,
+        `Obfuscated bundle should not expose ${opcodeName}`
+      );
+    }
+    for (const streamKey of bundle.streamKeys) {
+      assert.equal(bundleCode.includes(streamKey), false);
+    }
+    assert.doesNotMatch(bundleCode, /while\s*\(\s*!!\[\]\s*\)/);
+    assert.match(bundleCode, /for\s*\(\s*;\s*;\s*\)/);
   }
 
   const sandbox = {
@@ -77,13 +154,38 @@ test('Polymorphic SDK build output is obfuscated and exposes encryptEnvelope + p
   };
   sandbox.globalThis = sandbox;
   vm.runInNewContext(code, sandbox);
-  assert.equal(typeof sandbox.window.AsterlythVerify?.encryptEnvelope, 'function');
-  assert.equal(typeof sandbox.window.AsterlythVerify?.packPayload, 'function');
+  const generatedApi = sandbox.window.AsterlythVerify;
+  assert.deepEqual(
+    Object.keys(generatedApi).sort(),
+    ['blindUserId', 'collectSignals', 'digest', 'encryptEnvelope', 'openModal', 'packPayload', 'render', 'solvePoW', 'verify']
+  );
+  assert.equal(typeof generatedApi.encryptEnvelope, 'function');
+  assert.equal(typeof generatedApi.packPayload, 'function');
 });
 
-test('Nonce-derived encrypted envelope round-trips between WebCrypto and Node crypto and rejects tampering', async () => {
-  const builtPath = path.join(__dirname, '..', 'public', 'sdk', 'asterlyth.js');
-  const code = fs.readFileSync(builtPath, 'utf8');
+test('Public-key encrypted envelope round-trips between WebCrypto and Node crypto and rejects tampering', async () => {
+  const keyPair = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const publicKey = keyPair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  const privateKey = keyPair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const build = await esbuild.build({
+    entryPoints: [path.join(__dirname, '..', 'src', 'sdk', 'asterlyth.js')],
+    bundle: true,
+    write: false,
+    platform: 'browser',
+    target: ['es2018'],
+    legalComments: 'none',
+    define: {
+      __ASTERLYTH_SIGNAL_VERSION__: JSON.stringify('2'),
+      __ASTERLYTH_ENVELOPE_SALT__: JSON.stringify('legacy-test-salt'),
+      __ASTERLYTH_ENVELOPE_PUBLIC_KEY__: JSON.stringify(publicKey),
+      __ASTERLYTH_POW_SALT__: JSON.stringify(''),
+      __ASTERLYTH_BUILD_SLOT__: '0',
+      __ASTERLYTH_KEY_A__: JSON.stringify(DEFAULT_STREAM_KEY),
+      __ASTERLYTH_KEY_B__: JSON.stringify(''),
+      __ASTERLYTH_POW_WORKER_CODE__: JSON.stringify('')
+    }
+  });
+  const code = build.outputFiles[0].text;
   const sandbox = {
     window: {},
     globalThis: null,
@@ -94,6 +196,7 @@ test('Nonce-derived encrypted envelope round-trips between WebCrypto and Node cr
     Date,
     Promise,
     crypto: crypto.webcrypto,
+    atob: str => Buffer.from(str, 'base64').toString('binary'),
     btoa: str => Buffer.from(str, 'binary').toString('base64')
   };
   sandbox.globalThis = sandbox;
@@ -107,21 +210,28 @@ test('Nonce-derived encrypted envelope round-trips between WebCrypto and Node cr
     behavior: { b0: 10, b1: 2, b2: 3, b3: 12, b4: 1, b5: 0, b6: 900 }
   });
   const envelope = await sandbox.window.AsterlythVerify.encryptEnvelope(packed, nonce);
+  assert.match(envelope.d, /^v2\./);
   assert.deepEqual(Object.keys(envelope).sort(), ['d', 's']);
   assert.equal(envelope.s, nonce);
 
+  const prevPrivateKey = process.env.ENVELOPE_PRIVATE_KEY;
   const prevSalt = process.env.ENVELOPE_SALT;
   const prevNodeEnv = process.env.NODE_ENV;
-  loadEnv();
+  process.env.ENVELOPE_PRIVATE_KEY = privateKey;
   try {
+    loadEnv();
+    const meta = decryptTelemetryEnvelopeWithMeta(envelope.d, envelope.s);
+    assert.equal(meta.isDecoySalt, false);
     const decrypted = decryptTelemetryEnvelope(envelope.d, envelope.s);
     assert.equal(decrypted.s0, packed.s0);
     assert.equal(decrypted.m6, '42');
 
     const tampered = `${envelope.d.slice(0, -2)}AA`;
-    assert.equal(decryptTelemetryEnvelope(tampered, envelope.s), null);
-    assert.equal(decryptTelemetryEnvelope(envelope.d, 'wrong-nonce'), null);
+    assert.equal(decryptTelemetryEnvelopeWithMeta(tampered, envelope.s), null);
+    assert.equal(decryptTelemetryEnvelopeWithMeta(envelope.d, 'wrong-nonce'), null);
   } finally {
+    if (prevPrivateKey === undefined) delete process.env.ENVELOPE_PRIVATE_KEY;
+    else process.env.ENVELOPE_PRIVATE_KEY = prevPrivateKey;
     if (prevSalt === undefined) delete process.env.ENVELOPE_SALT;
     else process.env.ENVELOPE_SALT = prevSalt;
     if (prevNodeEnv === undefined) delete process.env.NODE_ENV;

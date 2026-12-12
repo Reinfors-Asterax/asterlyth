@@ -11,12 +11,39 @@ const { validateBrowserSignals, findHighestRisk, selectAnchorMatch, getSubnetPre
 const publicSignals = (signals) => signals.map(s => (s.code === 'honeypot_decoy_sdk' ? { ...s, code: 'browser_integrity_anomaly', label: 'Browser integrity anomaly' } : s));
 const { evaluateGeoVelocity } = require('./geoVelocity');
 const { assertPublicWebhookDestination, pinnedFetch } = require('./urlSafety');
-const { decodeTelemetryPayload, decryptTelemetryEnvelopeWithMeta, DECOY_POW_SALT } = require('../config/telemetryKeys');
+const {
+  SIGNAL_KEY_MAP,
+  BEHAVIOR_KEY_MAP,
+  decodeTelemetryPayload,
+  decryptTelemetryEnvelopeWithMeta,
+  DECOY_POW_SALT
+} = require('../config/telemetryKeys');
 const { createChallengeService } = require('./challengeService');
+const { syncSha256Hex } = require('../shared/vmEngine');
 
 const NONCE_TTL_MS = 5 * 60 * 1000;
 const TOKEN_TTL_MS = 10 * 60 * 1000;
 const CARRIER_ASN_PATTERN = /\b(telkomsel|telekomunikasi|hutchison|axiata|indosat|xl|xlsmart|smartfren|three|tri|axis|by\.u|biznet|eka mas republik|myrepublic|verizon|t-mobile|at&t|vodafone|orange|telefonica|docomo|softbank|kddi|airtel|jio|comcast|charter|cox|mobile|cellular|wireless|telecom)\b/i;
+const OPAQUE_BEHAVIOR_KEYS = Object.fromEntries(
+  Object.entries(BEHAVIOR_KEY_MAP).map(([opaque, canonical]) => [canonical, opaque])
+);
+
+function getVmSignalDigest(params) {
+  const signals = {};
+  for (const [opaqueKey, canonicalKey] of Object.entries(SIGNAL_KEY_MAP)) {
+    if (/^s\d+$/.test(opaqueKey) && params[canonicalKey] !== undefined) {
+      signals[opaqueKey] = params[canonicalKey];
+    }
+  }
+  const behavior = {};
+  const behaviorInput = params.behavior && typeof params.behavior === 'object' && !Array.isArray(params.behavior)
+    ? params.behavior
+    : {};
+  for (const [key, value] of Object.entries(behaviorInput)) {
+    behavior[OPAQUE_BEHAVIOR_KEYS[key] || key] = value;
+  }
+  return syncSha256Hex(JSON.stringify({ signals, behavior }));
+}
 
 function maskIpAddress(ip = '') {
   const s = String(ip || '').trim().replace(/^::ffff:/i, '');
@@ -534,7 +561,7 @@ function createVerificationService({
         ipAddress,
         origin,
         signals: [
-          cleanSignal(params.fp, 100),
+          getVmSignalDigest(params),
           cleanSignal(params.render_hash, 64),
           cleanSignal(params.device_token, 2048),
           nonce

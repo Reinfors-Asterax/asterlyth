@@ -9,16 +9,17 @@ const { createApp } = require('../src/server/app');
 const { expectedIntegrityHash } = require('../src/services/browserSignalValidation');
 const { AsterlythClient } = require('../sdk/node');
 const { createVpnChecker } = require('../src/services/vpnDetector');
-const { DEFAULT_OPCODE_MAP, DEFAULT_STREAM_KEY, runVm } = require('../src/shared/vmEngine');
+const { SIGNAL_KEY_MAP } = require('../src/config/telemetryKeys');
+const { DEFAULT_STREAM_KEY, syncSha256Hex, runVm } = require('../src/shared/vmEngine');
 
 function getVmSlot(slot) {
   const manifestFile = path.join(__dirname, '../public/sdk/pool/pool-manifest.json');
   if (!fs.existsSync(manifestFile)) {
-    return { opcodeMap: DEFAULT_OPCODE_MAP, streamKey: DEFAULT_STREAM_KEY };
+    return { streamKey: DEFAULT_STREAM_KEY };
   }
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
   const selected = manifest.slots.find(entry => entry.slot === slot);
-  return selected || { opcodeMap: DEFAULT_OPCODE_MAP, streamKey: DEFAULT_STREAM_KEY };
+  return selected || { streamKey: DEFAULT_STREAM_KEY };
 }
 
 function solvePowSync(challenge, difficulty = 2) {
@@ -141,11 +142,24 @@ test('Full SDK + API verification flow (session, PoW, token, alt detection, VPN 
     });
     const vmChallenge = await vmChallengeRes.json();
     const vmSlot = getVmSlot(vmChallenge.buildSlot);
+    const opaqueSignals = {};
+    for (const [opaqueKey, canonicalKey] of Object.entries(SIGNAL_KEY_MAP)) {
+      if (
+        /^s\d+$/.test(opaqueKey) &&
+        Object.prototype.hasOwnProperty.call(clientSignals, canonicalKey)
+      ) {
+        opaqueSignals[opaqueKey] = clientSignals[canonicalKey];
+      }
+    }
+    const signalDigest = syncSha256Hex(JSON.stringify({
+      signals: opaqueSignals,
+      behavior: {}
+    }));
     const vmProof = await runVm(
       vmChallenge.bytecode,
       vmChallenge.constants,
-      [clientSignals.fp, clientSignals.render_hash, ctx.deviceToken, ctx.nonce],
-      { opcodeMap: vmSlot.opcodeMap, streamKey: vmSlot.streamKey }
+      [signalDigest, clientSignals.render_hash, ctx.deviceToken, ctx.nonce],
+      { streamKey: vmSlot.streamKey }
     );
     const powSolution = solvePowSync(ctx.powChallenge, ctx.powDifficulty);
     const verifyRes = await fetch(`${baseUrl}/api/gateway/verify`, {

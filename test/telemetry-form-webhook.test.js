@@ -7,6 +7,12 @@ const crypto = require('node:crypto');
 
 const { validateBrowserSignals } = require('../src/services/browserSignalValidation');
 const { createDatabase } = require('../src/database/db');
+const {
+  SIGNAL_KEY_MAP,
+  BEHAVIOR_KEY_MAP,
+  decodeTelemetryPayload
+} = require('../src/config/telemetryKeys');
+const sdk = require('../src/sdk/asterlyth');
 
 function makeValidSignals(nonce) {
   const integrityState = 'ok';
@@ -31,6 +37,56 @@ function makeValidSignals(nonce) {
     tz_offset: '240'
   };
 }
+
+test('packed telemetry preserves legacy signal fields and compact behavior metrics', () => {
+  const signals = Object.fromEntries(
+    Object.keys(SIGNAL_KEY_MAP)
+      .filter(key => /^s\d+$/.test(key))
+      .map((key, index) => [key, `signal-${index}`])
+  );
+  const behavior = {
+    b0: 12,
+    b1: 3,
+    b2: 5,
+    b3: 18,
+    b4: 2,
+    b5: 1,
+    b6: 1500,
+    b7: 0,
+    p0: 12,
+    p1: 1.25,
+    p2: 0.75,
+    p3: 2.5,
+    p4: 1,
+    p5: 2,
+    p6: 1,
+    p7: 'visible'
+  };
+  const packed = sdk.packPayload({
+    signals,
+    siteKey: 'site-one',
+    csrfNonce: 'nonce-one',
+    deviceToken: 'device-token',
+    behavior,
+    vmChallengeId: 'challenge-one',
+    vmProof: 'a'.repeat(64)
+  });
+  const decoded = decodeTelemetryPayload(packed);
+
+  assert.equal(packed.m0, 'site-one');
+  assert.equal(packed.m5, 'nonce-one');
+  assert.equal(packed.m9, behavior);
+  assert.equal(packed.m11, 'challenge-one');
+  assert.equal(packed.m12, 'a'.repeat(64));
+  for (const [opaqueKey, canonicalKey] of Object.entries(SIGNAL_KEY_MAP)) {
+    if (/^s\d+$/.test(opaqueKey)) {
+      assert.equal(decoded[canonicalKey], signals[opaqueKey]);
+    }
+  }
+  for (const [key, value] of Object.entries(behavior)) {
+    assert.equal(decoded.behavior[BEHAVIOR_KEY_MAP[key] || key], value);
+  }
+});
 
 test('validateBrowserSignals emits zero_interaction_fast_submit and synthetic_interaction', () => {
   const nonce = 'test-nonce-123';

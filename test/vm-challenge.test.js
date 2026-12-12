@@ -12,25 +12,201 @@ const { createVerificationService } = require('../src/services/verificationServi
 const {
   MAX_ACTIVE_CHALLENGES,
   AUTO_ROTATE_COOLDOWN_MS,
-  createChallengeService
+  createChallengeService,
+  generateProgram
 } = require('../src/services/challengeService');
-const { DEFAULT_OPCODE_MAP, DEFAULT_STREAM_KEY, decryptPayload, runVm } = require('../src/shared/vmEngine');
+const {
+  DEFAULT_STREAM_KEY,
+  OPCODE_NAMES,
+  syncSha256Hex,
+  deriveSessionOpcodeMap,
+  deriveSplitStreamKey,
+  decryptPayload,
+  runVm
+} = require('../src/shared/vmEngine');
 const { createApp, loadSdkPoolCache, selectSdkPoolBundle } = require('../src/server/app');
+
+function loadClientVmEngine() {
+  const context = vm.createContext({
+    module: { exports: {} },
+    crypto: crypto.webcrypto,
+    TextEncoder,
+    TextDecoder
+  });
+  const source = fs.readFileSync(path.join(__dirname, '../src/shared/vmEngine.js'), 'utf8');
+  vm.runInContext(source, context);
+  return { engine: context.module.exports, context };
+}
 
 const noPoolDir = path.join(__dirname, '.vm-test-pool');
 const poolManifest = path.join(__dirname, '../public/sdk/pool/pool-manifest.json');
 const signals = ['device-fingerprint', 'render-hash', 'device-token', 'signed-nonce'];
 
+test('syncSha256Hex matches Web Crypto SHA-256 for ASCII, Unicode, and block-boundary inputs', async () => {
+  const { engine: clientEngine } = loadClientVmEngine();
+  for (const value of ['', 'abc', 'Asterlyth 🛰️', 'x'.repeat(64), 'x'.repeat(129)]) {
+    const expected = Buffer.from(await crypto.webcrypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(value)
+    )).toString('hex');
+    assert.equal(syncSha256Hex(value), expected);
+    assert.equal(clientEngine.syncSha256Hex(value), expected);
+  }
+});
+
 function getVmSlot(slot) {
   if (!fs.existsSync(poolManifest)) {
-    return { opcodeMap: DEFAULT_OPCODE_MAP, streamKey: DEFAULT_STREAM_KEY };
+    return { streamKey: DEFAULT_STREAM_KEY };
   }
   const manifest = JSON.parse(fs.readFileSync(poolManifest, 'utf8'));
   return manifest.slots.find(entry => entry.slot === slot) || {
-    opcodeMap: DEFAULT_OPCODE_MAP,
     streamKey: DEFAULT_STREAM_KEY
   };
 }
+
+test('session VM keys and opcode maps derive deterministically', async () => {
+  const streamKey = 'ab'.repeat(32);
+  const nonce = 'session-nonce';
+  const firstMap = await deriveSessionOpcodeMap(streamKey, nonce);
+  assert.deepEqual(firstMap, await deriveSessionOpcodeMap(streamKey, nonce));
+  assert.notDeepEqual(firstMap, await deriveSessionOpcodeMap(streamKey, 'other-session-nonce'));
+  assert.deepEqual(Object.keys(firstMap), OPCODE_NAMES);
+  assert.equal(new Set(Object.values(firstMap)).size, OPCODE_NAMES.length);
+  assert.ok(Object.values(firstMap).every(code => Number.isInteger(code) && code >= 1 && code <= 254));
+  const emptyNonceMap = await deriveSessionOpcodeMap(streamKey, '');
+  assert.deepEqual(emptyNonceMap, await deriveSessionOpcodeMap(streamKey, ''));
+  assert.notDeepEqual(emptyNonceMap, Object.fromEntries(
+    OPCODE_NAMES.map((name, index) => [name, index + 1])
+  ));
+  assert.equal(
+    await deriveSplitStreamKey(streamKey, ''),
+    streamKey
+  );
+  assert.equal(
+    await deriveSplitStreamKey('part-a', 'part-b'),
+    crypto.createHash('sha256').update('part-a:part-b').digest('hex')
+  );
+  assert.equal(await runVm(
+    [
+      [emptyNonceMap.LOAD_CONST, 0, 0],
+      [emptyNonceMap.TAMPER_GATE, 1, 0],
+      [emptyNonceMap.RET, 1]
+    ],
+    ['gate-value'],
+    [],
+    { opcodeMap: emptyNonceMap, isTampered: true }
+  ), 'gate-value');
+});
+
+test('runtime invariant opcodes and conditional selection agree in server and client VMs', async () => {
+  const { engine: clientEngine } = loadClientVmEngine();
+  const nonce = 'runtime-invariant-nonce';
+  const map = await deriveSessionOpcodeMap(DEFAULT_STREAM_KEY, nonce);
+  const constants = [
+    ['Math', 'PI'],
+    ['Object', 'prototype', 'hasOwnProperty'],
+    'native=',
+    '2',
+    '3'
+  ];
+  const bytecode = [
+    [map.GET_PROP, 0, 0],
+    [map.CHECK_NATIVE, 1, 1],
+    [map.LOAD_CONST, 2, 2],
+    [map.CONCAT, 3, 2, 1],
+    [map.LOAD_CONST, 4, 3],
+    [map.SELECT_REG, 5, 4, 0, 3],
+    [map.LOAD_CONST, 4, 4],
+    [map.SELECT_REG, 6, 4, 0, 3],
+    [map.CONCAT, 7, 5, 6],
+    [map.RET, 7]
+  ];
+  const options = { streamKey: DEFAULT_STREAM_KEY, sessionNonce: nonce };
+  const serverResult = await runVm(bytecode, constants, [], options);
+  const clientResult = await clientEngine.runVm(bytecode, constants, [], options);
+  assert.equal(serverResult, '3.141592653589793native=1');
+  assert.equal(clientResult, serverResult);
+});
+
+test('generated VM programs vary accumulator and branch register roles', () => {
+  const invariants = [
+    { op: 'CHECK_NATIVE', path: ['Math', 'imul'] },
+    { op: 'GET_PROP', path: ['Number', 'MAX_SAFE_INTEGER'] },
+    { op: 'CHECK_NATIVE', path: ['JSON', 'stringify'] }
+  ];
+  const seededRandom = seed => max => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed % max;
+  };
+  const first = generateProgram(invariants, seededRandom(1));
+  const second = generateProgram(invariants, seededRandom(2));
+  const accumulator = program => program.find(instruction =>
+    instruction.op === 'CONCAT' && instruction.a === 0 && instruction.b === 1
+  ).dst;
+
+  assert.notDeepEqual(first, second);
+  assert.notEqual(accumulator(first), accumulator(second));
+  for (const program of [first, second]) {
+    assert.ok(program.length >= 25 && program.length <= 35);
+    assert.ok(program.some(instruction => instruction.op === 'CHECK_NATIVE'));
+    assert.ok(program.some(instruction => instruction.op === 'GET_PROP'));
+    assert.ok(program.filter(instruction => instruction.op === 'SELECT_REG').length >= 2);
+    assert.equal(program[program.length - 3].op, 'ADD_MOD');
+    assert.equal(program[program.length - 2].op, 'HASH_SHA256');
+    assert.equal(program[program.length - 1].op, 'RET');
+  }
+});
+
+test('CHECK_NATIVE marks monkey-patched prototype methods as non-native', async () => {
+  const { engine: clientEngine, context } = loadClientVmEngine();
+  const opcodeMap = await deriveSessionOpcodeMap(DEFAULT_STREAM_KEY, 'native-check');
+  const constants = [['Object', 'prototype', 'hasOwnProperty']];
+  const bytecode = [
+    [opcodeMap.CHECK_NATIVE, 0, 0],
+    [opcodeMap.RET, 0]
+  ];
+  const options = { opcodeMap };
+  assert.equal(await runVm(bytecode, constants, [], options), '1');
+  const clientOpcodeMap = await clientEngine.deriveSessionOpcodeMap(DEFAULT_STREAM_KEY, 'native-check');
+  assert.deepEqual({ ...clientOpcodeMap }, opcodeMap);
+  assert.equal(await clientEngine.runVm(bytecode, constants, [], {
+    opcodeMap: clientOpcodeMap
+  }), '1');
+  vm.runInContext('Object.prototype.hasOwnProperty = function () { return false; };', context);
+  assert.equal(await clientEngine.runVm(bytecode, constants, [], {
+    opcodeMap: clientOpcodeMap
+  }), '0');
+});
+
+test('CHECK_NATIVE uses an optional clean-realm stringifier', async () => {
+  const opcodeMap = await deriveSessionOpcodeMap(DEFAULT_STREAM_KEY, 'clean-stringifier');
+  const constants = [['Object', 'prototype', 'hasOwnProperty']];
+  const bytecode = [
+    [opcodeMap.CHECK_NATIVE, 0, 0],
+    [opcodeMap.RET, 0]
+  ];
+  const cleanStringifier = function () {
+    return 'function hasOwnProperty() { [native code] }';
+  };
+  const hookedStringifier = function () {
+    return 'function hasOwnProperty() { [hooked code] }';
+  };
+  assert.equal(await runVm(bytecode, constants, [], {
+    opcodeMap,
+    nativeToString: cleanStringifier
+  }), '1');
+  const { engine: clientEngine } = loadClientVmEngine();
+  const clientOpcodeMap = await clientEngine.deriveSessionOpcodeMap(DEFAULT_STREAM_KEY, 'clean-stringifier');
+  assert.deepEqual({ ...clientOpcodeMap }, opcodeMap);
+  assert.equal(await clientEngine.runVm(bytecode, constants, [], {
+    opcodeMap: clientOpcodeMap,
+    nativeToString: cleanStringifier
+  }), '1');
+  assert.equal(await runVm(bytecode, constants, [], {
+    opcodeMap,
+    nativeToString: hookedStringifier
+  }), '0');
+});
 
 test('gateway challenge endpoint emits distinct bytecode for consecutive requests', async () => {
   const db = createDatabase(':memory:');
@@ -64,10 +240,14 @@ test('gateway challenge endpoint emits distinct bytecode for consecutive request
     const vmSlot = getVmSlot(first.buildSlot);
     const instructions = await decryptPayload(first.bytecode, vmSlot.streamKey);
     const secondInstructions = await decryptPayload(second.bytecode, vmSlot.streamKey);
-    assert.ok(instructions.length >= 16 && instructions.length <= 24);
+    assert.ok(instructions.length >= 25 && instructions.length <= 35);
     assert.notDeepEqual(instructions, secondInstructions);
-    const firstProgram = await runVm(first.bytecode, first.constants, signals, {
-      opcodeMap: vmSlot.opcodeMap,
+    const firstProgram = await runVm(first.bytecode, first.constants, [
+      signals[0],
+      signals[1],
+      signals[2],
+      context.nonce
+    ], {
       streamKey: vmSlot.streamKey
     });
     assert.ok(firstProgram);
@@ -87,7 +267,6 @@ test('VM challenge proofs match server execution and reject tampering, alteratio
   });
   assert.equal(fallbackChallenge.buildSlot, -1);
   const fallbackProof = await runVm(fallbackChallenge.bytecode, fallbackChallenge.constants, signals, {
-    opcodeMap: DEFAULT_OPCODE_MAP,
     streamKey: DEFAULT_STREAM_KEY
   });
   assert.equal(await service.verify({
@@ -99,9 +278,14 @@ test('VM challenge proofs match server execution and reject tampering, alteratio
   }), true);
   const challenge = await service.createChallenge({ nonce: signals[3], ...binding });
   const instructions = await decryptPayload(challenge.bytecode, DEFAULT_STREAM_KEY);
-  assert.ok(instructions.length >= 16 && instructions.length <= 24);
+  assert.ok(instructions.length >= 25 && instructions.length <= 35);
+  const invariantPaths = await decryptPayload(challenge.constants, DEFAULT_STREAM_KEY);
+  const opcodeMap = await deriveSessionOpcodeMap(DEFAULT_STREAM_KEY, signals[3]);
+  assert.ok(invariantPaths.length >= 4 && invariantPaths.length <= 5);
+  assert.ok(instructions.some(([opcode]) => opcode === opcodeMap.GET_PROP));
+  assert.ok(instructions.some(([opcode]) => opcode === opcodeMap.CHECK_NATIVE));
+  assert.ok(instructions.some(([opcode]) => opcode === opcodeMap.SELECT_REG));
   const proof = await runVm(challenge.bytecode, challenge.constants, signals, {
-    opcodeMap: DEFAULT_OPCODE_MAP,
     streamKey: DEFAULT_STREAM_KEY
   });
 
@@ -122,7 +306,6 @@ test('VM challenge proofs match server execution and reject tampering, alteratio
 
   const siteBoundChallenge = await service.createChallenge({ nonce: signals[3], ...binding });
   const siteBoundProof = await runVm(siteBoundChallenge.bytecode, siteBoundChallenge.constants, signals, {
-    opcodeMap: DEFAULT_OPCODE_MAP,
     streamKey: DEFAULT_STREAM_KEY
   });
   assert.equal(await service.verify({
@@ -134,9 +317,23 @@ test('VM challenge proofs match server execution and reject tampering, alteratio
     siteId: 'site-two'
   }), false);
 
+  const nonceBoundChallenge = await service.createChallenge({ nonce: signals[3], ...binding });
+  const nonceBoundProof = await runVm(
+    nonceBoundChallenge.bytecode,
+    nonceBoundChallenge.constants,
+    signals,
+    { streamKey: DEFAULT_STREAM_KEY }
+  );
+  assert.equal(await service.verify({
+    challengeId: nonceBoundChallenge.challengeId,
+    proof: nonceBoundProof,
+    nonce: 'altered-nonce',
+    signals,
+    ...binding
+  }), false);
+
   const ipBoundChallenge = await service.createChallenge({ nonce: signals[3], ...binding });
   const ipBoundProof = await runVm(ipBoundChallenge.bytecode, ipBoundChallenge.constants, signals, {
-    opcodeMap: DEFAULT_OPCODE_MAP,
     streamKey: DEFAULT_STREAM_KEY
   });
   assert.equal(await service.verify({
@@ -150,7 +347,6 @@ test('VM challenge proofs match server execution and reject tampering, alteratio
 
   const originBoundChallenge = await service.createChallenge({ nonce: signals[3], ...binding });
   const originBoundProof = await runVm(originBoundChallenge.bytecode, originBoundChallenge.constants, signals, {
-    opcodeMap: DEFAULT_OPCODE_MAP,
     streamKey: DEFAULT_STREAM_KEY
   });
   assert.equal(await service.verify({
@@ -164,7 +360,6 @@ test('VM challenge proofs match server execution and reject tampering, alteratio
 
   const tamperedChallenge = await service.createChallenge({ nonce: signals[3], ...binding });
   const tamperedProof = await runVm(tamperedChallenge.bytecode, tamperedChallenge.constants, signals, {
-    opcodeMap: DEFAULT_OPCODE_MAP,
     streamKey: DEFAULT_STREAM_KEY,
     isTampered: true
   });
@@ -178,7 +373,6 @@ test('VM challenge proofs match server execution and reject tampering, alteratio
 
   const alteredChallenge = await service.createChallenge({ nonce: signals[3], ...binding });
   const validProof = await runVm(alteredChallenge.bytecode, alteredChallenge.constants, signals, {
-    opcodeMap: DEFAULT_OPCODE_MAP,
     streamKey: DEFAULT_STREAM_KEY
   });
   assert.equal(await service.verify({
@@ -190,13 +384,43 @@ test('VM challenge proofs match server execution and reject tampering, alteratio
   }), false);
 });
 
+test('VM proof rejects changes to inputs bound into the signal digest', async () => {
+  const service = createChallengeService({ poolDir: noPoolDir });
+  const binding = { siteId: 'site-one', ipAddress: '127.0.0.1' };
+  const boundPayload = {
+    signals: { s0: 'hardware-a', s1: 'render-a' },
+    behavior: { b0: 12, p0: 12, p1: 1.25 }
+  };
+  const signalDigest = syncSha256Hex(JSON.stringify(boundPayload));
+  const vmSignals = [signalDigest, 'render-hash', 'device-token', signals[3]];
+  const challenge = await service.createChallenge({ nonce: signals[3], ...binding });
+  const proof = await runVm(challenge.bytecode, challenge.constants, vmSignals, {
+    streamKey: DEFAULT_STREAM_KEY
+  });
+  const alteredPayload = {
+    signals: { ...boundPayload.signals, s0: 'hardware-b' },
+    behavior: boundPayload.behavior
+  };
+  const alteredSignals = [
+    syncSha256Hex(JSON.stringify(alteredPayload)),
+    ...vmSignals.slice(1)
+  ];
+
+  assert.equal(await service.verify({
+    challengeId: challenge.challengeId,
+    proof,
+    nonce: signals[3],
+    signals: alteredSignals,
+    ...binding
+  }), false);
+});
+
 test('VM challenge expires after its single-use TTL', async () => {
   let time = 1000;
   const service = createChallengeService({ poolDir: noPoolDir, ttlMs: 60_000, now: () => time });
   const binding = { siteId: 'site-one', ipAddress: '127.0.0.1' };
   const challenge = await service.createChallenge({ nonce: signals[3], ...binding });
   const proof = await runVm(challenge.bytecode, challenge.constants, signals, {
-    opcodeMap: DEFAULT_OPCODE_MAP,
     streamKey: DEFAULT_STREAM_KEY
   });
   time += 60_000;
@@ -315,7 +539,7 @@ test('100 challenge creations and VM proof executions stay below 250ms', async (
       challenge.bytecode,
       challenge.constants,
       [signals[0], signals[1], signals[2], nonce],
-      { opcodeMap: DEFAULT_OPCODE_MAP, streamKey: DEFAULT_STREAM_KEY }
+      { streamKey: DEFAULT_STREAM_KEY }
     );
   }
   const elapsedMs = performance.now() - startedAt;
@@ -360,6 +584,7 @@ test('SDK handles missing WebCrypto locally and requires it for HTTPS verificati
   const noSubtleCrypto = { getRandomValues: crypto.getRandomValues.bind(crypto) };
   const ctx = vm.createContext({
     module: { exports: {} },
+    URL,
     window: { location: { href: 'http://localhost:4000/' } },
     require: () => require('../src/shared/vmEngine')
   });
