@@ -1,3 +1,4 @@
+const { extractClientIp } = require('../../shared/ipUtils');
 const express = require('express');
 const crypto = require('node:crypto');
 
@@ -75,7 +76,7 @@ function createAdminRouter({
   }
 
   function getClientIp(req) {
-    return String(req.ip || req.socket?.remoteAddress || '').slice(0, 64) || null;
+    return extractClientIp(req).slice(0, 64) || null;
   }
 
   router.post('/auth/logout', (_req, res) => {
@@ -470,7 +471,7 @@ function createAdminRouter({
       return res.status(201).json({ success: true, entry });
     } catch (err) {
       if (err.code === 'VALIDATION_ERROR') {
-        return res.status(400).json({ success: false, error: err.message });
+        return res.status(400).json({ success: false, error: err.expose === true ? err.message : 'Invalid allowlist entry.' });
       }
       console.error('[ASTERLYTH] Admin allowlist add error:', err.message);
       return res.status(500).json({ success: false, error: 'Failed to add allowlist entry.' });

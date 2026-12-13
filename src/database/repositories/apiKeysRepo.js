@@ -25,6 +25,7 @@ function createApiKeysRepo(db) {
   const statsCache = new Map();
   const roleCache = new Map();
   const subKeyLastUsedWrite = new Map();
+  let cacheEpoch = 0;
 
   function getCached(cache, key) {
     const entry = cache.get(key);
@@ -57,6 +58,7 @@ function createApiKeysRepo(db) {
   }
 
   function invalidateRoleCache(projectId) {
+    cacheEpoch += 1;
     if (!projectId) {
       roleCache.clear();
       return;
@@ -68,6 +70,7 @@ function createApiKeysRepo(db) {
   }
 
   function invalidateApiKeyCache(id) {
+    cacheEpoch += 1;
     if (!id) {
       apiKeyCache.clear();
       siteKeyCache.clear();
@@ -125,6 +128,7 @@ function createApiKeysRepo(db) {
     const keyHash = hashApiKey(cleanKey);
     const cached = getCached(apiKeyCache, keyHash);
     if (cached !== undefined) return cached;
+    const epoch = cacheEpoch;
     const row = await db.queryOne(
       `SELECT k.*
        FROM api_keys k
@@ -143,7 +147,7 @@ function createApiKeysRepo(db) {
            crypto.timingSafeEqual(Buffer.from(String(row.api_key)), Buffer.from(cleanKey)));
       if (!matched) return null;
       const formatted = formatApiKeyRow(row);
-      setCached(apiKeyCache, keyHash, formatted);
+      if (epoch === cacheEpoch) setCached(apiKeyCache, keyHash, formatted);
       return formatted;
     }
 
@@ -181,7 +185,7 @@ function createApiKeysRepo(db) {
       scopes: parseApiKeyScopes(sub.sub_scopes),
       subKeyId: sub.sub_id
     };
-    setCached(apiKeyCache, keyHash, formatted);
+    if (epoch === cacheEpoch) setCached(apiKeyCache, keyHash, formatted);
     return formatted;
   }
 
@@ -190,6 +194,7 @@ function createApiKeysRepo(db) {
     const cleanSiteKey = rawSiteKey.trim();
     const cached = getCached(siteKeyCache, cleanSiteKey);
     if (cached !== undefined) return cached;
+    const epoch = cacheEpoch;
     const row = await db.queryOne(
       `SELECT k.*
        FROM api_keys k
@@ -200,7 +205,7 @@ function createApiKeysRepo(db) {
       [cleanSiteKey]
     );
     const formatted = formatApiKeyRow(row);
-    if (formatted) setCached(siteKeyCache, cleanSiteKey, formatted);
+    if (formatted && epoch === cacheEpoch) setCached(siteKeyCache, cleanSiteKey, formatted);
     return formatted;
   }
 
@@ -209,9 +214,10 @@ function createApiKeysRepo(db) {
       const cached = getCached(idCache, id);
       if (cached !== undefined) return cached;
     }
+    const epoch = cacheEpoch;
     const row = await db.queryOne('SELECT * FROM api_keys WHERE id = ?', [id]);
     const formatted = formatApiKeyRow(row, options);
-    if (!options?.includeSecrets && formatted) {
+    if (!options?.includeSecrets && formatted && epoch === cacheEpoch) {
       setCached(idCache, id, formatted);
     }
     return formatted;
@@ -222,11 +228,12 @@ function createApiKeysRepo(db) {
     const cacheKey = `${projectId}:${developerId}`;
     const cached = getCached(roleCache, cacheKey);
     if (cached !== undefined) return cached;
+    const epoch = cacheEpoch;
 
     const project = await db.queryOne('SELECT developer_id FROM api_keys WHERE id = ?', [projectId]);
     if (!project) return null;
     if (project.developer_id === developerId) {
-      setCached(roleCache, cacheKey, 'owner');
+      if (epoch === cacheEpoch) setCached(roleCache, cacheKey, 'owner');
       return 'owner';
     }
     const member = await db.queryOne(
@@ -234,7 +241,7 @@ function createApiKeysRepo(db) {
       [projectId, developerId]
     );
     const role = member?.role && VALID_MEMBER_ROLES.includes(member.role) ? member.role : null;
-    setCached(roleCache, cacheKey, role);
+    if (epoch === cacheEpoch) setCached(roleCache, cacheKey, role);
     return role;
   }
 
@@ -482,7 +489,7 @@ function createApiKeysRepo(db) {
     const rows = await db.queryAll(`
       SELECT
         SUBSTR(verified_at, 1, 10) AS day,
-        COUNT(*) AS total,
+        SUM(CASE WHEN status IN ('passed', 'review', 'blocked') THEN 1 ELSE 0 END) AS total,
         SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END) AS passed,
         SUM(CASE WHEN status = 'review' THEN 1 ELSE 0 END) AS review,
         SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
@@ -528,7 +535,7 @@ function createApiKeysRepo(db) {
 
     const row = await db.queryOne(`
       SELECT
-        COUNT(*) AS total,
+        SUM(CASE WHEN status IN ('passed', 'review', 'blocked') THEN 1 ELSE 0 END) AS total,
         SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END) AS passed,
         SUM(CASE WHEN status = 'review' THEN 1 ELSE 0 END) AS review,
         SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
@@ -575,7 +582,7 @@ function createApiKeysRepo(db) {
       const rows = await db.queryAll(`
         SELECT
           site_id AS siteId,
-          COUNT(*) AS total,
+          SUM(CASE WHEN status IN ('passed', 'review', 'blocked') THEN 1 ELSE 0 END) AS total,
           SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END) AS passed,
           SUM(CASE WHEN status = 'review' THEN 1 ELSE 0 END) AS review,
           SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked,

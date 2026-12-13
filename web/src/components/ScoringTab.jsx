@@ -44,8 +44,6 @@ const COPY = {
     retentionSection: 'Data Privacy & Retention',
     zeroRetentionTitle: 'Zero-Retention Mode',
     zeroRetentionDesc: 'Run live checks without saving user logs.',
-    maskIpTitle: 'Mask IPs in logs',
-    maskIpDesc: 'Anonymize IP addresses before saving logs.',
     detailSignalsTitle: 'Retain detailed device signals',
     detailSignalsDesc: 'Off by default. Saves extra telemetry in logs.',
     externalIpTitle: 'Allow external IP lookups',
@@ -104,8 +102,6 @@ const COPY = {
     retentionSection: 'Privasi & Retensi Data',
     zeroRetentionTitle: 'Mode Tanpa Retensi (Zero-Retention)',
     zeroRetentionDesc: 'Jalankan cek langsung tanpa menyimpan log.',
-    maskIpTitle: 'Samarkan IP di log',
-    maskIpDesc: 'Anonimkan alamat IP sebelum disimpan.',
     detailSignalsTitle: 'Simpan rincian sinyal perangkat',
     detailSignalsDesc: 'Nonaktif bawaan. Simpan telemetri tambahan di log.',
     externalIpTitle: 'Izinkan pemeriksaan IP eksternal',
@@ -644,18 +640,6 @@ export function ScoringTab({
                   description={c.zeroRetentionDesc}
                 />
                 <ToggleSwitch
-                  checked={policyForm.maskIpInLogs !== false}
-                  onChange={val => setPolicyForm({ ...policyForm, maskIpInLogs: val })}
-                  title={c.maskIpTitle}
-                  description={c.maskIpDesc}
-                />
-                <ToggleSwitch
-                  checked={Boolean(policyForm.anonymizeIp)}
-                  onChange={val => setPolicyForm({ ...policyForm, anonymizeIp: val })}
-                  title={isId ? 'Anonimkan IP di database' : 'Anonymize IP at rest'}
-                  description={isId ? 'Simpan hanya prefix subnet (/24 or /48) atau hash IP, bukan IP mentah.' : 'Store only the subnet prefix (/24 or /48) or IP hash instead of raw IPs.'}
-                />
-                <ToggleSwitch
                   checked={Boolean(policyForm.minimalWebhooks)}
                   onChange={val => setPolicyForm({ ...policyForm, minimalWebhooks: val })}
                   title={isId ? 'Payload webhook minimal' : 'Minimal webhook payloads'}
@@ -802,17 +786,11 @@ export function ScoringTab({
 
                       return (
                         <li key={key} className="bg-[#fffdf9] dark:bg-[#1c1916]">
-                          <div
-                            onClick={() => setExpandedRule(isExpanded ? null : key)}
-                            className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-[#f3ede3]/35 dark:hover:bg-[#26221e]/50 transition-colors cursor-pointer"
-                          >
+                          <div className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-[#f3ede3]/35 dark:hover:bg-[#26221e]/50 transition-colors">
                             <button
                               type="button"
                               aria-expanded={isExpanded}
-                              onClick={e => {
-                                e.stopPropagation();
-                                setExpandedRule(isExpanded ? null : key);
-                              }}
+                              onClick={() => setExpandedRule(isExpanded ? null : key)}
                               className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
                             >
                               <ChevronDown

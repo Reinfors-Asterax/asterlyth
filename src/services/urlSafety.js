@@ -3,6 +3,7 @@
 // 2) assertPublicWebhookDestination() resolves DNS right before fetch() to block DNS rebinding
 //    to loopback, RFC1918, CGNAT, or cloud metadata (169.254.169.254) addresses.
 const dns = require('node:dns/promises');
+const { normalizeIp } = require('../shared/ipUtils');
 const net = require('node:net');
 const http = require('node:http');
 const https = require('node:https');
@@ -30,7 +31,7 @@ BLOCKED_IP_LIST.addSubnet('ff00::', 8, 'ipv6');
 
 function isBlockedIp(ip) {
   const raw = String(ip || '').trim().toLowerCase().split('%')[0];
-  const clean = raw.replace(/^::ffff:/, '');
+  const clean = normalizeIp(raw, { lowercase: true });
   const family = net.isIP(clean);
   if (family === 4) {
     return BLOCKED_IP_LIST.check(clean, 'ipv4');

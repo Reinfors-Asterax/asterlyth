@@ -1,3 +1,4 @@
+const { extractClientIp, normalizeIp, maskIpAddress } = require('../../shared/ipUtils');
 const express = require('express');
 const { isOriginAllowed } = require('../../services/verificationService');
 const { hasSecFetchMetadata, evaluateSecFetchDest } = require('../../services/browserSignalValidation');
@@ -14,8 +15,7 @@ function getRequestIp(req, edgeFingerprint = null) {
     ? (req.headers['x-vercel-forwarded-for'] || req.headers['x-real-ip'] || '')
     : '';
   const forwarded = String(vercelIp).split(',')[0].trim();
-  const raw = forwarded || req.ip || req.socket?.remoteAddress || '127.0.0.1';
-  return String(raw).replace(/^::ffff:/i, '');
+  return forwarded ? normalizeIp(forwarded) : extractClientIp(req, '127.0.0.1');
 }
 
 function createGatewayRouter({ db, verificationService, edgeFingerprintSecret = '' }) {
@@ -107,7 +107,11 @@ function createGatewayRouter({ db, verificationService, edgeFingerprintSecret = 
     const edgeFingerprint = req.edgeFingerprint || extractEdgeFingerprint(req, edgeFingerprintSecret);
     const destSignal = evaluateSecFetchDest(req.headers['sec-fetch-dest'] ?? null, req.headers['user-agent'] || '');
     if (destSignal) {
-      console.warn('[ASTERLYTH TELEMETRY]', JSON.stringify({ event: 'context_fetch_dest', code: destSignal.code, points: destSignal.points, ip: getRequestIp(req, edgeFingerprint), asn: edgeFingerprint?.asn ?? null }));
+      const s = apiKeyRecord?.settings || {};
+      const telemetryIp = (s.zeroRetention || s.anonymizeIp)
+        ? null
+        : maskIpAddress(getRequestIp(req, edgeFingerprint));
+      console.warn('[ASTERLYTH TELEMETRY]', JSON.stringify({ event: 'context_fetch_dest', code: destSignal.code, points: destSignal.points, ip: telemetryIp, asn: edgeFingerprint?.asn ?? null }));
     }
     const challenge = verificationService.createChallengeContext({
       sessionId,
@@ -156,10 +160,14 @@ function createGatewayRouter({ db, verificationService, edgeFingerprintSecret = 
     } catch (err) {
       const status = Number(err.statusCode) || 500;
       if (status >= 500) console.error('[GATEWAY CHALLENGE ERROR]', err);
+      const safeCodes = new Set(['INVALID_NONCE', 'INVALID_ORIGIN', 'ORIGIN_NOT_ALLOWED']);
+      const safeMessage = status < 500 && (err.expose === true || safeCodes.has(err.code))
+        ? err.message
+        : 'Unable to create verification challenge.';
       return res.status(status).json({
         success: false,
         code: err.code || 'CHALLENGE_CREATION_FAILED',
-        error: status >= 500 ? 'Unable to create verification challenge.' : err.message
+        error: safeMessage
       });
     }
   });

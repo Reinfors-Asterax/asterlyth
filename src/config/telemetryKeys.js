@@ -230,6 +230,7 @@ function decryptTelemetryEnvelopeWithSalt(d, s, salt = getEnvelopeSalt()) {
 
 function legacyEnvelopeSalts() {
   const configured = String(process.env.ENVELOPE_SALT || '').trim();
+  if (String(process.env.NODE_ENV || '').toLowerCase() === 'production') return configured ? [configured] : [];
   return [...new Set([configured, DEFAULT_ENVELOPE_SALT].filter(Boolean))];
 }
 

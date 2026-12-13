@@ -1,10 +1,17 @@
 import React, { useState } from 'react';
+import { Check, Copy, ExternalLink, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { StackedActivityChart } from './Charts';
 import { TRANSLATIONS } from '../lib/i18n';
-import { CheckBadge } from './ui/CheckBadge';
+
+function isLocalhostOrigin(entry) {
+  const s = String(entry || '').trim().toLowerCase();
+  if (!s) return false;
+  return /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?$/.test(s);
+}
 
 export function OverviewTab({
   lang = 'en',
+  origin = '',
   projects,
   activeProject,
   setActiveId,
@@ -12,26 +19,76 @@ export function OverviewTab({
   stats,
   total,
   passRate,
-  barSeries,
-  riskSeries,
   riskLabels,
-  threatSeries,
   analytics = [],
   analyticsDays,
   setAnalyticsDays,
   projectLoading,
+  onRefreshStatus,
   onSelectLog,
   onSelectTab,
   onLaunchTest
 }) {
   const isId = lang === 'id';
-  const chartI18n = TRANSLATIONS[lang]?.overview?.charts || TRANSLATIONS.en.overview.charts;
+  const locale = TRANSLATIONS[lang] || TRANSLATIONS.en;
+  const chartI18n = locale.overview?.charts || TRANSLATIONS.en.overview.charts;
+  const z = locale.zeroSdk || TRANSLATIONS.en.zeroSdk;
   const t = (key, fallback = '') => chartI18n[key] ?? fallback;
-  const setupKey = `asterlyth:setup:${activeProject?.id}:widget`;
-  const [widgetInstalled, setWidgetInstalled] = useState(() => window.localStorage.getItem(setupKey) === '1');
-  const hasOrigin = Boolean(activeProject?.settings?.allowedOrigins?.length);
-  const hasVerification = Number(stats.total || 0) > 0;
-  const setupDone = Number(hasOrigin) + Number(widgetInstalled) + Number(hasVerification);
+
+  const [refreshingStatus, setRefreshingStatus] = useState(false);
+  const [copiedId, setCopiedId] = useState('');
+  const dismissKey = activeProject?.id ? `asterlyth:zero-sdk-dismissed:${activeProject.id}` : '';
+  const [dismissed, setDismissed] = useState(() => {
+    if (!dismissKey || typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(dismissKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const origins = Array.isArray(activeProject?.settings?.allowedOrigins)
+    ? activeProject.settings.allowedOrigins.filter(Boolean)
+    : [];
+  const hasAnyOrigin = origins.length > 0;
+  const localhostOnly = hasAnyOrigin && origins.every(isLocalhostOrigin);
+  const hasProdOrigin = hasAnyOrigin && !localhostOnly;
+
+  const hasVerification = Number(stats.total || 0) > 0 || logs.length > 0;
+  const showZeroSdkCard = Boolean(activeProject) && !projectLoading && !hasVerification && !dismissed;
+
+  const baseUrl = origin || (typeof window !== 'undefined' ? window.location.origin : 'https://your-asterlyth-host');
+  const siteKey = activeProject?.siteKey || 'asterlyth_pk_...';
+  const quickEnvSnippet = `ASTERLYTH_BASE_URL=${baseUrl}\nASTERLYTH_SITE_KEY=${siteKey}`;
+
+  function handleDismissOnboarding() {
+    setDismissed(true);
+    if (!dismissKey || typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(dismissKey, '1');
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function copyQuickValue(key, value) {
+    if (!value || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    navigator.clipboard.writeText(value).then(() => {
+      setCopiedId(key);
+      setTimeout(() => setCopiedId(prev => (prev === key ? '' : prev)), 1600);
+    }).catch(() => {});
+  }
+
+  async function handleRefreshStatus() {
+    if (!onRefreshStatus || refreshingStatus) return;
+    setRefreshingStatus(true);
+    try {
+      await onRefreshStatus();
+    } finally {
+      setRefreshingStatus(false);
+    }
+  }
+
   const reviewLogs = logs.filter(r => r.status === 'review');
   const reviewAvgRisk = reviewLogs.length > 0
     ? Math.round(reviewLogs.reduce((s, r) => s + Number(r.risk_score || 0), 0) / reviewLogs.length)
@@ -39,33 +96,132 @@ export function OverviewTab({
 
   return (
     <div className="space-y-6">
-      {activeProject && setupDone < 3 && (
-        <section aria-labelledby="project-setup-title" className="rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] p-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 id="project-setup-title" className="text-base font-medium text-[#1c1814] dark:text-[#f3ede2]">{isId ? 'Selesaikan penyiapan proyek' : 'Finish setting up this project'}</h2>
-              <p className="mt-1 text-xs text-[#635b50] dark:text-[#948b7e]">{isId ? `${setupDone} dari 3 langkah selesai` : `${setupDone} of 3 steps complete`}</p>
+      {showZeroSdkCard && (
+        <section aria-labelledby="zero-sdk-onboarding-title" className="rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#ffffff] dark:bg-[#141312] p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1 max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-[#156946] dark:text-[#4cc38a]">
+                <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                {z.badge}
+              </span>
+              <h2 id="zero-sdk-onboarding-title" className="text-base font-medium text-[#1c1814] dark:text-[#f3ede2]">
+                {z.title}
+              </h2>
+              <p className="text-xs text-[#635b50] dark:text-[#948b7e] leading-relaxed">
+                {z.subtitle}
+              </p>
             </div>
-            <progress max={3} value={setupDone} aria-label={isId ? 'Kemajuan penyiapan proyek' : 'Project setup progress'} className="w-32 h-2 accent-[#156946]" />
+            <div className="flex items-center gap-2 shrink-0">
+              {onRefreshStatus && (
+                <button
+                  type="button"
+                  disabled={refreshingStatus}
+                  onClick={handleRefreshStatus}
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#1c1814]/18 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#1c1916] text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshingStatus ? 'animate-spin' : ''}`} strokeWidth={1.5} aria-hidden="true" />
+                  <span>{refreshingStatus ? z.refreshingBtn : z.refreshBtn}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleDismissOnboarding}
+                aria-label={z.dismissLabel}
+                title={z.dismissLabel}
+                className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-[#1c1814]/12 dark:border-[#f3ede2]/12 text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            </div>
           </div>
-          <ol className="mt-4 grid gap-2 md:grid-cols-3">
-            <li>
-              <button type="button" onClick={() => onSelectTab('scoring')} className="w-full text-left rounded-lg p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">
-                <span className="block text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">{hasOrigin ? '✓ ' : ''}{isId ? 'Izinkan domain situs' : 'Allow your website domain'}</span>
-                <span className="block mt-1 text-xs text-[#635b50] dark:text-[#948b7e]">{hasOrigin ? (isId ? 'Domain sudah dikonfigurasi' : 'Allowed origins are configured') : (isId ? 'Atur di aturan proteksi' : 'Configure in protection rules')}</span>
+
+          <ol className="grid gap-3 md:grid-cols-3">
+            {/* 1. Allowed Origins */}
+            <li className="rounded-lg border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2] dark:bg-[#191613] p-3.5 flex flex-col justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">
+                    {hasProdOrigin ? '✓ ' : ''}{z.originsLabel}
+                  </span>
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${
+                    hasProdOrigin
+                      ? 'bg-[#156946] dark:bg-[#4cc38a]'
+                      : localhostOnly
+                        ? 'bg-[#b45309] dark:bg-[#e0a458]'
+                        : 'bg-[#1c1814]/25 dark:bg-[#f3ede2]/25'
+                  }`} aria-hidden="true" />
+                </div>
+                <p className="text-xs text-[#635b50] dark:text-[#948b7e] leading-relaxed">
+                  {hasProdOrigin
+                    ? z.originsReady(origins.length)
+                    : localhostOnly
+                      ? z.originsLocalhost
+                      : z.originsEmpty}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSelectTab?.('scoring')}
+                className="self-start text-xs font-medium text-[#156946] dark:text-[#4cc38a] hover:underline cursor-pointer"
+              >
+                {z.originsAction} →
               </button>
             </li>
-            <li>
-              <button type="button" onClick={() => onSelectTab('sdk')} className="w-full text-left rounded-lg p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">
-                <span className="block text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">{widgetInstalled ? '✓ ' : ''}{isId ? 'Pasang widget Asterlyth' : 'Install the Asterlyth widget'}</span>
-                <span className="block mt-1 text-xs text-[#635b50] dark:text-[#948b7e]">{widgetInstalled ? (isId ? 'Ditandai selesai' : 'Marked as installed') : (isId ? 'Buka SDK untuk menyalin snippet' : 'Open SDK to copy the install snippet')}</span>
-              </button>
-              {!widgetInstalled && <label className="ml-3 inline-flex items-center gap-2 text-xs text-[#635b50] dark:text-[#b8afa2] cursor-pointer"><CheckBadge checked={widgetInstalled} onChange={e => { setWidgetInstalled(e.target.checked); window.localStorage.setItem(setupKey, e.target.checked ? '1' : '0'); }} />{isId ? 'Saya sudah memasang widget' : 'I have installed the widget'}</label>}
+
+            {/* 2. Quick Copy Credentials & Snippet */}
+            <li className="rounded-lg border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2] dark:bg-[#191613] p-3.5 flex flex-col justify-between gap-3">
+              <div className="space-y-1">
+                <span className="block text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">
+                  {z.snippetLabel}
+                </span>
+                <p className="text-xs text-[#635b50] dark:text-[#948b7e] leading-relaxed">
+                  {z.snippetDesc}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => copyQuickValue('siteKey', siteKey)}
+                  className="inline-flex items-center gap-1 h-7.5 px-2.5 rounded-md border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#141210] text-[11px] font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] cursor-pointer"
+                >
+                  {copiedId === 'siteKey' ? <Check className="w-3 h-3 text-[#156946] dark:text-[#4cc38a]" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedId === 'siteKey' ? z.copied : z.copySiteKey}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => copyQuickValue('env', quickEnvSnippet)}
+                  className="inline-flex items-center gap-1 h-7.5 px-2.5 rounded-md border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#141210] text-[11px] font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#26221e] cursor-pointer"
+                >
+                  {copiedId === 'env' ? <Check className="w-3 h-3 text-[#156946] dark:text-[#4cc38a]" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedId === 'env' ? z.copied : z.copyEnv}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab?.('sdk')}
+                  className="text-xs font-medium text-[#156946] dark:text-[#4cc38a] hover:underline cursor-pointer ml-1"
+                >
+                  {z.openSdk} →
+                </button>
+              </div>
             </li>
-            <li>
-              <button type="button" onClick={onLaunchTest} className="w-full text-left rounded-lg p-3 hover:bg-[#f3ede3]/70 dark:hover:bg-[#26221e] transition-colors cursor-pointer">
-                <span className="block text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">{hasVerification ? '✓ ' : ''}{isId ? 'Kirim verifikasi pertama' : 'Send the first verification'}</span>
-                <span className="block mt-1 text-xs text-[#635b50] dark:text-[#948b7e]">{hasVerification ? (isId ? 'Verifikasi berhasil diterima' : 'A verification has been received') : (isId ? 'Jalankan halaman uji proyek' : 'Open the project test page')}</span>
+
+            {/* 3. First Verification */}
+            <li className="rounded-lg border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2] dark:bg-[#191613] p-3.5 flex flex-col justify-between gap-3">
+              <div className="space-y-1">
+                <span className="block text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">
+                  {z.firstEventLabel}
+                </span>
+                <p className="text-xs text-[#635b50] dark:text-[#948b7e] leading-relaxed">
+                  {z.firstEventDesc}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onLaunchTest}
+                className="self-start inline-flex items-center gap-1.5 h-7.5 px-2.5 rounded-md bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-[11px] font-medium hover:opacity-90 cursor-pointer"
+              >
+                <ExternalLink className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
+                <span>{z.testVerifyBtn}</span>
               </button>
             </li>
           </ol>

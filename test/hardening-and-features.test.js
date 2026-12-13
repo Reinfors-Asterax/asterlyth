@@ -185,12 +185,21 @@ test('Named scoped project sub-keys, CSV export with formula escaping, and Node 
       riskScore: 10,
       status: 'passed'
     });
+    const listVerRes = await fetch(`${baseUrl}/api/dashboard/projects/${project.id}/verifications`, {
+      headers: { Cookie: cookie }
+    });
+    assert.equal(listVerRes.status, 200);
+    const listVerJson = await listVerRes.json();
+    assert.ok(listVerJson.verifications.length >= 1);
+    assert.equal('ip_address' in listVerJson.verifications[0], false);
+
     const exportRes = await fetch(`${baseUrl}/api/dashboard/projects/${project.id}/verifications/export`, {
       headers: { Cookie: cookie }
     });
     assert.equal(exportRes.status, 200);
     const csv = await exportRes.text();
-    assert.match(csv, /^user_id,status,risk_score/);
+    assert.match(csv, /^user_id,status,risk_score,is_vpn/);
+    assert.ok(!csv.split('\n')[0].includes('ip_address'));
     assert.ok(csv.includes('"\'=CMD()"'));
 
     // 3. Revoke sub-key -> rejected

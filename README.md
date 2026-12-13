@@ -17,8 +17,9 @@ Standalone anti-bot, anti-alt, browser integrity, and VPN/proxy verification pla
 ```text
 api/
   index.js                     # Vercel serverless entry point (reuses Express app across warm invocations)
+public/sdk/
+  asterlyth.js                 # Built browser Shadow DOM widget + signal collector + WebWorker PoW
 sdk/
-  browser/asterlyth.js         # Client-side Shadow DOM widget + signal collector + WebWorker PoW
   node/index.js                # Server-side Node.js SDK (AsterlythClient)
 src/
   index.js                     # Local / VPS HTTP server entry point
@@ -28,7 +29,7 @@ src/
     app.js                     # Express setup, rate limiting, security headers, SPA fallback
     routes/
       apiV1Routes.js           # Server-to-server API (/api/v1/siteverify, /sessions, /verify-token, /ip)
-      gatewayRoutes.js         # Browser-facing challenge endpoints (/api/gateway/context, /verify)
+      gatewayRoutes.js         # Browser-facing challenge endpoints (/api/gateway/context, /challenge, /verify)
       dashboardRoutes.js       # Developer auth, project CRUD, analytics, logs, allowlist, webhook test
   services/
     verificationService.js     # Core 10-step verification pipeline, HMAC tokens, webhook dispatcher
@@ -47,7 +48,7 @@ web/
 test/                          # Node built-in test runner suites (node --test)
 ```
 
-The browser SDK source is `src/sdk/asterlyth.js`; its shared VM implementation is in `src/shared/vmEngine.js`. `scripts/build-sdk.js` creates the obfuscated bundles and pool manifest under `public/sdk/`.
+The browser SDK source is `src/sdk/asterlyth.js`; its shared VM implementation is in `src/shared/vmEngine.js`. `scripts/build-sdk.js` creates RC4-obfuscated bundles with numeric VM opcodes under `public/sdk/` and writes the split-key pool manifest outside `public/` at `data/sdk-pool/pool-manifest.json`.
 
 ## Local Setup
 
@@ -105,17 +106,17 @@ See `.env.example` for the full list. The important ones:
 | `RESEND_API_KEY`, `EMAIL_FROM` | *(empty)* | Password reset email delivery via Resend (prints link to console if empty) |
 | `ALLOW_REGISTRATION` | `true` | Set to `false` to lock down new developer signups |
 
-`ENVELOPE_PRIVATE_KEY` is used only by the server and SDK build process; the browser SDK receives its matching public key. `ENVELOPE_SALT` is retained only to decrypt envelopes from older SDK builds during migration and is no longer embedded in new real SDK bundles. Once old bundles are retired, rotate and remove the legacy salt. `AUTO_ROTATE_BURST_THRESHOLD` defaults to `25`; in production, reaching that many security signals within 10 minutes can start an SDK rotation. Rotations have a 30-minute cooldown.
+`ENVELOPE_PRIVATE_KEY` is used only by the server and SDK build process; the browser SDK receives its matching public key for `v2.` RSA-OAEP envelopes. In `NODE_ENV=production`, the hardcoded `asterlyth-payload-v1:` fallback is rejected; only `v2.` envelopes and an explicitly configured `ENVELOPE_SALT` (retained for migration) are accepted. `AUTO_ROTATE_BURST_THRESHOLD` defaults to `25`; in production, reaching that many security signals within 10 minutes can start an SDK rotation. Rotations have a 30-minute cooldown.
 
 ## SDK pool and rotation
 
-`npm run build` generates the SDK pool in `public/sdk/pool/`. The directory is ignored by Git, so each deployment must build it before serving the pool. The SDK build uses at most two worker threads. You can pass `--pool-size=N` to `npm run build:sdk`; the default is 12 real variants, with 3 decoys by default. A one-slot build can be used for a faster local SDK build.
+`npm run build` generates the SDK pool in `public/sdk/pool/` and writes `pool-manifest.json` to `data/sdk-pool/pool-manifest.json` (both ignored by Git, so each deployment must build before serving). In production (`--production` or `NODE_ENV=production`), `buildSlot: -1` fallback is rejected and key-part-B is never embedded in static bundles—instead `/api/gateway/challenge` delivers a nonce-masked `keyShare` at runtime. You can pass `--pool-size=N` to `npm run build:sdk`; the default is 12 real variants, with 3 decoys by default.
 
 The server caches compressed pool bundles in memory, up to 5 MiB, and checks the manifest timestamp to reload a newly activated pool. PM2 schedules a pool refresh every six hours. In production, the in-memory security monitor can also start a detached build after a burst of invalid VM proofs, decoy SDK detections, or unauthorized Origin attempts. The rotation process has a 30-minute cooldown and uses a lock file to prevent duplicate builds.
 
 For a quick single-variant build, run `npm run build:sdk -- --pool-size=1`.
 
-SDK builds accept `--seed=<value>` (or `ASTERLYTH_BUILD_SEED`) to reproduce per-slot VM keys and obfuscator output. For example, `npm run build:sdk -- --seed=release-2026-01` uses the same output-affecting randomness on each run; when omitted, the builder generates and prints a seed. The seed is build input only: it is not embedded as a runtime secret and must not be used for authentication or verification. Use `--out-dir=<path>` to build into an isolated directory without replacing `public/sdk/`.
+In non-production builds, `scripts/build-sdk.js` accepts `--seed=<value>` (or `ASTERLYTH_BUILD_SEED`) for reproducible builds; in production (`--production` or `NODE_ENV=production`), deterministic seeds are rejected so builds always use fresh `crypto.randomBytes(32)` entropy. Use `--out-dir=<path>` to build into an isolated directory without replacing `public/sdk/`.
 
 Byte-identical output also depends on unchanged source files, installed dependency versions, Node.js version and platform, build options, and configuration. `SDK_BUILD_MODE`, pool-size options, `SDK_DOMAIN_LOCK`, and the public key derived from `ENVELOPE_PRIVATE_KEY` affect bundle contents; `NODE_ENV` controls the production build guard. The private key itself is not embedded. Build lock tokens and temporary filenames remain nondeterministic but do not affect generated files; runtime challenge nonces, IVs, and opcode maps also remain random or session-dependent by design.
 

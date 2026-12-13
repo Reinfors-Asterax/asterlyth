@@ -223,6 +223,40 @@ export function WhitelistTab({
             </table>
           </div>
         )}
+
+        {filtered.length < 4 && (
+          <div className="px-5 py-4 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2]/70 dark:bg-[#141210]/50">
+            <p className="text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] mb-2">
+              {isId ? 'Panduan memilih jenis aturan' : 'When to use each allowlist type'}
+            </p>
+            <ul className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs text-[#574f45] dark:text-[#b8afa2] leading-relaxed">
+              <li className="rounded-lg border border-[#1c1814]/8 dark:border-[#f3ede2]/8 bg-[#fffdf9] dark:bg-[#1c1916] p-3">
+                <span className="block font-medium text-[#1c1814] dark:text-[#f3ede2] mb-0.5">
+                  {isId ? 'Alamat IP' : 'IP Address'}
+                </span>
+                {isId
+                  ? 'Cocok untuk VPN kantor tetap, server webhook, atau IP pengujian QA.'
+                  : 'Best for static office VPNs, internal NAT gateways, or QA test IPs.'}
+              </li>
+              <li className="rounded-lg border border-[#1c1814]/8 dark:border-[#f3ede2]/8 bg-[#fffdf9] dark:bg-[#1c1916] p-3">
+                <span className="block font-medium text-[#1c1814] dark:text-[#f3ede2] mb-0.5">
+                  {isId ? 'Perangkat' : 'Device'}
+                </span>
+                {isId
+                  ? 'Lewati cek akun ganda untuk perangkat bersama seperti kios, lab, atau tim QA.'
+                  : 'Bypass alt-account checks on shared hardware like kiosks, labs, or QA devices.'}
+              </li>
+              <li className="rounded-lg border border-[#1c1814]/8 dark:border-[#f3ede2]/8 bg-[#fffdf9] dark:bg-[#1c1916] p-3">
+                <span className="block font-medium text-[#1c1814] dark:text-[#f3ede2] mb-0.5">
+                  User ID
+                </span>
+                {isId
+                  ? 'Izinkan akun spesifik (mis. admin atau pengguna terverifikasi) melewati penalti risiko.'
+                  : 'Allow a specific trusted account (e.g. verified VIP or admin) across any device.'}
+              </li>
+            </ul>
+          </div>
+        )}
       </section>
     </div>
   );

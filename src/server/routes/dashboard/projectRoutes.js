@@ -1,3 +1,4 @@
+const { normalizeIp } = require('../../../shared/ipUtils');
 const express = require('express');
 const crypto = require('node:crypto');
 const { assertPublicWebhookDestination, validateWebhookUrlSyntax, pinnedFetch } = require('../../../services/urlSafety');
@@ -5,6 +6,71 @@ const { sanitizeSettings, requireProjectRole } = require('./shared');
 
 function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, requireDeveloper }) {
   const router = express.Router();
+
+  async function deliverSignedWebhook({ apiKeyId, event, webhookUrl, check, body }) {
+    const secretRecord = await db.findApiKeyById(apiKeyId, { includeSecrets: true });
+    const rawWebhookSecret = secretRecord?.webhookSecret || null;
+    const started = Date.now();
+    const sig = rawWebhookSecret
+      ? `sha256=${crypto.createHmac('sha256', rawWebhookSecret).update(`${started}.${body}`).digest('hex')}`
+      : '';
+    try {
+      const response = await pinnedFetch(check.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'ASTERLYTH-Webhook-Dispatcher/1.0',
+          'X-ASTERLYTH-Event': event,
+          'X-ASTERLYTH-Timestamp': String(started),
+          ...(sig ? { 'X-ASTERLYTH-Signature': sig } : {})
+        },
+        body,
+        signal: AbortSignal.timeout(8000)
+      }, { resolvedIp: check.resolvedIp, family: check.family });
+      const latencyMs = Date.now() - started;
+      const recorded = typeof db.recordWebhookDelivery === 'function'
+        ? await db.recordWebhookDelivery({
+            apiKeyId,
+            event,
+            webhookUrl,
+            statusCode: response.status,
+            latencyMs,
+            success: response.ok,
+            errorMessage: response.ok ? null : `HTTP ${response.status}`,
+            payloadJson: body
+          }).catch(() => null)
+        : null;
+      return {
+        success: true,
+        delivered: response.ok,
+        status: response.status,
+        latencyMs,
+        delivery: recorded
+      };
+    } catch (err) {
+      const latencyMs = Date.now() - started;
+      const recorded = typeof db.recordWebhookDelivery === 'function'
+        ? await db.recordWebhookDelivery({
+            apiKeyId,
+            event,
+            webhookUrl,
+            statusCode: 0,
+            latencyMs,
+            success: false,
+            errorMessage: err.message,
+            payloadJson: body
+          }).catch(() => null)
+        : null;
+      return {
+        success: true,
+        delivered: false,
+        status: 0,
+        latencyMs,
+        error: err?.name === 'TimeoutError' ? 'Webhook request timed out.' : 'Webhook delivery failed.',
+        delivery: recorded
+      };
+    }
+  }
 
   router.get('/projects', requireDeveloper, async (req, res) => {
     const list = await db.listApiKeysByDeveloper(req.developer.id);
@@ -108,7 +174,7 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
       });
     } catch (err) {
       if (err.code === 'ADMIN_REVOKED') {
-        return res.status(403).json({ success: false, code: 'ADMIN_REVOKED', error: err.message });
+        return res.status(403).json({ success: false, code: 'ADMIN_REVOKED', error: 'This project was revoked by an administrator and cannot be re-activated.' });
       }
       throw err;
     }
@@ -183,67 +249,16 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
       timestamp: new Date().toISOString(),
       result: { status: 'passed', riskScore: 0, flags: { isVpn: false, isAlt: false, isMobile: false } }
     };
-    const secretRecord = await db.findApiKeyById(owned.id, { includeSecrets: true });
-    const rawWebhookSecret = secretRecord?.webhookSecret || null;
     const body = JSON.stringify(payload);
-    const started = Date.now();
-    const sig = rawWebhookSecret
-      ? `sha256=${crypto.createHmac('sha256', rawWebhookSecret).update(`${started}.${body}`).digest('hex')}`
-      : '';
-    try {
-      const response = await pinnedFetch(check.url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'User-Agent': 'ASTERLYTH-Webhook-Dispatcher/1.0',
-          'X-ASTERLYTH-Event': 'verification.test',
-          'X-ASTERLYTH-Timestamp': String(started),
-          ...(sig ? { 'X-ASTERLYTH-Signature': sig } : {})
-        },
-        body,
-        signal: AbortSignal.timeout(8000)
-      }, { resolvedIp: check.resolvedIp, family: check.family });
-      const latencyMs = Date.now() - started;
-      if (typeof db.recordWebhookDelivery === 'function') {
-        await db.recordWebhookDelivery({
-          apiKeyId: owned.id,
-          event: 'verification.test',
-          webhookUrl: owned.webhookUrl,
-          statusCode: response.status,
-          latencyMs,
-          success: response.ok,
-          errorMessage: response.ok ? null : `HTTP ${response.status}`,
-          payloadJson: body
-        }).catch(() => {});
-      }
-      return res.json({
-        success: true,
-        delivered: response.ok,
-        status: response.status,
-        latencyMs
-      });
-    } catch (err) {
-      const latencyMs = Date.now() - started;
-      if (typeof db.recordWebhookDelivery === 'function') {
-        await db.recordWebhookDelivery({
-          apiKeyId: owned.id,
-          event: 'verification.test',
-          webhookUrl: owned.webhookUrl,
-          statusCode: 0,
-          latencyMs,
-          success: false,
-          errorMessage: err.message,
-          payloadJson: body
-        }).catch(() => {});
-      }
-      return res.json({
-        success: true,
-        delivered: false,
-        status: 0,
-        latencyMs,
-        error: err?.name === 'TimeoutError' ? 'Webhook request timed out.' : 'Webhook delivery failed.'
-      });
-    }
+    const result = await deliverSignedWebhook({
+      apiKeyId: owned.id,
+      event: 'verification.test',
+      webhookUrl: owned.webhookUrl,
+      check,
+      body
+    });
+    const { delivery: _delivery, ...responseBody } = result;
+    return res.json(responseBody);
   });
 
   router.get('/projects/:id/webhook-deliveries', requireDeveloper, requireProjectRole(db, 'viewer'), async (req, res) => {
@@ -270,69 +285,14 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
     if (!check.ok) {
       return res.status(400).json({ success: false, error: check.error });
     }
-    const secretRecord = await db.findApiKeyById(owned.id, { includeSecrets: true });
-    const rawWebhookSecret = secretRecord?.webhookSecret || null;
-    const body = delivery.payloadJson || '{}';
-    const started = Date.now();
-    const sig = rawWebhookSecret
-      ? `sha256=${crypto.createHmac('sha256', rawWebhookSecret).update(`${started}.${body}`).digest('hex')}`
-      : '';
-    try {
-      const response = await pinnedFetch(check.url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'User-Agent': 'ASTERLYTH-Webhook-Dispatcher/1.0',
-          'X-ASTERLYTH-Event': delivery.event || 'verification.completed',
-          'X-ASTERLYTH-Timestamp': String(started),
-          ...(sig ? { 'X-ASTERLYTH-Signature': sig } : {})
-        },
-        body,
-        signal: AbortSignal.timeout(8000)
-      }, { resolvedIp: check.resolvedIp, family: check.family });
-      const latencyMs = Date.now() - started;
-      const recorded = typeof db.recordWebhookDelivery === 'function'
-        ? await db.recordWebhookDelivery({
-            apiKeyId: owned.id,
-            event: delivery.event,
-            webhookUrl: targetUrl,
-            statusCode: response.status,
-            latencyMs,
-            success: response.ok,
-            errorMessage: response.ok ? null : `HTTP ${response.status}`,
-            payloadJson: body
-          })
-        : null;
-      return res.json({
-        success: true,
-        delivered: response.ok,
-        status: response.status,
-        latencyMs,
-        delivery: recorded
-      });
-    } catch (err) {
-      const latencyMs = Date.now() - started;
-      const recorded = typeof db.recordWebhookDelivery === 'function'
-        ? await db.recordWebhookDelivery({
-            apiKeyId: owned.id,
-            event: delivery.event,
-            webhookUrl: targetUrl,
-            statusCode: 0,
-            latencyMs,
-            success: false,
-            errorMessage: err.message,
-            payloadJson: body
-          })
-        : null;
-      return res.json({
-        success: true,
-        delivered: false,
-        status: 0,
-        latencyMs,
-        error: err?.name === 'TimeoutError' ? 'Webhook request timed out.' : 'Webhook delivery failed.',
-        delivery: recorded
-      });
-    }
+    const result = await deliverSignedWebhook({
+      apiKeyId: owned.id,
+      event: delivery.event || 'verification.completed',
+      webhookUrl: targetUrl,
+      check,
+      body: delivery.payloadJson || '{}'
+    });
+    return res.json(result);
   });
 
   router.post('/projects/:id/test-session', requireDeveloper, requireProjectRole(db, 'developer'), async (req, res) => {
@@ -356,7 +316,7 @@ function createProjectRouter({ db, verificationService, checkVpn, getBaseUrl, re
 
   router.post('/projects/:id/test-ip', requireDeveloper, requireProjectRole(db, 'developer'), async (req, res) => {
     const owned = req.project;
-    const ip = String(req.body?.ip || '').trim().replace(/^::ffff:/i, '');
+    const ip = normalizeIp(req.body?.ip);
     if (!ip || !require('node:net').isIP(ip)) {
       return res.status(400).json({ success: false, error: 'A valid IPv4 or IPv6 address is required.' });
     }

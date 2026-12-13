@@ -30,6 +30,7 @@ if (config.isProduction && !String(process.env.ENVELOPE_PRIVATE_KEY || '').trim(
 
 const entryFile = path.join(rootDir, 'src', 'sdk', 'asterlyth.js');
 const defaultOutDir = path.join(rootDir, 'public', 'sdk');
+const defaultManifestFile = path.join(rootDir, 'data', 'sdk-pool', 'pool-manifest.json');
 const outDirArg = process.argv.find(value => value.startsWith('--out-dir='));
 if (outDirArg !== undefined && !outDirArg.slice('--out-dir='.length)) {
   throw new Error('--out-dir must not be empty.');
@@ -87,6 +88,9 @@ function resolveBuildSeed() {
   const seedArg = process.argv.find(value => value.startsWith('--seed='));
   const cliSeed = seedArg?.slice('--seed='.length);
   const envSeed = process.env.ASTERLYTH_BUILD_SEED;
+  if (config.isProduction && (cliSeed !== undefined || envSeed !== undefined)) {
+    throw new Error('Deterministic build seeds (--seed / ASTERLYTH_BUILD_SEED) are disallowed in production builds.');
+  }
   if (cliSeed !== undefined && envSeed !== undefined && cliSeed !== envSeed) {
     throw new Error('--seed and ASTERLYTH_BUILD_SEED must match when both are provided.');
   }
@@ -156,8 +160,10 @@ function buildPowWorkerCode(powSalt, seed, label) {
     compact: true,
     seed: deriveObfuscatorSeed(seed, `pow-worker:${label}`),
     stringArray: true,
-    stringArrayEncoding: ['base64'],
+    stringArrayEncoding: ['rc4'],
     stringArrayThreshold: 1,
+    stringArrayWrappersCount: 2,
+    stringArrayWrappersType: 'function',
     numbersToExpressions: false
   }).getObfuscatedCode()));
 }
@@ -172,7 +178,8 @@ async function buildBundle(fileName, target, outFile, { slot, keyPartA, keyPartB
       __ASTERLYTH_POW_SALT__: JSON.stringify(target.powSalt),
       __ASTERLYTH_BUILD_SLOT__: String(slot),
       __ASTERLYTH_KEY_A__: JSON.stringify(keyPartA),
-      __ASTERLYTH_KEY_B__: JSON.stringify(keyPartB),
+      __ASTERLYTH_KEY_B__: JSON.stringify(''),
+      __ASTERLYTH_BROWSER_VM__: 'true',
       __ASTERLYTH_POW_WORKER_CODE__: JSON.stringify(powWorkerCode)
     },
     entryPoints: [entryFile],
@@ -191,10 +198,11 @@ async function buildBundle(fileName, target, outFile, { slot, keyPartA, keyPartB
     seed,
     identifierNamesGenerator: 'mangled-shuffled',
     stringArray: true,
-    stringArrayEncoding: ['base64'],
+    stringArrayEncoding: ['rc4'],
     stringArrayThreshold: 1,
     stringArrayIndexShift: true,
-    stringArrayWrappersCount: 1,
+    stringArrayWrappersCount: 2,
+    stringArrayWrappersType: 'function',
     stringArrayWrappersChainedCalls: false,
     stringArrayRotate: true,
     stringArrayShuffle: true,
@@ -404,14 +412,13 @@ async function buildSdk() {
       outDir
     );
 
-    fs.writeFileSync(
-      path.join(stagingDir, 'pool-manifest.json'),
-      JSON.stringify({
-        slots: slots.map(({ slot, streamKey }) => ({ slot, streamKey })),
-        decoyPoolSize
-      }, null, 2),
-      'utf8'
-    );
+    const manifestJson = JSON.stringify({
+      slots: slots.map(({ slot, streamKey, keyPartB }) => ({ slot, streamKey, keyPartB })),
+      decoyPoolSize
+    }, null, 2);
+    if (outDir !== defaultOutDir) {
+      atomicWrite(path.join(stagingDir, 'pool-manifest.json'), manifestJson);
+    }
 
     const fallbackOptions = {
       slot: -1,
@@ -432,6 +439,11 @@ async function buildSdk() {
     } catch (error) {
       if (fs.existsSync(previousPoolDir)) fs.renameSync(previousPoolDir, poolDir);
       throw error;
+    }
+
+    if (outDir === defaultOutDir) {
+      fs.mkdirSync(path.dirname(defaultManifestFile), { recursive: true });
+      atomicWrite(defaultManifestFile, manifestJson);
     }
 
     fs.rmSync(previousPoolDir, { recursive: true, force: true });

@@ -136,6 +136,17 @@ export function HeroSection({
               </span>
               <span className="text-[#1c1814]/25 dark:text-[#f3ede2]/25" aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1.5">
+                <span className="landing-status-pulse w-1.5 h-1.5 rounded-full bg-[#b45309] dark:bg-[#e0a458]" aria-hidden="true" />
+                <span
+                  key={`r-${telemetryTick.review}`}
+                  className={`text-[#1c1814] dark:text-[#f3ede2] font-medium ${telemetryTick.review > 0 ? 'landing-telemetry-tick' : ''}`}
+                >
+                  {numberFormatter.format(stats.review)}
+                </span>{' '}
+                <span className="lowercase">{t.hero.telemetryReview}</span>
+              </span>
+              <span className="text-[#1c1814]/25 dark:text-[#f3ede2]/25" aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1.5">
                 <span className="landing-status-pulse w-1.5 h-1.5 rounded-full bg-[#b91c1c] dark:bg-[#e5484d]" aria-hidden="true" />
                 <span
                   key={`b-${telemetryTick.blocked}`}

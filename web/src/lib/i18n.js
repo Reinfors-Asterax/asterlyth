@@ -27,15 +27,23 @@ const INDONESIA_TIMEZONES = new Set([
   'asia/jayapura'
 ]);
 
+function normalizeLocaleCode(raw) {
+  const clean = String(raw || '').trim().toLowerCase();
+  if (!clean) return null;
+  if (SUPPORTED_CODES.has(clean)) return clean;
+  const base = clean.split('-')[0];
+  return SUPPORTED_CODES.has(base) ? base : null;
+}
+
 export function getInitialLang() {
   if (typeof window === 'undefined') return DEFAULT_LOCALE;
 
-  const queryLang = new URLSearchParams(window.location.search).get('lang')?.toLowerCase();
-  if (queryLang && SUPPORTED_CODES.has(queryLang)) return queryLang;
+  const queryLang = normalizeLocaleCode(new URLSearchParams(window.location.search).get('lang'));
+  if (queryLang) return queryLang;
 
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved && SUPPORTED_CODES.has(saved)) return saved;
+    const saved = normalizeLocaleCode(localStorage.getItem(STORAGE_KEY));
+    if (saved) return saved;
   } catch {}
 
   const locales = [

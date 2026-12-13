@@ -16,9 +16,8 @@
     ? __ASTERLYTH_ENVELOPE_PUBLIC_KEY__
     : '';
   const POW_SALT = typeof __ASTERLYTH_POW_SALT__ !== 'undefined' ? __ASTERLYTH_POW_SALT__ : '';
-  const { DEFAULT_STREAM_KEY, runVm } = require('../shared/vmEngine');
+  const { DEFAULT_STREAM_KEY, runVm, syncSha256Hex, xorHex } = require('../shared/vmEngine');
   const VM_KEY_PART_A = typeof __ASTERLYTH_KEY_A__ !== 'undefined' ? __ASTERLYTH_KEY_A__ : DEFAULT_STREAM_KEY;
-  const VM_KEY_PART_B = typeof __ASTERLYTH_KEY_B__ !== 'undefined' ? __ASTERLYTH_KEY_B__ : '';
   const POW_WORKER_CODE = typeof __ASTERLYTH_POW_WORKER_CODE__ !== 'undefined'
     ? __ASTERLYTH_POW_WORKER_CODE__
     : `self.onmessage=async(e)=>{const{challenge,difficulty,maxIterations}=e.data;const encoder=new TextEncoder;const fullBytes=Math.floor(difficulty/2);const hasOddNibble=difficulty%2===1;let counter=0;while(counter<maxIterations){const data=encoder.encode(challenge+':'+${JSON.stringify(POW_SALT)}+counter);const buf=await crypto.subtle.digest('SHA-256',data);const u8=new Uint8Array(buf);let match=true;for(let b=0;b<fullBytes;b++){if(u8[b]!==0){match=false;break;}}if(match&&hasOddNibble&&(u8[fullBytes]&0xF0)!==0)match=false;if(match){self.postMessage({solution:String(counter)});return;}counter++;}self.postMessage({solution:null});};`;
@@ -597,11 +596,10 @@
 
   function detectFormIntent(targetForm) {
     if (typeof document === 'undefined') return { intent: 'unknown', confidence: 'low' };
-    const visibleForm = Array.from(document.querySelectorAll('form')).find(el => el.offsetParent !== null);
     const form = (targetForm && typeof targetForm.querySelectorAll === 'function' ? targetForm : null)
       || document.activeElement?.closest?.('form')
       || document.querySelector('form[data-asterlyth-action]')
-      || visibleForm
+      || Array.from(document.querySelectorAll('form')).find(el => el.offsetParent !== null)
       || document.querySelector('form');
 
     const explicit = form?.getAttribute?.('data-asterlyth-action')?.trim().toLowerCase();
@@ -911,13 +909,16 @@
     if (!challengeRes.ok || !challenge.success) {
       throw new Error(challenge.error || 'Failed to initialize the verification challenge.');
     }
+    const dynamicKeyPartB = challenge.keyShare
+      ? xorHex(challenge.keyShare, syncSha256Hex(`${nonce}:${challenge.challengeId}`))
+      : '';
     const proof = await runVm(
       challenge.bytecode,
       challenge.constants,
       [signalDigest, signals.s2, deviceToken, nonce],
       {
         streamKey: VM_KEY_PART_A,
-        keyPartB: VM_KEY_PART_B,
+        keyPartB: dynamicKeyPartB,
         sessionNonce: nonce,
         nativeToString: cleanNativeToString || undefined,
         isTampered: String(signals.s22 || '').startsWith('tampered:') ||
@@ -939,7 +940,7 @@
     return `bld_${hash}`;
   }
 
-  async function verify({ baseUrl = '', sessionId = null, siteKey = null, userId = null, blindIds = false, action = null, targetForm = null, onProgress = null } = {}) {
+  async function verify({ baseUrl = '', sessionId = null, siteKey = null, userId = null, blindIds = false, action = null, targetForm = null, lang = null, onProgress = null } = {}) {
     const cleanBase = String(baseUrl || '').replace(/\/+$/, '');
     const progress = step => { if (typeof onProgress === 'function') onProgress(step); };
     if (!getWebCrypto()) {
@@ -1016,7 +1017,7 @@
 
     if (data.status === 'step_up' && data.stepUpChallenge && typeof document !== 'undefined') {
       progress('step_up');
-      const stepUpPow = await showStepUpModal(data.stepUpChallenge);
+      const stepUpPow = await showStepUpModal(data.stepUpChallenge, resolveWidgetLang(lang));
       const stepUpBehavior = getBehaviorSummary();
       const stepUpVmProof = await createVmProof(
         cleanBase,
@@ -1058,7 +1059,8 @@
     return data;
   }
 
-  function showStepUpModal(challenge) {
+  function showStepUpModal(challenge, langCode = 'en') {
+    const txt = WIDGET_I18N[langCode] || WIDGET_I18N.en;
     return new Promise((resolve, reject) => {
       const overlay = document.createElement('div');
       overlay.setAttribute('role', 'dialog');
@@ -1069,21 +1071,21 @@
       card.style.cssText = 'background:#fffdf9;color:#1c1814;border:1px solid rgba(28,24,20,0.15);border-radius:12px;max-width:340px;width:100%;padding:20px;box-shadow:0 16px 40px rgba(0,0,0,0.22);text-align:center;';
 
       const title = document.createElement('div');
-      title.textContent = 'Additional Verification';
+      title.textContent = txt.stepUpTitle;
       title.style.cssText = 'font-size:15px;font-weight:600;margin-bottom:6px;';
 
       const desc = document.createElement('div');
-      desc.textContent = 'Press and hold the button below for 1 second to confirm you are human.';
+      desc.textContent = txt.stepUpDesc;
       desc.style.cssText = 'font-size:12px;color:#574f45;margin-bottom:16px;line-height:1.45;';
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.textContent = 'Hold to Verify';
+      btn.textContent = txt.stepUpHold;
       btn.style.cssText = 'position:relative;overflow:hidden;width:100%;height:42px;border-radius:8px;border:1px solid #1c1814;background:#1c1814;color:#faf7f2;font-size:13px;font-weight:500;cursor:pointer;user-select:none;';
 
       const cancel = document.createElement('button');
       cancel.type = 'button';
-      cancel.textContent = 'Cancel';
+      cancel.textContent = txt.stepUpCancel;
       cancel.style.cssText = 'margin-top:10px;background:none;border:none;color:#635b50;font-size:12px;cursor:pointer;';
 
       card.appendChild(title);
@@ -1094,17 +1096,24 @@
       document.body.appendChild(overlay);
 
       let holdTimer = null;
-      let powPromise = solvePoW(challenge.powChallenge, challenge.powDifficulty || 5);
+      const powCancelSignal = typeof AbortController === 'function' ? new AbortController() : { isCancelled: false };
+      let powPromise = solvePoW(
+        challenge.powChallenge,
+        challenge.powDifficulty || 5,
+        powCancelSignal.signal || powCancelSignal
+      );
       let done = false;
 
       const cleanup = () => {
         if (holdTimer) clearTimeout(holdTimer);
+        if (typeof powCancelSignal.abort === 'function') powCancelSignal.abort();
+        else powCancelSignal.isCancelled = true;
         if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
       };
 
       const startHold = () => {
         if (done) return;
-        btn.textContent = 'Verifying...';
+        btn.textContent = txt.stepUpVerifying;
         holdTimer = setTimeout(async () => {
           done = true;
           try {
@@ -1124,7 +1133,7 @@
           clearTimeout(holdTimer);
           holdTimer = null;
         }
-        btn.textContent = 'Hold to Verify';
+        btn.textContent = txt.stepUpHold;
       };
 
       btn.addEventListener('mousedown', startHold);
@@ -1153,7 +1162,12 @@
       privacy: 'Privacy',
       terms: 'Terms',
       ariaReview: 'Verification requires additional review',
-      ariaRetry: 'Retry verification'
+      ariaRetry: 'Retry verification',
+      stepUpTitle: 'Additional Verification',
+      stepUpDesc: 'Press and hold the button below for 1 second to confirm you are human.',
+      stepUpHold: 'Hold to Verify',
+      stepUpVerifying: 'Verifying...',
+      stepUpCancel: 'Cancel'
     },
     id: {
       groupLabel: 'Verifikasi Keamanan Asterlyth',
@@ -1167,17 +1181,56 @@
       privacy: 'Privasi',
       terms: 'Ketentuan',
       ariaReview: 'Verifikasi memerlukan tinjauan tambahan',
-      ariaRetry: 'Ulangi verifikasi'
+      ariaRetry: 'Ulangi verifikasi',
+      stepUpTitle: 'Verifikasi Tambahan',
+      stepUpDesc: 'Tekan dan tahan tombol di bawah selama 1 detik untuk mengonfirmasi Anda manusia.',
+      stepUpHold: 'Tahan untuk Verifikasi',
+      stepUpVerifying: 'Memverifikasi...',
+      stepUpCancel: 'Batal'
     }
   };
 
+  const INDONESIA_TIMEZONES = new Set([
+    'asia/jakarta',
+    'asia/pontianak',
+    'asia/makassar',
+    'asia/ujung_pandang',
+    'asia/jayapura'
+  ]);
+
+  function normalizeLocaleTag(raw) {
+    const clean = String(raw || '').trim().toLowerCase();
+    if (clean === 'id' || clean.startsWith('id-')) return 'id';
+    if (clean === 'en' || clean.startsWith('en-')) return 'en';
+    return '';
+  }
+
   function resolveWidgetLang(explicitLang) {
-    const raw = String(explicitLang || 'auto').toLowerCase();
-    if (raw === 'id' || raw === 'en') return raw;
-    const docLang = typeof document !== 'undefined' ? String(document.documentElement?.lang || '').toLowerCase() : '';
-    if (docLang === 'id' || docLang.startsWith('id-')) return 'id';
-    const navLang = typeof navigator !== 'undefined' ? String(navigator.language || '').toLowerCase() : '';
-    if (navLang === 'id' || navLang.startsWith('id-')) return 'id';
+    const explicit = normalizeLocaleTag(explicitLang);
+    if (explicit) return explicit;
+    if (typeof window !== 'undefined') {
+      try {
+        const queryLang = normalizeLocaleTag(new URLSearchParams(window.location.search).get('lang'));
+        if (queryLang) return queryLang;
+      } catch {}
+      try {
+        const saved = normalizeLocaleTag(window.localStorage?.getItem('asterlyth_lang'));
+        if (saved) return saved;
+      } catch {}
+    }
+    const docLang = typeof document !== 'undefined' ? normalizeLocaleTag(document.documentElement?.lang) : '';
+    if (docLang) return docLang;
+    if (typeof navigator !== 'undefined') {
+      const locales = [
+        ...(Array.isArray(navigator.languages) ? navigator.languages : []),
+        navigator.language || ''
+      ];
+      if (locales.some(l => normalizeLocaleTag(l) === 'id')) return 'id';
+    }
+    try {
+      const tz = String(Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
+      if (INDONESIA_TIMEZONES.has(tz)) return 'id';
+    } catch {}
     return 'en';
   }
 
@@ -1192,6 +1245,9 @@
   function render(target, options = {}) {
     const el = typeof target === 'string' ? document.querySelector(target) : target;
     if (!el) throw new Error('Asterlyth widget container not found.');
+    if (typeof el.__asterlythCleanup === 'function') {
+      el.__asterlythCleanup();
+    }
     const siteKey = options.siteKey || el.getAttribute('data-sitekey');
     if (!siteKey) throw new Error('siteKey is required to render Asterlyth widget.');
     const baseUrl = sanitizeBaseUrl(options.baseUrl || el.getAttribute('data-baseurl') || '');
@@ -1389,6 +1445,7 @@
     if (privacyLink) privacyLink.href = privacyHref;
     if (termsLink) termsLink.href = termsHref;
     const label = shadow.querySelector('.label');
+    let disposed = false;
     let running = false;
 
     const SPINNER_SVG = '<svg class="spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.2" stroke-width="2.4"/><circle class="spinner-arc" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="36 56.55"/></svg>';
@@ -1419,14 +1476,18 @@
     }
 
     function runCheck() {
-      if (running) return;
+      if (running || disposed) return;
       running = true;
       hidden.value = '';
       setState('verifying', txt.verifying);
 
       yieldToBrowser()
-        .then(() => verify({ baseUrl, siteKey, userId: widgetUserId, blindIds }))
+        .then(() => {
+          if (disposed) return null;
+          return verify({ baseUrl, siteKey, userId: widgetUserId, blindIds, lang: langCode });
+        })
         .then(data => {
+          if (disposed || !data) return;
           const status = data.result?.status || 'blocked';
           if (data.verificationToken) {
             hidden.value = data.verificationToken;
@@ -1441,6 +1502,7 @@
           if (typeof options.onVerify === 'function') options.onVerify(data.verificationToken, data);
         })
         .catch(err => {
+          if (disposed) return;
           setState('error', txt.error);
           if (typeof options.onError === 'function') options.onError(err);
         })
@@ -1449,10 +1511,15 @@
         });
     }
 
-    trigger.addEventListener('click', event => {
+    const onTriggerClick = event => {
       if (!event.isTrusted) return;
       runCheck();
-    });
+    };
+    trigger.addEventListener('click', onTriggerClick);
+    el.__asterlythCleanup = () => {
+      disposed = true;
+      trigger.removeEventListener('click', onTriggerClick);
+    };
 
     el.appendChild(host);
     el.appendChild(hidden);
@@ -1514,10 +1581,17 @@
     }
   }
 
-  function openModal({ baseUrl = '', sessionId, onComplete, onError } = {}) {
+  let activeModalCleanup = null;
+
+  function openModal({ baseUrl = '', sessionId, lang = null, onComplete, onError } = {}) {
     if (!sessionId) throw new Error('sessionId is required for openModal.');
+    if (activeModalCleanup) {
+      activeModalCleanup();
+      activeModalCleanup = null;
+    }
     const cleanBase = sanitizeBaseUrl(baseUrl);
-    const url = `${cleanBase}/verify?session=${encodeURIComponent(sessionId)}&embed=popup`;
+    const resolvedLang = resolveWidgetLang(lang);
+    const url = `${cleanBase}/verify?session=${encodeURIComponent(sessionId)}&embed=popup&lang=${encodeURIComponent(resolvedLang)}`;
 
     const width = 480;
     const height = 640;
@@ -1532,16 +1606,35 @@
     }
 
     const expectedOrigin = cleanBase ? new URL(cleanBase, window.location.origin).origin : window.location.origin;
+    let closedPoll = null;
+
+    const cleanupModal = () => {
+      window.removeEventListener('message', handleMessage);
+      if (closedPoll) {
+        clearInterval(closedPoll);
+        closedPoll = null;
+      }
+      if (activeModalCleanup === cleanupModal) activeModalCleanup = null;
+    };
 
     function handleMessage(event) {
       if (event.origin !== expectedOrigin) return;
       if (event.data && event.data.type === 'asterlyth:verified') {
-        window.removeEventListener('message', handleMessage);
+        cleanupModal();
         if (typeof onComplete === 'function') onComplete(event.data.payload);
       }
     }
 
     window.addEventListener('message', handleMessage);
+    closedPoll = setInterval(() => {
+      try {
+        if (popup.closed) cleanupModal();
+      } catch {
+        cleanupModal();
+      }
+    }, 500);
+    if (typeof closedPoll.unref === 'function') closedPoll.unref();
+    activeModalCleanup = cleanupModal;
     return popup;
   }
 

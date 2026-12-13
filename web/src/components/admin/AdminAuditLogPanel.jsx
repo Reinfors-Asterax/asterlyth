@@ -1,23 +1,22 @@
 import React from 'react';
 import { formatDate } from './adminApi';
 
-export function AdminAuditLogPanel({ loadingLogs, auditLogs }) {
+export function AdminAuditLogPanel({ copy = {}, loadingLogs, auditLogs }) {
   return (
     <div className="bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 rounded-[14px] overflow-hidden">
       {loadingLogs ? (
-        <div className="p-8 text-center text-xs font-mono text-[#635b50] dark:text-[#948b7e]">Loading audit trail...</div>
+        <div className="p-8 text-center text-xs font-mono text-[#635b50] dark:text-[#948b7e]">{copy.loading || 'Loading audit trail...'}</div>
       ) : auditLogs.length === 0 ? (
-        <div className="p-8 text-center text-xs text-[#635b50] dark:text-[#948b7e]">No administrative actions recorded yet.</div>
+        <div className="p-8 text-center text-xs text-[#635b50] dark:text-[#948b7e]">{copy.empty || 'No administrative actions recorded yet.'}</div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf7f2] dark:bg-[#141210] text-[11px] font-mono uppercase text-[#635b50] dark:text-[#948b7e]">
               <tr>
-                <th className="py-3 px-4 font-medium">Time</th>
-                <th className="py-3 px-4 font-medium">Action</th>
-                <th className="py-3 px-4 font-medium">Target</th>
-                <th className="py-3 px-4 font-medium">Reason</th>
-                <th className="py-3 px-4 font-medium">IP</th>
+                <th className="py-3 px-4 font-medium">{copy.colTime || 'Time'}</th>
+                <th className="py-3 px-4 font-medium">{copy.colAction || 'Action'}</th>
+                <th className="py-3 px-4 font-medium">{copy.colTarget || 'Target'}</th>
+                <th className="py-3 px-4 font-medium">{copy.colReason || 'Reason'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
@@ -43,9 +42,6 @@ export function AdminAuditLogPanel({ loadingLogs, auditLogs }) {
                   </td>
                   <td className="py-3 px-4 text-[#574f45] dark:text-[#b8afa2] max-w-xs truncate">
                     {log.reason || '—'}
-                  </td>
-                  <td className="py-3 px-4 font-mono text-[#635b50] dark:text-[#948b7e] whitespace-nowrap">
-                    {log.ipAddress || '—'}
                   </td>
                 </tr>
               ))}

@@ -1,3 +1,4 @@
+const { normalizeIp: sharedNormalizeIp } = require('../shared/ipUtils');
 const crypto = require('node:crypto');
 
 const DEFAULT_SCORING_WEIGHTS = {
@@ -26,12 +27,19 @@ const DEFAULT_SCORING_WEIGHTS = {
   clientHintMismatch: 15,
   languageMismatch: 5,
   powTimingAnomaly: 15,
+  secFetchDestAnomaly: 10,
+  syntheticInteraction: 35,
+  softProxy: 25,
   edgeLegacyTls: 25,
-  edgeHttp1Anomaly: 15,
-  edgeProtoMismatch: 20,
-  edgeJa4hMissingFetchMetadata: 20,
+  edgeHttp1Anomaly: 20,
+  edgeProtoMismatch: 30,
+  edgeJa4hMissingFetchMetadata: 25,
   edgeJa4hAnomaly: 15,
-  edgeDatacenterAsOrg: 15
+  edgeDatacenterAsOrg: 25
+};
+
+const CANDIDATE_REBALANCE_WEIGHTS = {
+  ...DEFAULT_SCORING_WEIGHTS
 };
 
 function resolveWeights(custom = {}) {
@@ -131,19 +139,21 @@ function isTls12Version(tlsVersion = '', ja4 = '') {
   return Boolean(j && (/_TLSv1\.2_/i.test(j) || /^[tq]12/i.test(j)));
 }
 
-function evaluateSecFetchDest(secFetchDest, userAgent = '') {
+function evaluateSecFetchDest(secFetchDest, userAgent = '', weights = null) {
   if (secFetchDest === undefined) return null;
+  const w = resolveWeights(weights);
   if (secFetchDest === null || String(secFetchDest).trim() === '') {
     const ua = String(userAgent || '');
     const chromeMajor = Number((/(?:chrome|crios)\/(\d+)/i.exec(ua) || [])[1]);
-    if (Number.isFinite(chromeMajor) && chromeMajor >= 80) {
-      return { points: 4, code: 'sec_fetch_dest_missing', label: 'Fetch metadata destination missing on modern Chromium' };
+    if (Number.isFinite(chromeMajor) && chromeMajor >= 80 && w.secFetchDestAnomaly > 0) {
+      return { points: w.secFetchDestAnomaly, code: 'sec_fetch_dest_missing', label: 'Fetch metadata destination missing on modern Chromium' };
     }
     return null;
   }
   const dest = String(secFetchDest).trim().toLowerCase();
   if (dest === 'empty') return null;
-  return { points: 4, code: 'sec_fetch_dest_unusual', label: 'Unusual fetch metadata destination' };
+  if (w.secFetchDestAnomaly <= 0) return null;
+  return { points: w.secFetchDestAnomaly, code: 'sec_fetch_dest_unusual', label: 'Unusual fetch metadata destination' };
 }
 
 function isBrowserUserAgent(userAgent = '') {
@@ -354,8 +364,12 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
   } else if (params.signal_version !== '2') {
     reasons.push('signal_version_invalid');
   }
-  const destSignal = evaluateSecFetchDest(secFetchDest, userAgent);
-  if (destSignal) addRisk(destSignal.points, destSignal.code, destSignal.label);
+  const edgeSignals = evaluateEdgeFingerprint(edgeFingerprint, { weights: w, userAgent, headers, hasSecFetchHeaders });
+  const hasEdgeMissingFetch = edgeSignals.some(s => s.code === 'edge_ja4h_missing_fetch_metadata');
+  const destSignal = evaluateSecFetchDest(secFetchDest, userAgent, w);
+  if (destSignal && !(hasEdgeMissingFetch && destSignal.code === 'sec_fetch_dest_missing')) {
+    addRisk(destSignal.points, destSignal.code, destSignal.label);
+  }
   if (!/^[a-f0-9]{64}$/i.test(String(params.canvas_hash || ''))) reasons.push('canvas_hash_invalid');
   if (params.wasm_state !== 'ok') addRisk(w.wasmUnavailable, 'wasm_unavailable', 'WebAssembly unavailable or restricted');
   if (!/^(?:none|[a-z_]+(?:,[a-z_]+)*)$/.test(String(params.font_profile || '')) || String(params.font_profile || '').length > 120) {
@@ -420,6 +434,19 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
     const touchPoints = Number(params.max_touch_points);
     if (Number.isFinite(touchPoints) && (chMobile === '?1' || /android|iphone|ipad|ipod/i.test(ua)) && touchPoints === 0) {
       addRisk(w.clientHintMismatch, 'mobile_touch_mismatch', 'Mobile User-Agent or Client Hint reported 0 maxTouchPoints');
+    }
+  }
+  if (/^\d{2,5}x\d{2,5}$/.test(String(params.screen || ''))) {
+    const [sw, sh] = String(params.screen).split('x').map(Number);
+    const maxDim = Math.max(sw, sh);
+    const minDim = Math.min(sw, sh);
+    const hasTouch = params.max_touch_points !== undefined && params.max_touch_points !== ''
+      ? Number(params.max_touch_points) > 0
+      : null;
+    if (params.is_mobile === '1' && minDim >= 1080 && maxDim >= 1920 && hasTouch === false) {
+      addRisk(w.clientHintMismatch, 'screen_mobile_mismatch', 'Desktop-sized screen with 0 touch points claimed mobile hardware');
+    } else if (params.is_mobile === '0' && maxDim > 0 && maxDim <= 900 && minDim <= 500 && hasTouch === false) {
+      addRisk(w.clientHintMismatch, 'screen_mobile_mismatch', 'Phone-sized screen with 0 touch points claimed desktop hardware');
     }
   }
 
@@ -497,13 +524,13 @@ function validateBrowserSignals(params = {}, { nonce = '', userAgent = '', clien
       addRisk(Math.min(45, 25 + Math.min(untrustedEvents - 1, 4) * 5), 'untrusted_synthetic_events', 'Untrusted synthetic DOM input events detected');
     }
     if (Number.isFinite(timeToVerifyMs) && timeToVerifyMs >= 0 && timeToVerifyMs < 400 && totalInputs === 0) {
-      addRisk(w.syntheticInteraction || 35, 'zero_interaction_fast_submit', 'Verification submitted in <400ms with zero human input events');
+      addRisk(w.syntheticInteraction, 'zero_interaction_fast_submit', 'Verification submitted in <400ms with zero human input events');
     } else if (pointerMoves >= 8 && directionChanges === 0) {
-      addRisk(w.syntheticInteraction || 30, 'synthetic_interaction', 'Perfectly linear pointer path with zero direction changes');
+      addRisk(Math.round(w.syntheticInteraction * 30 / 35), 'synthetic_interaction', 'Perfectly linear pointer path with zero direction changes');
     }
   }
 
-  for (const edgeSig of evaluateEdgeFingerprint(edgeFingerprint, { weights: w, userAgent, headers, hasSecFetchHeaders })) {
+  for (const edgeSig of edgeSignals) {
     riskSignals.push(edgeSig);
   }
 
@@ -520,7 +547,7 @@ function same(left, right) {
 }
 
 function normalizeIp(ip) {
-  return String(ip || '').trim().toLowerCase().replace(/^::ffff:/, '');
+  return sharedNormalizeIp(ip, { lowercase: true });
 }
 
 function expandIpv6Hextets(ip) {
@@ -668,6 +695,7 @@ function findHighestRisk(current, records, weights = null, options = {}) {
 
 module.exports = {
   DEFAULT_SCORING_WEIGHTS,
+  CANDIDATE_REBALANCE_WEIGHTS,
   evaluateSecFetchDest,
   getSubnetPrefix,
   checkTimezoneConsistency,

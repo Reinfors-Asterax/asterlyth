@@ -13,7 +13,10 @@ const { SIGNAL_KEY_MAP } = require('../src/config/telemetryKeys');
 const { DEFAULT_STREAM_KEY, syncSha256Hex, runVm } = require('../src/shared/vmEngine');
 
 function getVmSlot(slot) {
-  const manifestFile = path.join(__dirname, '../public/sdk/pool/pool-manifest.json');
+  const dataManifest = path.join(__dirname, '../data/sdk-pool/pool-manifest.json');
+  const manifestFile = fs.existsSync(dataManifest)
+    ? dataManifest
+    : path.join(__dirname, '../public/sdk/pool/pool-manifest.json');
   if (!fs.existsSync(manifestFile)) {
     return { streamKey: DEFAULT_STREAM_KEY };
   }
@@ -256,6 +259,53 @@ test('Full SDK + API verification flow (session, PoW, token, alt detection, VPN 
     const sig = `sha256=${crypto.createHmac('sha256', keyData.webhookSecret).update(payload).digest('hex')}`;
     assert.equal(AsterlythClient.verifyWebhookSignature({ payload, signature: sig, secret: keyData.webhookSecret }), true);
     assert.equal(AsterlythClient.verifyWebhookSignature({ payload, signature: 'sha256=bad', secret: keyData.webhookSecret }), false);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    db.close();
+  }
+});
+
+test('Public verification summary includes review and reconciles decision outcomes', async () => {
+  const db = createDatabase(':memory:');
+  const verificationService = createVerificationService({
+    db,
+    checkVpn: async () => false,
+    sessionSecret: 'test-public-stats-secret',
+    powDifficulty: 2
+  });
+  const app = createApp({
+    db,
+    verificationService,
+    checkVpn: async () => false,
+    adminSecret: 'public-stats-test-secret'
+  });
+  const server = await new Promise(resolve => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+
+  try {
+    for (const [index, status] of ['passed', 'review', 'blocked'].entries()) {
+      await db.recordVerification({
+        siteId: 'site_summary_test',
+        userId: `user_${index}`,
+        ipAddress: '192.0.2.1',
+        deviceFingerprint: `fingerprint_${index}`,
+        status
+      });
+    }
+
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    const response = await fetch(`${baseUrl}/api/v1/public-stats`);
+    const stats = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      [stats.totalVerifications, stats.passedVerifications, stats.reviewVerifications, stats.blockedVerifications],
+      [3, 1, 1, 1]
+    );
+
+    const siteStats = await db.getSiteStats('site_summary_test');
+    assert.equal(siteStats.total, siteStats.passed + siteStats.review + siteStats.blocked);
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();

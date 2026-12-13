@@ -21,15 +21,12 @@ export default {
         'Block fake accounts, bots, and VPN signups.',
       primaryCta: 'Open Dashboard',
       secondaryCta: 'Quick Start',
-      statusPill: 'Gateway Online · Stateless & HMAC-Blinded',
       telemetryTotal: 'Verifications',
       telemetryPassed: 'Passed',
+      telemetryReview: 'Review',
       telemetryBlocked: 'Blocked',
       telemetryPrivacy: 'Pseudonymized',
       telemetryPrivacyValue: 'HMAC-SHA256',
-      inspectorWidgetLabel: 'Embedded Widget',
-      inspectorResponseLabel: 'POST /api/v1/siteverify',
-      inspectorCopyPayload: 'Copy JSON',
       copy: 'Copy',
       copied: 'Copied',
       outcomes: 'Outcomes',
@@ -411,16 +408,12 @@ export default {
       check1: 'SHA-256 Proof-of-Work and browser API integrity',
       check2: 'Hardware signals and VPN or proxy detection',
       consent: 'I agree to this device and network check for bot and repeat-account prevention.',
-      btnInit: 'Solving Security Challenge...',
       btnReady: 'Verify Device',
       btnSubmitting: 'Verifying...',
-      btnError: 'Verification Unavailable',
-      errInit: 'Could not start verification.',
       errInvalidSession: 'Verification session is invalid or expired.',
       errRejected: 'Verification was rejected.',
       errNetwork: 'Network error during verification.',
       riskScore: 'Risk Score',
-      footerNote: 'No ad tracking',
       privacySummary: 'Privacy & Data',
       privacyProcessedLabel: 'What we process:',
       privacyProcessed: 'Project-scoped matching identifiers and risk results. Detailed device signals are not retained unless the site operator enables them; IPs are masked in logs by default.',
@@ -504,6 +497,91 @@ export default {
         removeBtn: 'Remove',
         addedSuccess: 'Allowlist override added.',
         removedSuccess: 'Allowlist override removed.'
+      },
+      gate: {
+        title: 'Operations Console',
+        subtitle: 'Restricted Administrator Access',
+        body: 'Sign in to your dashboard as usual. Open the operations console only when you choose it from the dashboard.',
+        backBtn: 'Return to dashboard',
+        lightTheme: 'Switch to light theme',
+        darkTheme: 'Switch to dark theme'
+      },
+      portal: {
+        title: 'Operations Console',
+        subtitle: 'Developer Accounts & Abuse Moderation',
+        refresh: 'Refresh',
+        dashboard: 'Dashboard',
+        signOut: 'Sign out',
+        tabAccounts: 'Accounts',
+        tabAbuse: 'Abuse Queue',
+        tabAllowlist: 'Allowlist',
+        tabAudit: 'Audit Log',
+        statDevelopers: 'Developers',
+        statActive: 'Active',
+        statSuspended: 'Suspended',
+        statDeleting: 'Deleting',
+        statProjects: 'Projects',
+        statChecks: 'Verifications'
+      },
+      accounts: {
+        searchPlaceholder: 'Search name, email, or account ID...',
+        loading: 'Loading accounts...',
+        empty: 'No developer accounts match your filter.',
+        statusAll: 'all',
+        statusActive: 'active',
+        statusSuspended: 'suspended',
+        statusDeleting: 'deleting',
+        badgeSuspended: 'Suspended',
+        badgeActive: 'Active',
+        badgeAdminDelete: 'Admin Delete',
+        badgeDeleting: 'Deleting',
+        reasonPrefix: 'Reason:',
+        projUnit: 'proj',
+        checksUnit: 'checks'
+      },
+      inspector: {
+        emptyPrompt: 'Select a developer account to inspect projects or manage suspension.',
+        loading: 'Loading account details...',
+        joined: 'Joined',
+        suspended: 'Suspended',
+        active: 'Active',
+        accountSuspended: 'Account Suspended',
+        since: 'Since',
+        reasonPrefix: 'Reason:',
+        restoreNoteLabel: 'Restore Note (optional, logged in audit trail)',
+        restoreNotePlaceholder: 'e.g., Compliance review cleared',
+        restoring: 'Restoring...',
+        restoreBtn: 'Restore Account Access',
+        suspendReasonLabel: 'Suspension Reason (synced with Terms / Privacy & logged)',
+        suspendNotePlaceholder: 'Optional specific evidence / reference note...',
+        suspending: 'Suspending...',
+        suspendBtn: 'Suspend Account & Revoke Keys',
+        deletionTitle: 'Account Deletion',
+        adminScheduledPrefix: 'Scheduled for permanent deletion by admin on',
+        userScheduledPrefix: 'User scheduled deletion for',
+        cancelDeletion: 'Cancel Scheduled Deletion',
+        deleteReasonLabel: 'Deletion Reason (synced with Terms / Privacy & logged)',
+        deleteNotePlaceholder: 'Optional enforcement reference note...',
+        silentDeleteLabel: 'Silent ban / purge (do not email user)',
+        scheduleDeleteBtn: 'Schedule Deletion (7-Day Grace)',
+        instantDeleteToggle: 'Instant Permanent Delete (No Grace Period)',
+        instantDeleteWarning: 'Immediately deletes all projects, API keys, and verification logs.',
+        instantConfirmLabel: 'Type user email to confirm:',
+        instantConfirmBtn: 'Permanently Delete Now',
+        cancel: 'Cancel',
+        projectsHeading: 'Projects',
+        noProjects: 'No projects created.',
+        checksLabel: 'checks',
+        pauseKey: 'Pause',
+        resumeKey: 'Resume'
+      },
+      audit: {
+        loading: 'Loading audit trail...',
+        empty: 'No administrative actions recorded yet.',
+        colTime: 'Time',
+        colAction: 'Action',
+        colTarget: 'Target',
+        colReason: 'Reason'
       }
     },
     emailVerification: {
@@ -528,16 +606,17 @@ export default {
       badge: 'blinded: true'
     },
     teamAndScopes: {
-      scopesTitle: 'API Key Scopes',
-      scopesDesc: 'Restrict what this API key can do. Full Access (*) allows all endpoints.',
+      scopesTitle: 'Primary Key Scopes',
+      scopesDesc: 'Control what your primary project API key can access. Full Access (*) enables all endpoints; selecting any specific scope switches to least-privilege mode.',
+      scopesHint: 'Changes apply to the project API key immediately after clicking Save Scopes.',
       scopeFull: 'Full Access (*)',
-      scopeFullDesc: 'Unrestricted access to all API v1 endpoints.',
+      scopeFullDesc: 'Unrestricted access to all API v1 endpoints (overrides individual scopes).',
       scopeLiveVerify: 'live_verify',
-      scopeLiveVerifyDesc: 'Create sessions, verify tokens, and check IPs.',
+      scopeLiveVerifyDesc: 'Create sessions, redeem tokens (/siteverify), and check IPs.',
       scopeAnalytics: 'read_only_analytics',
-      scopeAnalyticsDesc: 'Read verification logs via GET /verifications.',
+      scopeAnalyticsDesc: 'Read verification logs via GET /api/v1/verifications.',
       scopeErasure: 'erasure_only',
-      scopeErasureDesc: 'Erase user records via DELETE /users/:userId.',
+      scopeErasureDesc: 'Erase user records via DELETE /api/v1/users/:userId.',
       saveScopes: 'Save Scopes',
       saving: 'Saving...',
       scopesSaved: 'API key scopes updated',
@@ -563,11 +642,6 @@ export default {
       observe: 'Observe (Dry-Run)',
       observeHint: 'All requests are allowed through. Real block or challenge decisions are logged as shadow events.'
     },
-    shadowLogs: {
-      badge: 'Shadow',
-      wouldBlock: 'Would Block',
-      wouldChallenge: 'Would Challenge'
-    },
     replay24h: {
       title: 'Historical 24h Traffic Replay',
       subtitle: 'Re-evaluate your candidate score thresholds against the last 24 hours of stored traffic.',
@@ -579,5 +653,281 @@ export default {
       newlyAllowed: 'Newly Allowed',
       empty: 'No verification traffic recorded in the last 24 hours.',
       error: 'Failed to replay 24h traffic.'
+    },
+    dashboard: {
+      powFailed: 'Could not complete security check. Please try again.',
+      allowlisted: (type, value) => `Allowlisted ${type}: ${value}`,
+      removedAllowlist: 'Removed from allowlist',
+      eraseTitle: 'Erase User Data (GDPR)',
+      eraseMessage: (userId) => `Permanently erase all verification records for "${userId}"? This action cannot be undone.`,
+      eraseConfirm: 'Erase Records',
+      erasedToast: (count, userId) => `Erased ${count} record(s) for ${userId}`,
+      purgedToast: (count) => `Purged ${count} expired record(s)`,
+      forgotSentFallback: 'If an account exists for that email, a reset link has been sent.',
+      passwordUpdated: 'Password updated',
+      invalidCredentials: 'Invalid email or password',
+      resendFailed: 'Unable to resend verification email.',
+      adminPrompt: 'Enter administrator secret:',
+      adminOpenFailed: 'Unable to open operations console.',
+      profileUpdated: 'Profile updated',
+      deletionScheduled: 'Account scheduled for deletion in 7 days. You can cancel anytime from Account Settings.',
+      deletionCancelled: 'Scheduled account deletion has been cancelled.',
+      secretsCreateTitle: 'Save Your Secrets Now',
+      secretsCreateSubtitle: 'These secrets are only shown once. Store them securely before closing this dialog.',
+      projectCreated: 'Website project created',
+      projectUpdated: 'Project updated',
+      deleteProjectTitle: 'Delete Website Project',
+      deleteProjectMessage: (name) => `Permanently delete "${name}", its API keys, allowlist, and all verification logs? This cannot be undone.`,
+      deleteProjectConfirm: 'Delete Project',
+      deletedProject: (name) => `Deleted ${name}`,
+      policySaved: 'Protection rules saved',
+      webhookSaved: 'Webhook URL saved',
+      webhookDelivered: (status) => `Webhook delivered (HTTP ${status})`,
+      webhookFailed: 'Webhook test failed',
+      rotateKeyTitle: 'Rotate API Key',
+      rotateKeyMessage: 'Existing backend integrations will immediately need the new API key. Continue?',
+      rotateKeyConfirm: 'Rotate Key',
+      newApiKeyTitle: 'Save Your New API Key',
+      newApiKeySubtitle: 'Your previous API key has been invalidated. This new key is only shown once.',
+      apiKeyRotated: 'API Key rotated',
+      rotateWebhookTitle: 'Rotate Webhook Secret',
+      rotateWebhookMessage: 'Existing webhook signature verification will immediately need the new secret. Continue?',
+      rotateWebhookConfirm: 'Rotate Secret',
+      newWebhookTitle: 'Save Your New Webhook Secret',
+      newWebhookSubtitle: 'Your previous webhook secret has been invalidated. This new secret is only shown once.',
+      webhookRotated: 'Webhook secret rotated',
+      exportFailed: 'Unable to export audit logs',
+      logsExported: 'Audit logs exported'
+    },
+    sdkTab: {
+      colEvent: 'Event',
+      colStatus: 'Status',
+      colLatency: 'Latency',
+      colAction: 'Action',
+      failed: 'Failed',
+      retrying: 'Retrying...',
+      retry: 'Retry',
+      redelivered: 'Webhook redelivered',
+      retryFailed: (reason) => `Retry failed: ${reason}`,
+      retryFailedGeneric: 'Retry failed',
+      hostedCopied: 'Hosted snippet copied',
+      copy: 'Copy',
+      scopedKeyCreated: 'Scoped API key created',
+      scopedKeyCreateError: 'Failed to create key',
+      scopedKeyRevoked: 'API key revoked',
+      scopedKeyRevokeError: 'Failed to revoke key',
+      apiKeyCopied: 'API key copied',
+      fullAccess: 'Full Access (*)',
+      revoked: 'Revoked',
+      subTabIntegration: 'Integration & Keys',
+      subTabAccess: 'Access & Team',
+      scopedKeysDesc: 'Issue separate revocable keys with least-privilege scopes for specific services instead of sharing your primary project secret key.',
+      credentialsTitle: 'API Credentials',
+      credentialsDesc: 'Site Key for frontend, API Key for backend',
+      copyEnv: 'Copy .env',
+      envCopied: '.env variables copied',
+      siteKeyLabel: 'Site Key (Public)',
+      copySiteKey: 'Copy Site Key',
+      siteKeyCopied: 'Site Key copied',
+      apiKeyLabel: 'API Key (Secret)',
+      hiddenForSecurity: 'Hidden for security. Rotate to generate a new secret.',
+      hideApiKey: 'Hide API Key',
+      revealApiKey: 'Reveal API Key',
+      copyApiKey: 'Copy API Key',
+      rotate: 'Rotate',
+      webhooksOptional: 'Webhooks (Optional)',
+      webhookSecretLabel: 'Webhook Secret (HMAC-SHA256)',
+      hideWebhookSecret: 'Hide Webhook Secret',
+      revealWebhookSecret: 'Reveal Webhook Secret',
+      copyWebhookSecret: 'Copy Webhook Secret',
+      webhookSecretCopied: 'Webhook secret copied',
+      webhookUrlLabel: 'Webhook URL',
+      save: 'Save',
+      sendingTest: 'Sending...',
+      sendTestEvent: 'Send Test Event',
+      aiPromptLabel: 'Target framework for AI prompt',
+      step1Title: '1. Drop-In Form Widget (Fastest)',
+      step1Copied: 'Form widget snippet copied',
+      step2Title: '2. Programmatic JS SDK (SPA / React)',
+      step2Copied: 'Programmatic SDK snippet copied',
+      step3Title: '3. Shadow DOM Widget (Optional)',
+      step3Copied: 'Widget snippet copied',
+      step4Title: '4. Backend (Verify on Form Submit)',
+      step4Copied: 'Backend snippet copied',
+      step5Title: '5. Webhook Signature Verification (HMAC-SHA256)',
+      step5Copied: 'Webhook verification snippet copied',
+      restEndpointsTitle: 'REST API Endpoints',
+      curlCopied: 'cURL snippet copied',
+      hostedTitle: 'Hosted Redirect (/verify)'
+    },
+    zeroSdk: {
+      badge: 'Awaiting First Event',
+      title: 'Connect your app to start verifying',
+      subtitle: 'No SDK or /api/v1/siteverify traffic has arrived for this project yet. This card hides automatically once your first event is recorded.',
+      refreshBtn: 'Refresh status',
+      refreshingBtn: 'Checking...',
+      stillWaitingToast: 'No verification events received yet.',
+      originsLabel: 'Allowed Origins',
+      originsEmpty: 'Not restricted (allows all origins). Add your domain before production.',
+      originsLocalhost: 'Localhost only. Add your production domain before going live.',
+      originsReady: (count) => `${count} domain(s) configured.`,
+      originsAction: 'Configure',
+      snippetLabel: 'SDK & Credentials',
+      snippetDesc: 'Copy your public Site Key or drop-in widget snippet.',
+      copySiteKey: 'Copy Site Key',
+      copyEnv: 'Copy .env',
+      copied: 'Copied',
+      dismissLabel: 'Dismiss',
+      openSdk: 'SDK & Keys',
+      firstEventLabel: 'First Verification',
+      firstEventDesc: 'Run a live test in /verify or submit a form with POST /api/v1/siteverify.',
+      testVerifyBtn: 'Test Verify UI'
+    },
+    auditSignals: {
+      roleLabel: 'Role',
+      codeLabel: 'Code',
+      caveatLabel: 'Benign / shared-environment note',
+      detailLabel: 'Backend detail',
+      fallbackWhat: (label, code) =>
+        `Triggered "${label || code || 'risk signal'}" during verification evaluation.`,
+      fallbackCaveat: 'Evaluate alongside other signals; single indicators can occur in normal setups.',
+      byCode: {
+        device_collision: {
+          what: 'Hardware, rendering, or device fingerprint attributes matched an earlier verified account on this project.',
+          caveat: 'Consumer devices with identical GPU/CPU/OS configurations (e.g. popular laptops, phones, or VMs) can collide without being the same person.'
+        },
+        vpn_blocked: {
+          what: 'The client IP matched an active VPN, proxy, Tor exit node, or hosting/datacenter ASN.',
+          caveat: 'Legitimate users on corporate VPNs, privacy relays, or university/cloud-routed networks may also trigger this.'
+        },
+        soft_proxy: {
+          what: 'A low-risk proxy or consumer privacy relay (such as Cloudflare WARP) was detected.',
+          caveat: 'Commonly used by privacy-conscious users or mobile carriers; scored softly rather than hard-blocked.'
+        },
+        historical_ip: {
+          what: 'The request came from an IP subnet previously seen on another account in this project.',
+          caveat: 'Shared home Wi-Fi, ISP CGNAT, campus networks, and office NAT gateways routinely share subnets across unrelated users.'
+        },
+        recent_ip: {
+          what: 'The request came from an IP subnet recently used by another verification on this project.',
+          caveat: 'Multiple signups from the same household, dorm, office, or carrier CGNAT tower can trigger this.'
+        },
+        subnet_velocity_carrier: {
+          what: 'An elevated burst of signups/verifications was observed from the same mobile carrier or ISP subnet.',
+          caveat: 'Large CGNAT pools can concentrate many genuine users behind a small set of IPv4 subnets during peak hours.'
+        },
+        subnet_asn_velocity: {
+          what: 'Verification velocity across this subnet and ASN exceeded normal thresholds.',
+          caveat: 'Shared campus, event, or office networks can briefly spike velocity.'
+        },
+        geo_velocity: {
+          what: 'The account or device appeared in a distant geographic region faster than normal travel allows.',
+          caveat: 'Switching a VPN on/off or mobile carrier roaming can cause sudden IP geolocation jumps.'
+        },
+        sec_fetch_dest_missing: {
+          what: 'Modern Chromium User-Agent was observed without expected Sec-Fetch-* request metadata.',
+          caveat: 'Older proxies, stripped corporate firewalls, or privacy extensions can remove Sec-Fetch headers.'
+        },
+        sec_fetch_dest_unusual: {
+          what: 'The Sec-Fetch-Dest header value did not match a standard browser navigation or fetch flow.',
+          caveat: 'Embedded WebViews or custom in-app browsers may emit non-standard fetch metadata.'
+        },
+        edge_ja4_verified: {
+          what: 'Edge TLS/JA4 fingerprint metadata was present and verified.',
+          caveat: 'Informational context (+0 pts); confirms edge telemetry was available.'
+        },
+        edge_legacy_tls: {
+          what: 'The client connected using an older TLS version observed at the edge.',
+          caveat: 'Legacy OS builds or corporate TLS-inspecting proxies can downgrade TLS versions.'
+        },
+        edge_http1_anomaly: {
+          what: 'The edge observed HTTP/1.1 instead of HTTP/2+ from a modern browser signature.',
+          caveat: 'Some antivirus/corporate HTTPS proxies or older load balancers downgrade connections to HTTP/1.1.'
+        },
+        edge_proto_mismatch: {
+          what: 'The TLS/HTTP protocol profile at the edge conflicted with the claimed browser User-Agent.',
+          caveat: 'SSL-intercepting corporate proxies or security appliances can alter TLS fingerprints.'
+        },
+        edge_ja4h_missing_fetch_metadata: {
+          what: 'Edge JA4H inspection observed missing Sec-Fetch-* metadata on the HTTP request.',
+          caveat: 'Privacy proxies or embedded WebViews may omit Sec-Fetch headers.'
+        },
+        edge_ja4h_anomaly: {
+          what: 'The edge HTTP header fingerprint (JA4H) deviated from expected browser patterns.',
+          caveat: 'Browser extensions or custom HTTP proxies can modify header ordering.'
+        },
+        edge_datacenter_as_org: {
+          what: 'Edge ASN metadata identified the connection as originating from a datacenter or hosting provider.',
+          caveat: 'Corporate VPNs, cloud VDI desktops, and some privacy relays route through hosting ASNs.'
+        },
+        engine_spoof_mismatch: {
+          what: 'Client Hints, GPU renderer, or rendering engine traits conflicted with the claimed User-Agent or OS.',
+          caveat: 'Privacy browsers or anti-fingerprinting extensions that spoof UA/GPU strings can trigger this.'
+        },
+        declared_ai_agent: {
+          what: 'The browser or User-Agent explicitly declared an automated/AI browser agent.',
+          caveat: 'May be intentional when users run accessibility tools or authorized AI assistants.'
+        },
+        canvas_randomized: {
+          what: 'Canvas output varied within the same session, indicating active fingerprint randomization.',
+          caveat: 'Informational (+0 pts); common in Brave, Firefox resistFingerprinting, or privacy extensions.'
+        },
+        audio_randomized: {
+          what: 'AudioContext output varied within the same session, indicating fingerprint randomization.',
+          caveat: 'Informational (+0 pts); common in privacy-hardened browsers.'
+        },
+        timezone_offset_mismatch: {
+          what: 'Reported Intl timezone name did not match the browser UTC offset.',
+          caveat: 'Privacy tools or travelers with manually overridden system clocks/timezones can trigger this.'
+        },
+        timezone_ip_mismatch: {
+          what: 'Browser timezone differed significantly from the IP geolocation timezone.',
+          caveat: 'VPN users, travelers, or privacy browsers locked to UTC commonly show a timezone mismatch.'
+        },
+        pow_solve_too_fast: {
+          what: 'The Proof-of-Work challenge completed faster than expected for normal browser execution.',
+          caveat: 'High-end desktop CPUs can occasionally solve low-difficulty challenges very quickly.'
+        },
+        pow_core_throttling: {
+          what: 'Proof-of-Work solve duration did not align with the claimed CPU core count.',
+          caveat: 'Battery saver mode, background tab throttling, or VM CPU limits can skew solve times.'
+        },
+        render_tuple_replay_burst: {
+          what: 'Identical (canvas_hash, render_hash) pairs were replayed across multiple distinct /24 subnets.',
+          caveat: 'Identical managed enterprise images or VDI fleets on rotating IPs can occasionally share render tuples.'
+        },
+        browser_integrity_anomaly: {
+          what: 'A browser environment integrity anomaly or decoy check was triggered.',
+          caveat: 'Aggressive script blockers or DOM-modifying extensions can sometimes interfere with integrity probes.'
+        },
+        browser_tamper: {
+          what: 'Runtime tampering or hooked browser APIs were detected during signal collection.',
+          caveat: 'Privacy/anti-fingerprint extensions that wrap navigator/canvas APIs may resemble tampering.'
+        },
+        synthetic_interaction: {
+          what: 'Input or interaction timing patterns matched automated or headless execution.',
+          caveat: 'Password managers, autofill tools, or assistive keyboard navigation can produce fast/uniform events.'
+        },
+        screen_touch_mismatch: {
+          what: 'Screen dimensions conflicted with claimed mobile/desktop and touch-point flags.',
+          caveat: '2-in-1 laptops, external monitors attached to tablets, or browser zoom can affect reported dimensions.'
+        },
+        mobile_blocked: {
+          what: 'A mobile or tablet device was rejected because Desktop-Only mode is enabled.',
+          caveat: 'Tablets in desktop mode or narrow viewports may be classified as mobile.'
+        },
+        login_form_bypass: {
+          what: 'Login form detected; single-device alt-ring penalty was bypassed.',
+          caveat: 'Informational (+0 pts); prevents locking out legitimate users signing in from a shared device.'
+        },
+        unconfigured_login_form: {
+          what: 'Form looked like a login form without explicit action="login"; alt-ring checks remained active.',
+          caveat: 'Informational (+0 pts); set action: "login" in the SDK if this is a login flow.'
+        },
+        whitelisted: {
+          what: 'Request matched a project allowlist entry and bypassed risk penalties.',
+          caveat: 'Informational (+0 pts); managed in the project Allowlist tab.'
+        }
+      }
     }
 };

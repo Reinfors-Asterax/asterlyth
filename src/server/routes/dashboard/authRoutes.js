@@ -1,3 +1,4 @@
+const { extractClientIp } = require('../../../shared/ipUtils');
 const express = require('express');
 const crypto = require('node:crypto');
 const { ADMIN_COOKIE_NAME, ADMIN_SESSION_TTL_MS, signAdminSession } = require('../../adminSession');
@@ -10,6 +11,10 @@ const {
   isLoopbackHost,
   suspendedErrorMessage
 } = require('./shared');
+
+function sha256Hex(raw) {
+  return crypto.createHash('sha256').update(raw).digest('hex');
+}
 
 function createAuthMiddlewareAndRouter({
   db,
@@ -62,42 +67,53 @@ function createAuthMiddlewareAndRouter({
   }
 
   let cachedSelfVerifyProject = { value: null, expiresAt: 0 };
+  let pendingSelfVerifyProject = null;
 
   async function ensureSelfVerifyProject() {
     if (cachedSelfVerifyProject.value && Date.now() < cachedSelfVerifyProject.expiresAt) {
       return cachedSelfVerifyProject.value;
     }
+    if (pendingSelfVerifyProject) {
+      return pendingSelfVerifyProject;
+    }
     const cacheProject = (project) => {
       cachedSelfVerifyProject = { value: project, expiresAt: Date.now() + SELF_VERIFY_CACHE_TTL_MS };
       return project;
     };
-    const envSiteKey = String(process.env.ASTGAT_SELF_SITE_KEY || '').trim();
-    if (envSiteKey && typeof db.findApiKeyBySiteKey === 'function') {
-      const found = await db.findApiKeyBySiteKey(envSiteKey);
-      if (found) return cacheProject(found);
-    }
-    if (typeof db.queryOne === 'function') {
-      const existing = await db.queryOne(
-        'SELECT id, site_key AS siteKey, status FROM api_keys WHERE developer_id IS NULL AND site_name = ? LIMIT 1',
-        ['__astgat_auth__']
-      );
-      if (existing && existing.siteKey) return cacheProject(existing);
-    }
-    if (typeof db.createApiKey === 'function') {
-      const created = await db.createApiKey({
-        siteName: '__astgat_auth__',
-        developerId: null,
-        settings: {
-          blockVpn: false,
-          reviewPolicy: 'allow',
-          powEnabled: true,
-          powDifficulty: 2,
-          retentionDays: 7
+    pendingSelfVerifyProject = (async () => {
+      try {
+        const envSiteKey = String(process.env.ASTGAT_SELF_SITE_KEY || '').trim();
+        if (envSiteKey && typeof db.findApiKeyBySiteKey === 'function') {
+          const found = await db.findApiKeyBySiteKey(envSiteKey);
+          if (found) return cacheProject(found);
         }
-      });
-      return cacheProject(created);
-    }
-    return null;
+        if (typeof db.queryOne === 'function') {
+          const existing = await db.queryOne(
+            'SELECT id, site_key AS siteKey, status FROM api_keys WHERE developer_id IS NULL AND site_name = ? LIMIT 1',
+            ['__astgat_auth__']
+          );
+          if (existing && existing.siteKey) return cacheProject(existing);
+        }
+        if (typeof db.createApiKey === 'function') {
+          const created = await db.createApiKey({
+            siteName: '__astgat_auth__',
+            developerId: null,
+            settings: {
+              blockVpn: false,
+              reviewPolicy: 'allow',
+              powEnabled: true,
+              powDifficulty: 2,
+              retentionDays: 7
+            }
+          });
+          return cacheProject(created);
+        }
+        return null;
+      } finally {
+        pendingSelfVerifyProject = null;
+      }
+    })();
+    return pendingSelfVerifyProject;
   }
 
   async function requireAuthWidgetCheck(req, res, next) {
@@ -134,18 +150,17 @@ function createAuthMiddlewareAndRouter({
 
   async function checkAndConsumeVerificationEmailQuota(req, developerId = null) {
     const now = Date.now();
-    const clientIp = String(req.ip || req.socket?.remoteAddress || '127.0.0.1').replace(/^::ffff:/i, '');
-    const hashKey = (raw) => crypto.createHash('sha256').update(raw).digest('hex');
+    const clientIp = extractClientIp(req, '127.0.0.1');
 
     if (typeof db.consumeRateLimit !== 'function') return { allowed: true };
 
-    const ipCooldown = await db.consumeRateLimit(hashKey(`verify_cd_ip:${clientIp}`), now, 60_000);
+    const ipCooldown = await db.consumeRateLimit(sha256Hex(`verify_cd_ip:${clientIp}`), now, 60_000);
     if (ipCooldown && ipCooldown.request_count > 1) {
       const retryAfterSeconds = Math.max(1, Math.ceil((ipCooldown.reset_at - now) / 1000));
       return { allowed: false, retryAfterSeconds, error: `Please wait ${retryAfterSeconds}s before requesting another verification email.` };
     }
     if (developerId) {
-      const acctCooldown = await db.consumeRateLimit(hashKey(`verify_cd_acct:${developerId}`), now, 60_000);
+      const acctCooldown = await db.consumeRateLimit(sha256Hex(`verify_cd_acct:${developerId}`), now, 60_000);
       if (acctCooldown && acctCooldown.request_count > 1) {
         const retryAfterSeconds = Math.max(1, Math.ceil((acctCooldown.reset_at - now) / 1000));
         return { allowed: false, retryAfterSeconds, error: `Please wait ${retryAfterSeconds}s before requesting another verification email.` };
@@ -153,13 +168,13 @@ function createAuthMiddlewareAndRouter({
     }
 
     const dayMs = 24 * 60 * 60 * 1000;
-    const ipDaily = await db.consumeRateLimit(hashKey(`verify_24h_ip:${clientIp}`), now, dayMs);
+    const ipDaily = await db.consumeRateLimit(sha256Hex(`verify_24h_ip:${clientIp}`), now, dayMs);
     if (ipDaily && ipDaily.request_count > 3) {
       const retryAfterSeconds = Math.max(1, Math.ceil((ipDaily.reset_at - now) / 1000));
       return { allowed: false, retryAfterSeconds, error: 'Verification email limit reached (max 3 per 24 hours). Please try again later.' };
     }
     if (developerId) {
-      const acctDaily = await db.consumeRateLimit(hashKey(`verify_24h_acct:${developerId}`), now, dayMs);
+      const acctDaily = await db.consumeRateLimit(sha256Hex(`verify_24h_acct:${developerId}`), now, dayMs);
       if (acctDaily && acctDaily.request_count > 3) {
         const retryAfterSeconds = Math.max(1, Math.ceil((acctDaily.reset_at - now) / 1000));
         return { allowed: false, retryAfterSeconds, error: 'Verification email limit reached (max 3 per 24 hours). Please try again later.' };
@@ -172,9 +187,8 @@ function createAuthMiddlewareAndRouter({
   async function recordAccountVerificationEmailSent(developerId) {
     if (!developerId || typeof db.consumeRateLimit !== 'function') return;
     const now = Date.now();
-    const hashKey = (raw) => crypto.createHash('sha256').update(raw).digest('hex');
-    await db.consumeRateLimit(hashKey(`verify_cd_acct:${developerId}`), now, 60_000);
-    await db.consumeRateLimit(hashKey(`verify_24h_acct:${developerId}`), now, 24 * 60 * 60 * 1000);
+    await db.consumeRateLimit(sha256Hex(`verify_cd_acct:${developerId}`), now, 60_000);
+    await db.consumeRateLimit(sha256Hex(`verify_24h_acct:${developerId}`), now, 24 * 60 * 60 * 1000);
   }
 
   async function requireAuthPowCheck(req, res, next) {
@@ -190,13 +204,13 @@ function createAuthMiddlewareAndRouter({
       return res.status(403).json({ success: false, code: 'POW_EXPIRED', error: 'Security challenge expired. Please try again.' });
     }
 
-    const uaHash = crypto.createHash('sha256').update(String(req.headers['user-agent'] || '').slice(0, 512)).digest('hex');
+    const uaHash = sha256Hex(String(req.headers['user-agent'] || '').slice(0, 512));
     if (parsed.uaHash && parsed.uaHash !== uaHash) {
       return res.status(403).json({ success: false, code: 'POW_INVALID', error: 'Security challenge mismatch.' });
     }
 
     const diff = Math.max(1, Math.min(5, Number(parsed.difficulty || authPowDifficulty)));
-    const hash = crypto.createHash('sha256').update(`${parsed.challenge}:${powSolution}`).digest('hex');
+    const hash = sha256Hex(`${parsed.challenge}:${powSolution}`);
     if (!hash.startsWith('0'.repeat(diff))) {
       return res.status(403).json({ success: false, code: 'POW_INVALID', error: 'Invalid security challenge solution.' });
     }
@@ -311,7 +325,7 @@ function createAuthMiddlewareAndRouter({
     const jti = crypto.randomBytes(12).toString('base64url');
     const challenge = crypto.randomBytes(16).toString('hex');
     const difficulty = Math.max(1, Math.min(5, Number(authPowDifficulty || 3)));
-    const uaHash = crypto.createHash('sha256').update(String(req.headers['user-agent'] || '').slice(0, 512)).digest('hex');
+    const uaHash = sha256Hex(String(req.headers['user-agent'] || '').slice(0, 512));
     const exp = Date.now() + 3 * 60 * 1000;
     const powToken = signAuthChallenge({ jti, challenge, difficulty, uaHash, exp });
     const selfProject = await ensureSelfVerifyProject().catch(() => null);
@@ -368,7 +382,7 @@ function createAuthMiddlewareAndRouter({
           acceptedInvite = await db.acceptProjectInvite(cleanInviteToken, developer.id);
         }
       }
-      const clientIp = String(req.ip || req.socket?.remoteAddress || '').replace(/^::ffff:/i, '');
+      const clientIp = extractClientIp(req);
       const allowlisted = typeof db.isPlatformAllowlisted === 'function'
         ? await db.isPlatformAllowlisted({ email: cleanEmail, ip: clientIp })
         : null;
@@ -396,7 +410,7 @@ function createAuthMiddlewareAndRouter({
       return res.status(201).json({ success: true, developer, verificationSent, inviteAccepted: Boolean(acceptedInvite) });
     } catch (err) {
       if (err.code === 'EMAIL_EXISTS') {
-        return res.status(409).json({ success: false, error: err.message });
+        return res.status(409).json({ success: false, error: 'An account with this email already exists.' });
       }
       return res.status(500).json({ success: false, error: 'Registration failed.' });
     }
@@ -407,7 +421,7 @@ function createAuthMiddlewareAndRouter({
     const cleanEmail = String(email || '').trim().toLowerCase();
     if (cleanEmail && typeof db.consumeRateLimit === 'function') {
       const now = Date.now();
-      const acctKey = crypto.createHash('sha256').update(`login_acct:${cleanEmail}`).digest('hex');
+      const acctKey = sha256Hex(`login_acct:${cleanEmail}`);
       const bucket = await db.consumeRateLimit(acctKey, now, 15 * 60_000);
       if (bucket && bucket.request_count > 10) {
         const retryAfter = Math.max(1, Math.ceil((bucket.reset_at - now) / 1000));

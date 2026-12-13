@@ -12,7 +12,7 @@ const SCOPE_OPTIONS = [
   { id: 'erasure_only', key: 'scopeErasure', descKey: 'scopeErasureDesc' }
 ];
 
-export function TeamAndScopesCard({ lang = 'en', activeProject, notify }) {
+export function TeamAndScopesCard({ lang = 'en', activeProject, onProjectUpdated, notify }) {
   const copy = (TRANSLATIONS[lang] || TRANSLATIONS.en).teamAndScopes || TRANSLATIONS.en.teamAndScopes;
   const projectRole = activeProject?.role || 'owner';
   const isOwner = projectRole === 'owner';
@@ -78,6 +78,7 @@ export function TeamAndScopesCard({ lang = 'en', activeProject, notify }) {
         body: JSON.stringify({ scopes })
       });
       if (data.success) {
+        if (data.project) onProjectUpdated?.(data.project);
         notify?.(copy.scopesSaved);
       } else {
         notify?.(data.error || copy.scopesError);
@@ -198,12 +199,15 @@ export function TeamAndScopesCard({ lang = 'en', activeProject, notify }) {
         </div>
 
         {isOwner && (
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <p className="text-[11px] text-[#635b50] dark:text-[#948b7e] leading-snug">
+              {copy.scopesHint}
+            </p>
             <button
               type="button"
               disabled={savingScopes}
               onClick={handleSaveScopes}
-              className="px-3 py-1.5 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              className="shrink-0 px-3 py-1.5 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-[#faf7f2] dark:text-[#141210] text-xs font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
             >
               {savingScopes ? copy.saving : copy.saveScopes}
             </button>

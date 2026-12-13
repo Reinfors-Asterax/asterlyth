@@ -5,6 +5,7 @@ import { CustomSelect } from './ui/CustomSelect';
 import { CheckBadge } from './ui/CheckBadge';
 import { TRANSLATIONS } from '../lib/i18n';
 import { TeamAndScopesCard } from './TeamAndScopesCard';
+import { CommonSetupChecks } from './QuickstartGuide';
 
 export function SdkTab({
   lang = 'en',
@@ -18,13 +19,17 @@ export function SdkTab({
   webhookTestResult,
   onRotateKey,
   onRotateWebhookSecret,
+  onProjectUpdated,
   notify
 }) {
   const isId = lang === 'id';
-  const blindCopy = (TRANSLATIONS[lang] || TRANSLATIONS.en).sdkBlindIds || TRANSLATIONS.en.sdkBlindIds;
+  const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
+  const blindCopy = t.sdkBlindIds || TRANSLATIONS.en.sdkBlindIds;
+  const sdkCopy = t.sdkTab || TRANSLATIONS.en.sdkTab;
   const [showSecret, setShowSecret] = useState(false);
   const [showWebhookSecret, setShowWebhookSecret] = useState(false);
-  const [docTab, setDocTab] = useState('vibecoder');
+  const [subTab, setSubTab] = useState('integration');
+  const [docTab, setDocTab] = useState('enterprise');
   const [stack, setStack] = useState('nextjs');
   const [blindIdsMode, setBlindIdsMode] = useState(false);
   const [deliveries, setDeliveries] = useState([]);
@@ -59,12 +64,12 @@ export function SdkTab({
         setCreatedSubKey(data.key);
         setNewKeyName('');
         await loadSubKeys();
-        notify?.('Scoped API key created');
+        notify?.(sdkCopy.scopedKeyCreated);
       } else {
-        notify?.(data.error || 'Failed to create key');
+        notify?.(data.error || sdkCopy.scopedKeyCreateError);
       }
     } catch (err) {
-      notify?.(err?.message || 'Failed to create key');
+      notify?.(err?.message || sdkCopy.scopedKeyCreateError);
     }
   };
 
@@ -75,9 +80,9 @@ export function SdkTab({
         method: 'DELETE'
       });
       await loadSubKeys();
-      notify?.('API key revoked');
+      notify?.(sdkCopy.scopedKeyRevoked);
     } catch (err) {
-      notify?.(err?.message || 'Failed to revoke key');
+      notify?.(err?.message || sdkCopy.scopedKeyRevokeError);
     }
   };
 
@@ -108,13 +113,13 @@ export function SdkTab({
         method: 'POST'
       });
       if (data.success) {
-        notify?.(data.delivered ? 'Webhook redelivered' : `Retry failed: ${data.error || `HTTP ${data.status}`}`);
+        notify?.(data.delivered ? sdkCopy.redelivered : sdkCopy.retryFailed(data.error || `HTTP ${data.status}`));
         await loadDeliveries();
       } else {
-        notify?.(data.error || 'Retry failed');
+        notify?.(data.error || sdkCopy.retryFailedGeneric);
       }
     } catch (err) {
-      notify?.(err?.message || 'Retry failed');
+      notify?.(err?.message || sdkCopy.retryFailedGeneric);
     } finally {
       setRetryingId(null);
     }
@@ -132,21 +137,22 @@ export function SdkTab({
   const displayedApiKey = isApiKeyMasked ? '<YOUR_API_KEY>' : (showSecret ? activeProject.apiKey : 'asterlyth_live_••••••••••••••••••••••••');
 
   const formGuardSnippet = `<script src="${origin}/sdk/asterlyth.js" defer></script>
-<!-- Zero-code Drop-In Form Guard: auto-intercepts submit & injects input[name="asterlyth_token"] -->
-<!-- Set data-asterlyth-action="register" | "login" | "generic" -->
-<form
-  action="/api/register"
-  method="POST"
-  data-asterlyth-protect
-  data-site-key="${siteKey}"
-  data-base-url="${origin}"${blindIdsMode ? `\n  data-blind-ids="true"\n  data-user-id="user_123"` : ''}
-  data-asterlyth-action="register">
+<!-- Drop inside your <form> (auto-fills input[name="asterlyth-token"]) -->
+<form action="/api/register" method="POST">
   <input type="email" name="email" required />
+  <div
+    class="asterlyth-widget"
+    data-sitekey="${siteKey}"
+    data-baseurl="${origin}"${blindIdsMode ? `\n    data-blind-ids="true"\n    data-user-id="user_123"` : ''}
+    data-mode="managed"
+    data-theme="auto"
+    data-lang="auto">
+  </div>
   <button type="submit">Create Account</button>
 </form>`;
 
   const programmaticSnippet = `// Programmatic JS SDK (e.g. React / Next.js / SPA)
-const { verificationToken } = await window.Asterlyth.verify({
+const { verificationToken } = await window.AsterlythVerify.verify({
   baseUrl: '${origin}',
   siteKey: '${siteKey}',${blindIdsMode ? `\n  userId: user.id,\n  blindIds: true, // sends bld_sha256(siteKey + ":" + userId)` : ''}
   action: 'register' // 'register' | 'login' | 'generic'
@@ -224,10 +230,10 @@ const result = await asterlyth.getSession(session.sessionId);`;
 
   const stackGuide =
     stack === 'nextjs'
-      ? 'My app uses Next.js / React. Load the script with next/script (strategy="afterInteractive") or in a client component, call window.Asterlyth.verify({ baseUrl, siteKey, action: "register" }) on signup submit (or use <form data-asterlyth-protect>), and verify the token inside my API route or Server Action.'
+      ? 'My app uses Next.js / React. Load /sdk/asterlyth.js with next/script (strategy="afterInteractive") or in a client component, mount <div class="asterlyth-widget" data-sitekey="..." data-baseurl="..."></div> (or call window.AsterlythVerify.verify({ baseUrl, siteKey, action: "register" })) on signup submit, and verify the token inside my API route or Server Action.'
       : stack === 'express'
-        ? 'My app uses Express / Node.js. Add the <script> and <form data-asterlyth-protect data-site-key="..." data-asterlyth-action="register"> to my signup HTML form, then verify req.body.asterlyth_token on POST before creating the account.'
-        : 'Add the <script> and <form data-asterlyth-protect data-site-key="..." data-asterlyth-action="register"> to my signup form, then verify the submitted asterlyth_token field on my backend using standard HTTP POST.';
+        ? 'My app uses Express / Node.js. Add <script src="${origin}/sdk/asterlyth.js" defer></script> and <div class="asterlyth-widget" data-sitekey="..." data-baseurl="..."></div> inside my signup HTML form, then verify req.body["asterlyth-token"] (or req.body.asterlyth_token if using <form data-asterlyth-protect>) on POST before creating the account.'
+        : 'Add <script src="${origin}/sdk/asterlyth.js" defer></script> and <div class="asterlyth-widget" data-sitekey="..." data-baseurl="..."></div> inside my signup form, then verify the submitted asterlyth-token field on my backend via POST /api/v1/siteverify.';
 
   const aiPrompt = `Integrate ASTERLYTH anti-alt, bot, and VPN verification into my signup forms.
 
@@ -239,17 +245,23 @@ ASTERLYTH_SITE_KEY=${siteKey}
 ASTERLYTH_API_KEY=<paste my secret API key from ASTERLYTH dashboard>
 
 2. Frontend integration (choose one):
-Option A — Zero-Code Drop-In Form Guard (injects input[name="asterlyth_token"] on submit):
+Option A — Embedded Widget (auto-injects input[name="asterlyth-token"] inside your <form>):
 <script src="${origin}/sdk/asterlyth.js" defer></script>
-<form action="/api/register" method="POST"
-  data-asterlyth-protect
-  data-site-key="${siteKey}"
-  data-base-url="${origin}"
-  data-asterlyth-action="register">
+<form action="/api/signup" method="POST">
+  <input type="email" name="email" required />
+  <div
+    class="asterlyth-widget"
+    data-sitekey="${siteKey}"
+    data-baseurl="${origin}"
+    data-mode="managed"
+    data-theme="auto"
+    data-lang="auto">
+  </div>
+  <button type="submit">Submit</button>
 </form>
 
 Option B — Programmatic JS SDK (SPA / React / Next.js):
-const { verificationToken } = await window.Asterlyth.verify({
+const { verificationToken } = await window.AsterlythVerify.verify({
   baseUrl: '${origin}',
   siteKey: '${siteKey}',
   action: 'register' // 'register' | 'login' | 'generic'
@@ -261,38 +273,61 @@ Headers:
   Authorization: Bearer \${process.env.ASTERLYTH_API_KEY}
   Content-Type: application/json
 Body:
-  { "token": submittedToken, "userId": userIdOrEmailHash }
+  { "token": req.body['asterlyth-token'] || submittedToken, "userId": userIdOrEmailHash }
 
 4. Handle the JSON response ({ success, valid, status, passed, riskScore, flags, reasons }):
 - If !res.ok or !data.valid or data.status === "blocked": reject signup with HTTP 403.
 - If data.status === "review": require extra verification (e.g. email OTP / 2FA) or log data.reasons for review.
-- If data.status === "passed": allow signup to proceed.
+- If data.status === "passed" (data.passed === true): allow signup to proceed.
 - Note for login forms: if you also protect login with action: "login", prefer step-up 2FA/OTP on "review"/"blocked" instead of hard-locking out the account owner.`;
 
   const envBlock = `ASTERLYTH_BASE_URL=${origin}\nASTERLYTH_SITE_KEY=${siteKey}\nASTERLYTH_API_KEY=${safeApiKey}`;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      {/* Left 5/12: Credentials + Response Reference */}
-      <div className="lg:col-span-5 space-y-5">
-        <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-4">
+    <div className="space-y-5">
+      <div className="inline-flex rounded-lg bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-1 text-xs">
+        {[
+          { id: 'integration', label: sdkCopy.subTabIntegration },
+          { id: 'access', label: sdkCopy.subTabAccess }
+        ].map(item => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={subTab === item.id}
+            onClick={() => setSubTab(item.id)}
+            className={`min-h-8 px-3.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${
+              subTab === item.id
+                ? 'bg-[#fffdf9] dark:bg-[#26221e] text-[#1c1814] dark:text-[#f3ede2] shadow-[0_1px_2px_rgba(28,24,20,0.06)]'
+                : 'text-[#635b50] dark:text-[#948b7e] hover:text-[#1c1814] dark:hover:text-[#f3ede2]'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {subTab === 'integration' ? (
+        <div className="space-y-5">
+          {/* Top row: Balanced Credentials + Response Reference */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+            <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">API Credentials</h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Site Key for frontend, API Key for backend</p>
+              <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{sdkCopy.credentialsTitle}</h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{sdkCopy.credentialsDesc}</p>
             </div>
             <button
               type="button"
-              onClick={() => { navigator.clipboard?.writeText(envBlock); notify('.env variables copied'); }}
+              onClick={() => { navigator.clipboard?.writeText(envBlock); notify(sdkCopy.envCopied); }}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
             >
-              <Copy className="w-3 h-3 text-zinc-400" /> Copy .env
+              <Copy className="w-3 h-3 text-zinc-400" /> {sdkCopy.copyEnv}
             </button>
           </div>
 
           <div>
             <label htmlFor={siteKeyId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Site Key (Public)
+              {sdkCopy.siteKeyLabel}
             </label>
             <div className="flex gap-1.5">
               <input
@@ -303,8 +338,8 @@ Body:
               />
               <button
                 type="button"
-                aria-label="Copy Site Key"
-                onClick={() => { navigator.clipboard?.writeText(siteKey); notify('Site Key copied'); }}
+                aria-label={sdkCopy.copySiteKey}
+                onClick={() => { navigator.clipboard?.writeText(siteKey); notify(sdkCopy.siteKeyCopied); }}
                 className="px-2.5 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" />
@@ -314,31 +349,31 @@ Body:
 
           <div>
             <label htmlFor={apiKeyId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              API Key (Secret)
+              {sdkCopy.apiKeyLabel}
             </label>
             <div className="flex gap-1.5">
               <input
                 id={apiKeyId}
                 readOnly
-                value={isApiKeyMasked ? (activeProject.apiKey || 'Hidden for security — rotate to generate a new secret') : (showSecret ? activeProject.apiKey : '••••••••••••••••••••••••••••••••')}
+                value={isApiKeyMasked ? (activeProject.apiKey || sdkCopy.hiddenForSecurity) : (showSecret ? activeProject.apiKey : '••••••••••••••••••••••••••••••••')}
                 className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-md"
               />
               {!isApiKeyMasked && (
                 <>
                   <button
                     type="button"
-                    aria-label={showSecret ? 'Hide API Key' : 'Reveal API Key'}
+                    aria-label={showSecret ? sdkCopy.hideApiKey : sdkCopy.revealApiKey}
                     aria-pressed={showSecret}
                     onClick={() => setShowSecret(s => !s)}
-                    title={showSecret ? 'Hide API Key' : 'Reveal API Key'}
+                    title={showSecret ? sdkCopy.hideApiKey : sdkCopy.revealApiKey}
                     className="px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
                   >
                     {showSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   </button>
                   <button
                     type="button"
-                    aria-label="Copy API Key"
-                    onClick={() => { navigator.clipboard?.writeText(activeProject.apiKey); notify('API Key copied'); }}
+                    aria-label={sdkCopy.copyApiKey}
+                    onClick={() => { navigator.clipboard?.writeText(activeProject.apiKey); notify(sdkCopy.apiKeyCopied); }}
                     className="px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
                   >
                     <Copy className="w-3.5 h-3.5" />
@@ -350,12 +385,12 @@ Body:
                 onClick={onRotateKey}
                 className="px-2.5 py-1.5 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 rounded-md text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
               >
-                Rotate
+                {sdkCopy.rotate}
               </button>
             </div>
             {isApiKeyMasked && (
               <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                Hidden for security — rotate to generate a new secret
+                {sdkCopy.hiddenForSecurity}
               </p>
             )}
           </div>
@@ -366,26 +401,26 @@ Body:
           >
             <summary className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md py-0.5">
               <ChevronDown className="disclosure-chevron w-3.5 h-3.5 text-zinc-400 shrink-0" />
-              <span>Webhooks (Optional)</span>
+              <span>{sdkCopy.webhooksOptional}</span>
             </summary>
 
             <div className="mt-3 space-y-3">
               <div>
                 <label htmlFor={webhookSecretId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  Webhook Secret (HMAC-SHA256)
+                  {sdkCopy.webhookSecretLabel}
                 </label>
                 <div className="flex gap-1.5">
                   <input
                     id={webhookSecretId}
                     readOnly
-                    value={isWebhookSecretUnavailable ? 'Hidden for security — rotate to generate a new secret' : (showWebhookSecret ? activeProject.webhookSecret : '••••••••••••••••••••••••••••••••')}
+                    value={isWebhookSecretUnavailable ? sdkCopy.hiddenForSecurity : (showWebhookSecret ? activeProject.webhookSecret : '••••••••••••••••••••••••••••••••')}
                     className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-md"
                   />
                   {!isWebhookSecretUnavailable && (
                     <>
                       <button
                         type="button"
-                        aria-label={showWebhookSecret ? 'Hide Webhook Secret' : 'Reveal Webhook Secret'}
+                        aria-label={showWebhookSecret ? sdkCopy.hideWebhookSecret : sdkCopy.revealWebhookSecret}
                         aria-pressed={showWebhookSecret}
                         onClick={() => setShowWebhookSecret(s => !s)}
                         className="px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
@@ -394,8 +429,8 @@ Body:
                       </button>
                       <button
                         type="button"
-                        aria-label="Copy Webhook Secret"
-                        onClick={() => { navigator.clipboard?.writeText(activeProject.webhookSecret); notify('Webhook secret copied'); }}
+                        aria-label={sdkCopy.copyWebhookSecret}
+                        onClick={() => { navigator.clipboard?.writeText(activeProject.webhookSecret); notify(sdkCopy.webhookSecretCopied); }}
                         className="px-2 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
                       >
                         <Copy className="w-3.5 h-3.5" />
@@ -407,14 +442,14 @@ Body:
                     onClick={onRotateWebhookSecret}
                     className="px-2.5 py-1.5 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 rounded-md text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
                   >
-                    Rotate
+                    {sdkCopy.rotate}
                   </button>
                 </div>
               </div>
 
               <div>
                 <label htmlFor={webhookUrlId} className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  Webhook URL
+                  {sdkCopy.webhookUrlLabel}
                 </label>
                 <form
                   onSubmit={e => {
@@ -435,7 +470,7 @@ Body:
                     type="submit"
                     className="px-3 py-1.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-md text-xs font-semibold hover:bg-zinc-800 dark:hover:bg-white cursor-pointer"
                   >
-                    Save
+                    {sdkCopy.save}
                   </button>
                 </form>
               </div>
@@ -449,7 +484,7 @@ Body:
                     className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
                   >
                     <Send className="w-3 h-3 text-zinc-400" />
-                    {webhookTesting ? 'Sending...' : 'Send Test Event'}
+                    {webhookTesting ? sdkCopy.sendingTest : sdkCopy.sendTestEvent}
                   </button>
                   {webhookTestResult && (
                     <span className={`text-xs font-mono tabular-nums ${webhookTestResult.delivered ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
@@ -487,10 +522,10 @@ Body:
                     <table className="w-full text-left text-[11px]">
                       <thead className="bg-zinc-50 dark:bg-zinc-900/60 text-zinc-500 dark:text-zinc-400">
                         <tr>
-                          <th className="px-2.5 py-1.5 font-medium">Event</th>
-                          <th className="px-2.5 py-1.5 font-medium">Status</th>
-                          <th className="px-2.5 py-1.5 font-medium">Latency</th>
-                          <th className="px-2.5 py-1.5 font-medium text-right">Action</th>
+                          <th className="px-2.5 py-1.5 font-medium">{sdkCopy.colEvent}</th>
+                          <th className="px-2.5 py-1.5 font-medium">{sdkCopy.colStatus}</th>
+                          <th className="px-2.5 py-1.5 font-medium">{sdkCopy.colLatency}</th>
+                          <th className="px-2.5 py-1.5 font-medium text-right">{sdkCopy.colAction}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -503,7 +538,7 @@ Body:
                                   ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
                                   : 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
                               }`}>
-                                {d.statusCode ? `HTTP ${d.statusCode}` : (d.errorMessage || 'Failed')}
+                                {d.statusCode ? `HTTP ${d.statusCode}` : (d.errorMessage || sdkCopy.failed)}
                               </span>
                             </td>
                             <td className="px-2.5 py-1.5 font-mono tabular-nums text-zinc-500 dark:text-zinc-400">{d.latencyMs}ms</td>
@@ -515,7 +550,7 @@ Body:
                                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 text-[10px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
                               >
                                 <RefreshCw className={`w-2.5 h-2.5 ${retryingId === d.id ? 'animate-spin' : ''}`} />
-                                {retryingId === d.id ? 'Retrying...' : 'Retry'}
+                                {retryingId === d.id ? sdkCopy.retrying : sdkCopy.retry}
                               </button>
                             </td>
                           </tr>
@@ -529,7 +564,7 @@ Body:
           </details>
         </section>
 
-        <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-3">
+          <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-3">
           <h3 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
             {isId ? 'Respons SiteVerify' : 'SiteVerify Response'}
           </h3>
@@ -556,7 +591,7 @@ Body:
               <div className="text-[#635b50] dark:text-[#948b7e] mt-0.5">{isId ? 'Tolak' : 'Reject request'}</div>
             </div>
           </div>
-          <pre className="p-3.5 rounded-lg bg-[#141210] border border-[#f3ede2]/10 text-[#e7dfd3] text-xs font-mono overflow-x-auto leading-relaxed">
+          <pre className="p-3.5 rounded-lg bg-[#141210] border border-[#f3ede2]/10 text-[#e7dfd3] text-xs font-mono whitespace-pre-wrap break-words leading-relaxed">
 {`{
   "success": true,
   "valid": true,
@@ -564,17 +599,14 @@ Body:
   "passed": true,
   "riskScore": 0,
   "flags": { "isVpn": false, "isAlt": false, "isMobile": false },
-  "reasons": []
-  // e.g. ["impossible_travel", "synthetic_interaction", "alt_hardware_match"]
+  "reasons": [] // e.g. ["impossible_travel", "synthetic_interaction"]
 }`}
           </pre>
         </section>
-
-        <TeamAndScopesCard lang={lang} activeProject={activeProject} notify={notify} />
       </div>
 
-      {/* Right 7/12: Tabbed SDK Integration */}
-      <section className="lg:col-span-7 bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-4">
+      {/* Full-width SDK Integration */}
+      <section className="bg-[#fffdf9] dark:bg-[#1c1916] rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
             {isId ? 'Integrasi SDK' : 'SDK Integration'}
@@ -582,8 +614,8 @@ Body:
 
           <div className="inline-flex flex-wrap rounded-lg bg-[#f3ede3] dark:bg-[#141210] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 p-0.5 text-xs">
             {[
-              { id: 'vibecoder', label: 'AI Prompt' },
               { id: 'enterprise', label: isId ? '2 Langkah (Form)' : '2-Step (Form)' },
+              { id: 'vibecoder', label: 'AI Prompt' },
               { id: 'curl', label: 'REST / cURL' },
               { id: 'hosted', label: isId ? 'Redirect' : 'Hosted Redirect' }
             ].map(item => (
@@ -605,7 +637,7 @@ Body:
         </div>
 
         {docTab === 'vibecoder' && (
-          <div className="space-y-3">
+          <div key="vibecoder" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-[#574f45] dark:text-[#b8afa2]">
                 {isId
@@ -614,7 +646,7 @@ Body:
               </p>
               <div className="flex items-center gap-2">
                 <CustomSelect
-                  aria-label="Target framework for AI prompt"
+                  aria-label={sdkCopy.aiPromptLabel}
                   value={stack}
                   onChange={setStack}
                   options={[
@@ -633,43 +665,43 @@ Body:
                 </button>
               </div>
             </div>
-            <pre className="p-4 rounded-lg bg-[#141210] border border-[#f3ede2]/10 text-[#e7dfd3] text-xs font-mono overflow-x-auto leading-relaxed whitespace-pre-wrap">
+            <pre className="p-4 rounded-lg bg-[#141210] border border-[#f3ede2]/10 text-[#e7dfd3] text-xs font-mono max-h-[580px] overflow-auto leading-relaxed whitespace-pre-wrap">
               {aiPrompt}
             </pre>
           </div>
         )}
 
         {docTab === 'enterprise' && (
-          <div className="space-y-4">
-            <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#faf7f2] dark:bg-[#141210] cursor-pointer">
+          <div key="enterprise" className="space-y-4 max-h-[580px] overflow-y-auto pr-1.5">
+            <label className="flex items-start gap-3 p-3.5 rounded-lg border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#faf7f2] dark:bg-[#141210] cursor-pointer">
               <CheckBadge
                 checked={blindIdsMode}
                 onChange={e => setBlindIdsMode(e.target.checked)}
-                className="mt-0.5"
+                className="mt-0.5 shrink-0"
               />
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-medium text-[#1c1814] dark:text-[#f3ede2]">
                     {blindCopy.toggleLabel}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-[#156946]/12 dark:bg-[#4cc38a]/15 font-mono text-[10px] text-[#156946] dark:text-[#4cc38a]">
+                  <span className="shrink-0 px-2 py-0.5 rounded bg-[#156946]/12 dark:bg-[#4cc38a]/15 font-mono text-[11px] text-[#156946] dark:text-[#4cc38a]">
                     {blindCopy.badge}
                   </span>
                 </div>
-                <p className="text-[11px] text-[#635b50] dark:text-[#948b7e] mt-0.5 leading-relaxed">
+                <p className="text-xs text-[#635b50] dark:text-[#948b7e] leading-relaxed">
                   {blindCopy.toggleDesc}
                 </p>
               </div>
             </label>
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">1. Zero-Code Drop-In Form Guard (Fastest)</p>
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{sdkCopy.step1Title}</p>
                 <button
                   type="button"
-                  onClick={() => { navigator.clipboard?.writeText(formGuardSnippet); notify('Form Guard snippet copied'); }}
+                  onClick={() => { navigator.clipboard?.writeText(formGuardSnippet); notify(sdkCopy.step1Copied); }}
                   className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
                 >
-                  <Copy className="w-3 h-3" /> Copy
+                  <Copy className="w-3 h-3" /> {sdkCopy.copy}
                 </button>
               </div>
               <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
@@ -679,13 +711,13 @@ Body:
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">2. Programmatic JS SDK (SPA / React)</p>
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{sdkCopy.step2Title}</p>
                 <button
                   type="button"
-                  onClick={() => { navigator.clipboard?.writeText(programmaticSnippet); notify('Programmatic SDK snippet copied'); }}
+                  onClick={() => { navigator.clipboard?.writeText(programmaticSnippet); notify(sdkCopy.step2Copied); }}
                   className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
                 >
-                  <Copy className="w-3 h-3" /> Copy
+                  <Copy className="w-3 h-3" /> {sdkCopy.copy}
                 </button>
               </div>
               <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
@@ -695,13 +727,13 @@ Body:
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">3. Shadow DOM Widget (Optional)</p>
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{sdkCopy.step3Title}</p>
                 <button
                   type="button"
-                  onClick={() => { navigator.clipboard?.writeText(browserSnippet); notify('Widget snippet copied'); }}
+                  onClick={() => { navigator.clipboard?.writeText(browserSnippet); notify(sdkCopy.step3Copied); }}
                   className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
                 >
-                  <Copy className="w-3 h-3" /> Copy
+                  <Copy className="w-3 h-3" /> {sdkCopy.copy}
                 </button>
               </div>
               <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
@@ -711,13 +743,13 @@ Body:
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">4. Backend (Verify on Form Submit)</p>
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{sdkCopy.step4Title}</p>
                 <button
                   type="button"
-                  onClick={() => { navigator.clipboard?.writeText(realNodeSnippet); notify('Backend snippet copied'); }}
+                  onClick={() => { navigator.clipboard?.writeText(realNodeSnippet); notify(sdkCopy.step4Copied); }}
                   className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
                 >
-                  <Copy className="w-3 h-3" /> Copy
+                  <Copy className="w-3 h-3" /> {sdkCopy.copy}
                 </button>
               </div>
               <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
@@ -727,13 +759,13 @@ Body:
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">5. Webhook Signature Verification (HMAC-SHA256)</p>
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{sdkCopy.step5Title}</p>
                 <button
                   type="button"
-                  onClick={() => { navigator.clipboard?.writeText(webhookVerifySnippet); notify('Webhook verification snippet copied'); }}
+                  onClick={() => { navigator.clipboard?.writeText(webhookVerifySnippet); notify(sdkCopy.step5Copied); }}
                   className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
                 >
-                  <Copy className="w-3 h-3" /> Copy
+                  <Copy className="w-3 h-3" /> {sdkCopy.copy}
                 </button>
               </div>
               <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
@@ -744,51 +776,57 @@ Body:
         )}
 
         {docTab === 'curl' && (
-          <div>
+          <div key="curl">
             <div className="flex items-center justify-between mb-1.5">
-              <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">REST API Endpoints</p>
+              <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{sdkCopy.restEndpointsTitle}</p>
               <button
                 type="button"
-                onClick={() => { navigator.clipboard?.writeText(realCurlSnippet); notify('cURL snippet copied'); }}
+                onClick={() => { navigator.clipboard?.writeText(realCurlSnippet); notify(sdkCopy.curlCopied); }}
                 className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
               >
-                <Copy className="w-3 h-3" /> Copy
+                <Copy className="w-3 h-3" /> {sdkCopy.copy}
               </button>
             </div>
-            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
+            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono max-h-[580px] overflow-auto leading-relaxed">
               {curlSnippet}
             </pre>
           </div>
         )}
 
         {docTab === 'hosted' && (
-          <div>
+          <div key="hosted">
             <div className="flex items-center justify-between mb-1.5">
-              <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Hosted Redirect (/verify)</p>
+              <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{sdkCopy.hostedTitle}</p>
               <button
                 type="button"
-                onClick={() => { navigator.clipboard?.writeText(hostedSnippet); notify('Hosted snippet copied'); }}
+                onClick={() => { navigator.clipboard?.writeText(hostedSnippet); notify(sdkCopy.hostedCopied); }}
                 className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
               >
-                <Copy className="w-3 h-3" /> Copy
+                <Copy className="w-3 h-3" /> {sdkCopy.copy}
               </button>
             </div>
-            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono overflow-x-auto leading-relaxed">
+            <pre className="p-3.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-mono max-h-[580px] overflow-auto leading-relaxed">
               {hostedSnippet}
             </pre>
           </div>
         )}
       </section>
 
-      <section className="lg:col-span-12 w-full min-w-0 rounded-xl border border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#ffffff] dark:bg-[#141312] p-5 space-y-4">
-        <div>
-          <h3 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
-            {isId ? 'Kunci API Terbatas (Scoped Keys)' : 'Named Scoped API Keys'}
-          </h3>
-          <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5">
-            {isId ? 'Buat kunci terpisah dengan izin khusus.' : 'Issue separate keys with least-privilege scopes.'}
-          </p>
-        </div>
+      <CommonSetupChecks lang={lang} />
+    </div>
+      ) : (
+        <div className="space-y-5">
+          <TeamAndScopesCard lang={lang} activeProject={activeProject} onProjectUpdated={onProjectUpdated} notify={notify} />
+
+          <section className="w-full min-w-0 rounded-xl border border-[#1c1814]/12 dark:border-[#f3ede2]/10 bg-[#fffdf9] dark:bg-[#1c1916] p-5 space-y-4">
+            <div>
+              <h3 className="text-sm font-medium text-[#1c1814] dark:text-[#f3ede2]">
+                {isId ? 'Kunci API Terbatas (Scoped Keys)' : 'Named Scoped API Keys'}
+              </h3>
+              <p className="text-xs text-[#635b50] dark:text-[#948b7e] mt-0.5 leading-relaxed">
+                {sdkCopy.scopedKeysDesc}
+              </p>
+            </div>
 
         <form onSubmit={handleCreateSubKey} className="flex flex-col sm:flex-row sm:items-center gap-2">
           <input
@@ -804,7 +842,7 @@ Body:
             onChange={e => setNewKeyScope(e.target.value)}
             className="w-full sm:w-auto min-w-0 h-9 px-2.5 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#1a1714] text-xs text-[#1c1814] dark:text-[#f3ede2]"
           >
-            <option value="*">Full Access (*)</option>
+            <option value="*">{sdkCopy.fullAccess}</option>
             <option value="live_verify">live_verify</option>
             <option value="read_only_analytics">read_only_analytics</option>
             <option value="erasure_only">erasure_only</option>
@@ -822,10 +860,10 @@ Body:
             <code className="font-mono text-[#156946] dark:text-[#4cc38a] break-all">{createdSubKey.apiKey}</code>
             <button
               type="button"
-              onClick={() => { navigator.clipboard?.writeText(createdSubKey.apiKey); notify?.('API key copied'); }}
+              onClick={() => { navigator.clipboard?.writeText(createdSubKey.apiKey); notify?.(sdkCopy.apiKeyCopied); }}
               className="px-2 py-1 rounded bg-[#156946] text-white text-[11px] cursor-pointer shrink-0"
             >
-              Copy
+              {sdkCopy.copy}
             </button>
           </div>
         )}
@@ -848,13 +886,15 @@ Body:
                     {isId ? 'Cabut' : 'Revoke'}
                   </button>
                 ) : (
-                  <span className="text-[#635b50] dark:text-[#948b7e]">Revoked</span>
+                  <span className="text-[#635b50] dark:text-[#948b7e]">{sdkCopy.revoked}</span>
                 )}
               </div>
             ))}
           </div>
         )}
-      </section>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

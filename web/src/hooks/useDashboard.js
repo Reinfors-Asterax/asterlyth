@@ -3,6 +3,7 @@
 // dirty-state tracking for protection rules, allowlist CRUD, and webhook/account actions.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
+import { TRANSLATIONS } from '../lib/i18n';
 
 const PAGE_SIZE = 50;
 const AUTH_POW_MAX_ITERATIONS = 2_000_000;
@@ -132,18 +133,21 @@ function solvePowInWorker(challenge, difficulty) {
   });
 }
 
-async function solveDashboardAuthPow() {
+async function solveDashboardAuthPow(powFailedMsg = 'Could not complete security check. Please try again.') {
   const ctx = await api('/api/dashboard/auth/challenge');
   if (!ctx?.required || !ctx.challenge || !ctx.powToken) return {};
   const difficulty = Math.max(1, Math.min(5, Number(ctx.difficulty) || 3));
   const powSolution = await solvePowInWorker(ctx.challenge, difficulty);
   if (powSolution === null || powSolution === undefined) {
-    throw new Error('Could not complete security check. Please try again.');
+    throw new Error(powFailedMsg);
   }
   return { powToken: ctx.powToken, powSolution };
 }
 
-export function useDashboard({ tab = 'overview' } = {}) {
+export function useDashboard({ tab = 'overview', lang = 'en' } = {}) {
+  const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
+  const dc = t.dashboard || TRANSLATIONS.en.dashboard;
+  const ev = t.emailVerification || TRANSLATIONS.en.emailVerification;
   const [booting, setBooting] = useState(true);
   const [developer, setDeveloper] = useState(null);
   const [defaultWeights, setDefaultWeights] = useState({});
@@ -206,6 +210,8 @@ export function useDashboard({ tab = 'overview' } = {}) {
 
   const activeProject = projects.find(p => p.id === activeId) || null;
   const logsLengthRef = useRef(0);
+  const projectLoadGenRef = useRef(0);
+  const analyticsGenRef = useRef(0);
   logsLengthRef.current = logs.length;
   const liveInFlightRef = useRef(false);
 
@@ -241,7 +247,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
     }
   }
 
-  async function loadProjectLogs(projectId, search = '', { status = statusFilter, filters = logFilters, offset = 0, beforeId = null, append = false, silent = false, signal = undefined } = {}) {
+  async function loadProjectLogs(projectId, search = '', { status = statusFilter, filters = logFilters, offset = 0, beforeId = null, append = false, silent = false, signal = undefined, generation = null } = {}) {
     if (!projectId) return;
     if (!silent) setLogsLoading(true);
     try {
@@ -254,36 +260,39 @@ export function useDashboard({ tab = 'overview' } = {}) {
       if (filters.from) params.set('from', filters.from);
       if (filters.to) params.set('to', filters.to);
       const res = await api(`/api/dashboard/projects/${projectId}/verifications?${params.toString()}`, signal ? { signal } : {});
+      if (signal?.aborted || (generation !== null && generation !== projectLoadGenRef.current)) return;
       const nextRows = res.verifications || [];
       setLogs(prev => (append ? [...prev, ...nextRows] : nextRows));
       setHasMoreLogs(Boolean(res.hasMore));
       setProjects(prev => prev.map(p => (p.id === projectId ? { ...p, stats: res.stats } : p)));
     } catch (err) {
-      if (err?.name === 'AbortError' || signal?.aborted) return;
+      if (err?.name === 'AbortError' || signal?.aborted || (generation !== null && generation !== projectLoadGenRef.current)) return;
       if (!silent) notify(err.message);
     } finally {
-      if (!silent && !signal?.aborted) setLogsLoading(false);
+      if (!silent && !signal?.aborted && (generation === null || generation === projectLoadGenRef.current)) setLogsLoading(false);
     }
   }
 
-  async function loadAnalytics(projectId, days = analyticsDays, { signal = undefined } = {}) {
+  async function loadAnalytics(projectId, days = analyticsDays, { signal = undefined, generation = null } = {}) {
     if (!projectId) return;
     try {
       const res = await api(`/api/dashboard/projects/${projectId}/analytics?days=${days}`, signal ? { signal } : {});
+      if (signal?.aborted || (generation !== null && generation !== analyticsGenRef.current)) return;
       setAnalytics(res.series || []);
     } catch (err) {
-      if (err?.name === 'AbortError' || signal?.aborted) return;
+      if (err?.name === 'AbortError' || signal?.aborted || (generation !== null && generation !== analyticsGenRef.current)) return;
       setAnalytics([]);
     }
   }
 
-  async function loadWhitelist(projectId) {
+  async function loadWhitelist(projectId, { signal = undefined, generation = null } = {}) {
     if (!projectId) return;
     try {
-      const res = await api(`/api/dashboard/projects/${projectId}/whitelist`);
+      const res = await api(`/api/dashboard/projects/${projectId}/whitelist`, signal ? { signal } : {});
+      if (signal?.aborted || (generation !== null && generation !== projectLoadGenRef.current)) return;
       setWhitelist(res.entries || []);
-    } catch {
-      // ignore
+    } catch (err) {
+      if (err?.name === 'AbortError' || signal?.aborted) return;
     }
   }
 
@@ -299,9 +308,9 @@ export function useDashboard({ tab = 'overview' } = {}) {
           method: 'POST',
           body: JSON.stringify({ token: verifyToken })
         });
-        notify('Email verified! You can now create projects and API keys.');
+        notify(ev.verifySuccess);
       } catch (err) {
-        notify(err.message || 'Verification link is invalid or has expired.');
+        notify(err.message || ev.verifyInvalid);
       } finally {
         if (typeof window !== 'undefined') {
           window.history.replaceState({}, '', '/dashboard');
@@ -322,22 +331,42 @@ export function useDashboard({ tab = 'overview' } = {}) {
   }, [developer]);
 
   useEffect(() => {
-    if (!activeProject) return;
+    if (!activeProject) return undefined;
+    const gen = ++projectLoadGenRef.current;
+    const analyticsGen = ++analyticsGenRef.current;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const signal = controller?.signal;
+    const cleanFilters = { minRiskScore: 'all', flag: 'all', from: '', to: '' };
     setPolicyForm(structuredClone(activeProject.settings || {}));
     setWebhookInput(activeProject.webhookUrl || '');
     setWebhookTestResult(null);
+    setUserFilter('');
+    setStatusFilter('all');
+    setLogFilters(cleanFilters);
+    setIpInput('');
+    setIpResult(null);
+    setSelectedLog(null);
     setProjectLoading(true);
     Promise.all([
-      loadProjectLogs(activeProject.id, '', { status: 'all', offset: 0, append: false }),
-      loadWhitelist(activeProject.id),
-      loadAnalytics(activeProject.id, analyticsDays)
-    ]).finally(() => setProjectLoading(false));
+      loadProjectLogs(activeProject.id, '', { status: 'all', filters: cleanFilters, offset: 0, append: false, signal, generation: gen }),
+      loadWhitelist(activeProject.id, { signal, generation: gen }),
+      loadAnalytics(activeProject.id, analyticsDays, { signal, generation: analyticsGen })
+    ]).finally(() => {
+      if (gen === projectLoadGenRef.current) setProjectLoading(false);
+    });
+    return () => {
+      controller?.abort();
+    };
   }, [activeId]);
 
   useEffect(() => {
-    if (activeProject) {
-      loadAnalytics(activeProject.id, analyticsDays);
-    }
+    if (!activeProject) return undefined;
+    const analyticsGen = ++analyticsGenRef.current;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    loadAnalytics(activeProject.id, analyticsDays, { signal: controller?.signal, generation: analyticsGen });
+    return () => {
+      controller?.abort();
+    };
   }, [analyticsDays]);
 
   // Live-refresh overview stats, chart analytics, and activity logs every 5s while tab is visible
@@ -353,13 +382,15 @@ export function useDashboard({ tab = 'overview' } = {}) {
       liveInFlightRef.current = true;
       controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const signal = controller?.signal;
+      const projectGen = projectLoadGenRef.current;
+      const analyticsGen = analyticsGenRef.current;
       try {
         const tasks = [];
         if (tab === 'overview') {
-          tasks.push(loadAnalytics(projectId, analyticsDays, { signal }));
+          tasks.push(loadAnalytics(projectId, analyticsDays, { signal, generation: analyticsGen }));
         }
         if (logsLengthRef.current <= PAGE_SIZE) {
-          tasks.push(loadProjectLogs(projectId, userFilter, { status: statusFilter, filters: logFilters, silent: true, signal }));
+          tasks.push(loadProjectLogs(projectId, userFilter, { status: statusFilter, filters: logFilters, silent: true, signal, generation: projectGen }));
         }
         await Promise.all(tasks);
       } finally {
@@ -389,6 +420,18 @@ export function useDashboard({ tab = 'overview' } = {}) {
     loadProjectLogs(activeProject.id, userFilter, { status: statusFilter, filters: logFilters, beforeId: logs.at(-1)?.id, append: true });
   }
 
+  async function refreshProjectStatus() {
+    if (!activeProject?.id) return false;
+    const projectId = activeProject.id;
+    const projectGen = projectLoadGenRef.current;
+    const analyticsGen = analyticsGenRef.current;
+    await Promise.all([
+      loadProjectLogs(projectId, userFilter, { status: statusFilter, filters: logFilters, silent: true, generation: projectGen }),
+      loadAnalytics(projectId, analyticsDays, { generation: analyticsGen })
+    ]);
+    return true;
+  }
+
   async function handleAddWhitelist({ type, value, note }) {
     if (!activeProject || !value?.trim()) return;
     try {
@@ -397,7 +440,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
         body: JSON.stringify({ type, value: value.trim(), note: note?.trim() || '' })
       });
       setWhitelist(prev => [res.entry, ...prev.filter(e => e.id !== res.entry.id)]);
-      notify(`Allowlisted ${type}: ${value.trim()}`);
+      notify(dc.allowlisted(type, value.trim()));
     } catch (err) {
       notify(err.message);
     }
@@ -408,7 +451,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
     try {
       await api(`/api/dashboard/projects/${activeProject.id}/whitelist/${entryId}`, { method: 'DELETE' });
       setWhitelist(prev => prev.filter(e => e.id !== entryId));
-      notify('Removed from allowlist');
+      notify(dc.removedAllowlist);
     } catch (err) {
       notify(err.message);
     }
@@ -418,9 +461,9 @@ export function useDashboard({ tab = 'overview' } = {}) {
     if (!activeProject || !userId) return;
     setSelectedLog(null);
     setConfirmState({
-      title: 'Erase User Data (GDPR)',
-      message: `Permanently erase all verification records for "${userId}"? This action cannot be undone.`,
-      confirmLabel: 'Erase Records',
+      title: dc.eraseTitle,
+      message: dc.eraseMessage(userId),
+      confirmLabel: dc.eraseConfirm,
       onConfirm: async () => {
         try {
           const res = await api(`/api/dashboard/projects/${activeProject.id}/verifications?userId=${encodeURIComponent(userId)}`, {
@@ -430,7 +473,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
             loadProjectLogs(activeProject.id, userFilter, { status: statusFilter }),
             loadAnalytics(activeProject.id, analyticsDays)
           ]);
-          notify(`Erased ${res.deletedCount} record(s) for ${userId}`);
+          notify(dc.erasedToast(res.deletedCount, userId));
         } catch (err) {
           notify(err.message);
         }
@@ -446,7 +489,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
         loadProjectLogs(activeProject.id, userFilter, { status: statusFilter }),
         loadAnalytics(activeProject.id, analyticsDays)
       ]);
-      notify(`Purged ${res.deletedCount} expired record(s)`);
+      notify(dc.purgedToast(res.deletedCount));
     } catch (err) {
       notify(err.message);
     }
@@ -460,12 +503,12 @@ export function useDashboard({ tab = 'overview' } = {}) {
     setAuthNotice('');
     try {
       if (authMode === 'forgot') {
-        const pow = await solveDashboardAuthPow();
+        const pow = await solveDashboardAuthPow(dc.powFailed);
         const res = await api('/api/dashboard/auth/forgot-password', {
           method: 'POST',
           body: JSON.stringify({ email: authForm.email, verificationToken, ...pow })
         });
-        setAuthNotice(res.message || 'If an account exists for that email, a reset link has been sent.');
+        setAuthNotice(res.message || dc.forgotSentFallback);
         return;
       }
 
@@ -480,11 +523,11 @@ export function useDashboard({ tab = 'overview' } = {}) {
           window.history.replaceState({}, '', '/dashboard');
         }
         await loadDashboard();
-        notify('Password updated');
+        notify(dc.passwordUpdated);
         return;
       }
 
-      const pow = await solveDashboardAuthPow();
+      const pow = await solveDashboardAuthPow(dc.powFailed);
       const endpoint = authMode === 'login' ? '/api/dashboard/auth/login' : '/api/dashboard/auth/register';
       const fallbackName = authForm.email ? authForm.email.split('@')[0] : 'Developer';
       await api(endpoint, {
@@ -503,7 +546,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
       await loadDashboard();
     } catch (err) {
       if (authMode === 'login' && (!err.status || err.status === 401 || err.status === 400 || err.status === 404)) {
-        setAuthError('Invalid email or password');
+        setAuthError(dc.invalidCredentials);
       } else {
         setAuthError(err.message);
       }
@@ -520,9 +563,9 @@ export function useDashboard({ tab = 'overview' } = {}) {
       if (res.alreadyVerified && res.developer) {
         setDeveloper(prev => ({ ...prev, ...res.developer }));
       }
-      notify(res.message || 'Verification email sent. Please check your inbox.');
+      notify(res.message || ev.resendSuccess);
     } catch (err) {
-      notify(err.message || 'Unable to resend verification email.');
+      notify(err.message || dc.resendFailed);
     } finally {
       setResendingVerification(false);
     }
@@ -535,7 +578,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
   }
 
   async function openAdminConsole() {
-    const adminSecret = window.prompt('Enter administrator secret:');
+    const adminSecret = window.prompt(dc.adminPrompt);
     if (!adminSecret) return;
     try {
       const result = await api('/api/dashboard/auth/admin-session', {
@@ -544,7 +587,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
       });
       if (result.redirectTo) window.location.assign(result.redirectTo);
     } catch (err) {
-      notify(err.message || 'Unable to open operations console.');
+      notify(err.message || dc.adminOpenFailed);
     }
   }
 
@@ -555,7 +598,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
         body: JSON.stringify({ name })
       });
       setDeveloper(res.developer);
-      notify('Profile updated');
+      notify(dc.profileUpdated);
       return true;
     } catch (err) {
       notify(err.message);
@@ -570,7 +613,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
         body: JSON.stringify({ currentPassword, newPassword })
       });
       setDeveloper(res.developer);
-      notify('Password updated');
+      notify(dc.passwordUpdated);
       return true;
     } catch (err) {
       notify(err.message);
@@ -585,7 +628,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
         body: JSON.stringify({ currentPassword })
       });
       setDeveloper(res.developer);
-      notify('Account scheduled for deletion in 7 days. You can cancel anytime from Account Settings.');
+      notify(dc.deletionScheduled);
       return true;
     } catch (err) {
       notify(err.message);
@@ -599,7 +642,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
         method: 'POST'
       });
       setDeveloper(res.developer);
-      notify('Scheduled account deletion has been cancelled.');
+      notify(dc.deletionCancelled);
       return true;
     } catch (err) {
       notify(err.message);
@@ -622,12 +665,12 @@ export function useDashboard({ tab = 'overview' } = {}) {
       setShowNewModal(false);
       setNewProj({ siteName: '', webhookUrl: '' });
       setSecretReveal({
-        title: 'Save Your Secrets Now',
-        subtitle: 'These secrets are only shown once. Store them securely before closing this dialog.',
+        title: dc.secretsCreateTitle,
+        subtitle: dc.secretsCreateSubtitle,
         apiKey: res.project.apiKey,
         webhookSecret: res.project.webhookSecret
       });
-      notify('Website project created');
+      notify(dc.projectCreated);
     } catch (err) {
       notify(err.message);
     }
@@ -641,7 +684,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
         body: JSON.stringify({ siteName, status })
       });
       setProjects(prev => prev.map(p => (p.id === res.project.id ? res.project : p)));
-      notify('Project updated');
+      notify(dc.projectUpdated);
       return true;
     } catch (err) {
       notify(err.message);
@@ -654,9 +697,9 @@ export function useDashboard({ tab = 'overview' } = {}) {
     const target = activeProject;
     setShowProjectModal(false);
     setConfirmState({
-      title: 'Delete Website Project',
-      message: `Permanently delete "${target.siteName}", its API keys, allowlist, and all verification logs? This cannot be undone.`,
-      confirmLabel: 'Delete Project',
+      title: dc.deleteProjectTitle,
+      message: dc.deleteProjectMessage(target.siteName),
+      confirmLabel: dc.deleteProjectConfirm,
       onConfirm: async () => {
         try {
           await api(`/api/dashboard/projects/${target.id}`, { method: 'DELETE' });
@@ -665,7 +708,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
             setActiveId(next[0]?.id || null);
             return next;
           });
-          notify(`Deleted ${target.siteName}`);
+          notify(dc.deletedProject(target.siteName));
         } catch (err) {
           notify(err.message);
         }
@@ -682,10 +725,15 @@ export function useDashboard({ tab = 'overview' } = {}) {
       });
       setProjects(prev => prev.map(p => (p.id === res.project.id ? res.project : p)));
       setPolicyForm(structuredClone(res.project.settings || {}));
-      notify('Protection rules saved');
+      notify(dc.policySaved);
     } catch (err) {
       notify(err.message);
     }
+  }
+
+  function syncProject(updatedProject) {
+    if (!updatedProject?.id) return;
+    setProjects(prev => prev.map(p => (p.id === updatedProject.id ? updatedProject : p)));
   }
 
   function handleDiscardPolicy() {
@@ -702,7 +750,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
       });
       setProjects(prev => prev.map(p => (p.id === res.project.id ? res.project : p)));
       setWebhookTestResult(null);
-      notify('Webhook URL saved');
+      notify(dc.webhookSaved);
     } catch (err) {
       notify(err.message);
     }
@@ -717,7 +765,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
         method: 'POST'
       });
       setWebhookTestResult(res);
-      notify(res.delivered ? `Webhook delivered (HTTP ${res.status})` : 'Webhook test failed');
+      notify(res.delivered ? dc.webhookDelivered(res.status) : dc.webhookFailed);
     } catch (err) {
       notify(err.message);
     } finally {
@@ -728,19 +776,19 @@ export function useDashboard({ tab = 'overview' } = {}) {
   function handleRotateKey() {
     if (!activeProject) return;
     setConfirmState({
-      title: 'Rotate API Key',
-      message: 'Existing backend integrations will immediately need the new API key. Continue?',
-      confirmLabel: 'Rotate Key',
+      title: dc.rotateKeyTitle,
+      message: dc.rotateKeyMessage,
+      confirmLabel: dc.rotateKeyConfirm,
       onConfirm: async () => {
         try {
           const res = await api(`/api/dashboard/projects/${activeProject.id}/rotate-key`, { method: 'POST' });
           setProjects(prev => prev.map(p => (p.id === res.project.id ? res.project : p)));
           setSecretReveal({
-            title: 'Save Your New API Key',
-            subtitle: 'Your previous API key has been invalidated. This new key is only shown once.',
+            title: dc.newApiKeyTitle,
+            subtitle: dc.newApiKeySubtitle,
             apiKey: res.project.apiKey
           });
-          notify('API Key rotated');
+          notify(dc.apiKeyRotated);
         } catch (err) {
           notify(err.message);
         }
@@ -751,19 +799,19 @@ export function useDashboard({ tab = 'overview' } = {}) {
   function handleRotateWebhookSecret() {
     if (!activeProject) return;
     setConfirmState({
-      title: 'Rotate Webhook Secret',
-      message: 'Existing webhook signature verification will immediately need the new secret. Continue?',
-      confirmLabel: 'Rotate Secret',
+      title: dc.rotateWebhookTitle,
+      message: dc.rotateWebhookMessage,
+      confirmLabel: dc.rotateWebhookConfirm,
       onConfirm: async () => {
         try {
           const res = await api(`/api/dashboard/projects/${activeProject.id}/rotate-webhook-secret`, { method: 'POST' });
           setProjects(prev => prev.map(p => (p.id === res.project.id ? res.project : p)));
           setSecretReveal({
-            title: 'Save Your New Webhook Secret',
-            subtitle: 'Your previous webhook secret has been invalidated. This new secret is only shown once.',
+            title: dc.newWebhookTitle,
+            subtitle: dc.newWebhookSubtitle,
             webhookSecret: res.project.webhookSecret
           });
-          notify('Webhook secret rotated');
+          notify(dc.webhookRotated);
         } catch (err) {
           notify(err.message);
         }
@@ -816,7 +864,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Unable to export audit logs');
+        throw new Error(data.error || dc.exportFailed);
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -825,9 +873,9 @@ export function useDashboard({ tab = 'overview' } = {}) {
       a.download = `asterlyth-logs-${activeProject.siteName.replace(/[^a-z0-9_-]/gi, '-')}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notify('Audit logs exported');
+      notify(dc.logsExported);
     } catch (err) {
-      notify(err.message || 'Unable to export audit logs');
+      notify(err.message || dc.exportFailed);
     } finally {
       setExportingLogs(false);
     }
@@ -897,6 +945,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
     wlForm,
     setWlForm,
     loadProjectLogs,
+    refreshProjectStatus,
     handleLoadMoreLogs,
     handleAddWhitelist,
     handleRemoveWhitelist,
@@ -913,6 +962,7 @@ export function useDashboard({ tab = 'overview' } = {}) {
     handleUpdateProject,
     handleDeleteProject,
     handleSavePolicy,
+    syncProject,
     handleDiscardPolicy,
     handleSaveWebhook,
     handleTestWebhook,

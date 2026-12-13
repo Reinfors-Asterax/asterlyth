@@ -78,14 +78,18 @@ export function ThresholdPreview({ reviewThreshold, blockThreshold }) {
   const reviewWidth = block - review;
   const blockWidth = 100 - block;
 
+  const passRange = review <= 0 ? '—' : review === 1 ? '0' : `0–${review - 1}`;
+  const reviewRange = block <= review ? '—' : block - 1 === review ? `${review}` : `${review}–${block - 1}`;
+  const blockRange = block >= 100 ? '100' : `${block}–100`;
+
   return (
     <div className="pt-2">
-      <div className="flex justify-between text-xs font-mono text-[#635b50] dark:text-[#948b7e] mb-1.5 tabular-nums">
-        <span>{isId ? 'Lolos' : 'Pass'} (0–{review - 1})</span>
-        <span>{isId ? 'Tinjau' : 'Review'} ({review}–{block - 1})</span>
-        <span>{isId ? 'Blokir' : 'Block'} ({block}–100)</span>
+      <div className="flex flex-wrap justify-between gap-2 text-xs font-mono text-[#574f45] dark:text-[#b8afa2] mb-2 tabular-nums">
+        <span>{isId ? 'Lolos' : 'Pass'} ({passRange})</span>
+        <span>{isId ? 'Tinjau' : 'Review'} ({reviewRange})</span>
+        <span>{isId ? 'Blokir' : 'Block'} ({blockRange})</span>
       </div>
-      <div className="h-2 w-full rounded-full overflow-hidden flex bg-[#f3ede3] dark:bg-[#26221e]">
+      <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-[#f3ede3] dark:bg-[#26221e]">
         <div style={{ width: `${passWidth}%` }} className="bg-[#156946] dark:bg-[#4cc38a]" />
         <div style={{ width: `${reviewWidth}%` }} className="bg-[#b45309] dark:bg-[#e0a458]" />
         <div style={{ width: `${blockWidth}%` }} className="bg-[#b91c1c] dark:bg-[#e5484d]" />
