@@ -105,20 +105,27 @@ function createCsrfGuard({ getBaseUrl, isProduction = false } = {}) {
       const requestHost = String(req.get('host') || '').split(',')[0].trim().toLowerCase();
       const requestProto = String(req.protocol || (req.secure ? 'https' : 'http')).toLowerCase();
       const requestOrigin = requestHost ? `${requestProto}://${requestHost}` : '';
-      const baseParsed = getBaseUrl ? new URL(getBaseUrl(req)) : null;
+      let baseParsed = null;
+      if (getBaseUrl) {
+        try {
+          baseParsed = new URL(getBaseUrl(req));
+        } catch {
+          baseParsed = null;
+        }
+      }
       const configuredOrigin = baseParsed ? baseParsed.origin.toLowerCase() : '';
       const configuredHost = baseParsed ? baseParsed.host.toLowerCase() : '';
+      const bothLoopback = isLoopbackHost(sourceHost) && isLoopbackHost(requestHost);
 
       if (isProduction) {
         const matchesRequest = Boolean(requestOrigin) && sourceOrigin === requestOrigin;
         const matchesConfigured = Boolean(configuredOrigin) && sourceOrigin === configuredOrigin;
-        if (!matchesRequest && !matchesConfigured) {
+        if (!bothLoopback && !matchesRequest && !matchesConfigured) {
           return res.status(403).json({ success: false, error: 'Invalid request origin.' });
         }
         return next();
       }
 
-      const bothLoopback = isLoopbackHost(sourceHost) && isLoopbackHost(requestHost);
       const matchesHost = sourceHost === requestHost || (Boolean(configuredHost) && sourceHost === configuredHost);
       if (!bothLoopback && !matchesHost) {
         return res.status(403).json({ success: false, error: 'Invalid request origin.' });
