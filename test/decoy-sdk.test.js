@@ -23,9 +23,13 @@ const {
 const realFile = path.join(__dirname, '../public/sdk/asterlyth.js');
 const decoyFile = path.join(__dirname, '../public/sdk/asterlyth-decoy.js');
 const poolDir = path.join(__dirname, '../public/sdk/pool');
+const defaultManifestPath = path.join(__dirname, '../data/sdk-pool/pool-manifest.json');
+function resolveManifestPath() {
+  return fs.existsSync(defaultManifestPath) ? defaultManifestPath : path.join(poolDir, 'pool-manifest.json');
+}
 
 function getSdkBundles(decoy = false) {
-  const manifestPath = path.join(poolDir, 'pool-manifest.json');
+  const manifestPath = resolveManifestPath();
   if (!fs.existsSync(manifestPath)) {
     return [fs.readFileSync(decoy ? decoyFile : realFile, 'utf8')];
   }
@@ -145,7 +149,7 @@ test('Generated real bundle completes the challenge protocol against the verific
   }
 });
 
-test('SDK pool cache includes every real and configured decoy variant under the memory limit', { skip: !fs.existsSync(path.join(poolDir, 'pool-manifest.json')) }, () => {
+test('SDK pool cache includes every real and configured decoy variant under the memory limit', { skip: !fs.existsSync(resolveManifestPath()) }, () => {
   const pool = loadSdkPoolCache(poolDir);
   assert.equal(loadSdkPoolCache(poolDir), pool);
   assert.ok(pool.manifest.slots.length >= 1);
@@ -203,7 +207,7 @@ test('SDK route serves real or decoy bundle by Sec-Fetch-Dest', { skip: !fs.exis
     for (const h of ['content-type', 'access-control-allow-origin', 'cache-control', 'vary']) {
       assert.equal(doc.headers.get(h), script.headers.get(h));
     }
-    if (fs.existsSync(path.join(poolDir, 'pool-manifest.json'))) {
+    if (fs.existsSync(resolveManifestPath())) {
       assert.equal(script.headers.get('cache-control'), 'no-store, max-age=0');
     }
   });
@@ -221,7 +225,7 @@ test('SDK route serves real bundle to legacy browsers without Sec-Fetch-*', { sk
     await assertSdkBundle(withLang, realBundles);
     await assertSdkBundle(withRef, realBundles);
     await assertSdkBundle(bare, decoyBundles);
-    assert.equal(withLang.headers.get('cache-control'), fs.existsSync(path.join(poolDir, 'pool-manifest.json'))
+    assert.equal(withLang.headers.get('cache-control'), fs.existsSync(resolveManifestPath())
       ? 'no-store, max-age=0'
       : 'private, max-age=300');
   });

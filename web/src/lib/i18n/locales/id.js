@@ -21,15 +21,12 @@ export default {
         'Blokir akun palsu, bot, dan VPN saat daftar.',
       primaryCta: 'Buka Dasbor',
       secondaryCta: 'Mulai Cepat',
-      statusPill: 'Gateway Aktif · Stateless & Terenkripsi HMAC',
       telemetryTotal: 'Verifikasi',
       telemetryPassed: 'Lolos',
+      telemetryReview: 'Tinjauan',
       telemetryBlocked: 'Diblokir',
       telemetryPrivacy: 'Pseudonymized',
       telemetryPrivacyValue: 'HMAC-SHA256',
-      inspectorWidgetLabel: 'Widget Tertanam',
-      inspectorResponseLabel: 'POST /api/v1/siteverify',
-      inspectorCopyPayload: 'Salin JSON',
       copy: 'Salin',
       copied: 'Disalin',
       outcomes: 'Status',
@@ -411,16 +408,12 @@ export default {
       check1: 'Proof-of-Work SHA-256 dan keaslian API browser',
       check2: 'Sinyal perangkat keras serta deteksi VPN atau proxy',
       consent: 'Saya setuju perangkat dan jaringan diperiksa untuk mencegah bot dan akun berulang.',
-      btnInit: 'Menyelesaikan Tantangan Keamanan...',
       btnReady: 'Verifikasi Perangkat',
       btnSubmitting: 'Memverifikasi...',
-      btnError: 'Verifikasi Tidak Tersedia',
-      errInit: 'Gagal memulai verifikasi.',
       errInvalidSession: 'Sesi verifikasi tidak valid atau sudah kedaluwarsa.',
       errRejected: 'Verifikasi ditolak.',
       errNetwork: 'Gangguan jaringan saat memverifikasi.',
       riskScore: 'Skor Risiko',
-      footerNote: 'Tanpa pelacakan iklan',
       privacySummary: 'Privasi & Data',
       privacyProcessedLabel: 'Data yang diproses:',
       privacyProcessed: 'Pengenal pencocokan per situs dan hasil risiko. Rincian perangkat tidak disimpan kecuali pemilik situs mengaktifkannya; IP disamarkan di log secara bawaan.',
@@ -504,6 +497,91 @@ export default {
         removeBtn: 'Hapus',
         addedSuccess: 'Override allowlist ditambahkan.',
         removedSuccess: 'Override allowlist dihapus.'
+      },
+      gate: {
+        title: 'Konsol Operasi',
+        subtitle: 'Akses Administrator Terbatas',
+        body: 'Masuk ke dasbor Anda seperti biasa. Buka konsol operasi hanya saat Anda memilihnya dari dasbor.',
+        backBtn: 'Kembali ke dasbor',
+        lightTheme: 'Ganti ke tema terang',
+        darkTheme: 'Ganti ke tema gelap'
+      },
+      portal: {
+        title: 'Konsol Operasi',
+        subtitle: 'Akun Developer & Moderasi Penyalahgunaan',
+        refresh: 'Muat ulang',
+        dashboard: 'Dasbor',
+        signOut: 'Keluar',
+        tabAccounts: 'Akun',
+        tabAbuse: 'Antrean Abuse',
+        tabAllowlist: 'Daftar Izin',
+        tabAudit: 'Log Audit',
+        statDevelopers: 'Developer',
+        statActive: 'Aktif',
+        statSuspended: 'Ditangguhkan',
+        statDeleting: 'Dihapus',
+        statProjects: 'Proyek',
+        statChecks: 'Verifikasi'
+      },
+      accounts: {
+        searchPlaceholder: 'Cari nama, email, atau ID akun...',
+        loading: 'Memuat akun...',
+        empty: 'Tidak ada akun developer yang cocok dengan filter.',
+        statusAll: 'semua',
+        statusActive: 'aktif',
+        statusSuspended: 'ditangguhkan',
+        statusDeleting: 'dihapus',
+        badgeSuspended: 'Ditangguhkan',
+        badgeActive: 'Aktif',
+        badgeAdminDelete: 'Hapus Admin',
+        badgeDeleting: 'Menghapus',
+        reasonPrefix: 'Alasan:',
+        projUnit: 'proyek',
+        checksUnit: 'cek'
+      },
+      inspector: {
+        emptyPrompt: 'Pilih akun developer untuk memeriksa proyek atau mengelola penangguhan.',
+        loading: 'Memuat detail akun...',
+        joined: 'Bergabung',
+        suspended: 'Ditangguhkan',
+        active: 'Aktif',
+        accountSuspended: 'Akun Ditangguhkan',
+        since: 'Sejak',
+        reasonPrefix: 'Alasan:',
+        restoreNoteLabel: 'Catatan Pemulihan (opsional, dicatat di log audit)',
+        restoreNotePlaceholder: 'mis. Tinjauan kepatuhan selesai',
+        restoring: 'Memulihkan...',
+        restoreBtn: 'Pulihkan Akses Akun',
+        suspendReasonLabel: 'Alasan Penangguhan (sinkron dengan Ketentuan / Privasi & dicatat)',
+        suspendNotePlaceholder: 'Catatan bukti / referensi opsional...',
+        suspending: 'Menangguhkan...',
+        suspendBtn: 'Tangguhkan Akun & Cabut Kunci',
+        deletionTitle: 'Penghapusan Akun',
+        adminScheduledPrefix: 'Dijadwalkan dihapus permanen oleh admin pada',
+        userScheduledPrefix: 'Pengguna menjadwalkan penghapusan pada',
+        cancelDeletion: 'Batalkan Penghapusan Terjadwal',
+        deleteReasonLabel: 'Alasan Penghapusan (sinkron dengan Ketentuan / Privasi & dicatat)',
+        deleteNotePlaceholder: 'Catatan referensi penegakan opsional...',
+        silentDeleteLabel: 'Ban / hapus senyap (jangan kirim email ke pengguna)',
+        scheduleDeleteBtn: 'Jadwalkan Penghapusan (Tenggang 7 Hari)',
+        instantDeleteToggle: 'Hapus Permanen Seketika (Tanpa Masa Tenggang)',
+        instantDeleteWarning: 'Langsung menghapus semua proyek, API key, dan log verifikasi.',
+        instantConfirmLabel: 'Ketik email pengguna untuk konfirmasi:',
+        instantConfirmBtn: 'Hapus Permanen Sekarang',
+        cancel: 'Batal',
+        projectsHeading: 'Proyek',
+        noProjects: 'Belum ada proyek.',
+        checksLabel: 'cek',
+        pauseKey: 'Jeda',
+        resumeKey: 'Aktifkan'
+      },
+      audit: {
+        loading: 'Memuat jejak audit...',
+        empty: 'Belum ada tindakan administratif yang tercatat.',
+        colTime: 'Waktu',
+        colAction: 'Tindakan',
+        colTarget: 'Target',
+        colReason: 'Alasan'
       }
     },
     emailVerification: {
@@ -528,16 +606,17 @@ export default {
       badge: 'blinded: true'
     },
     teamAndScopes: {
-      scopesTitle: 'Cakupan API Key',
-      scopesDesc: 'Batasi izin API key ini. Akses Penuh (*) mengizinkan semua endpoint.',
+      scopesTitle: 'Cakupan Kunci Utama',
+      scopesDesc: 'Atur izin akses API key utama proyek ini. Akses Penuh (*) mengaktifkan semua endpoint; memilih cakupan khusus beralih ke mode hak akses minimal.',
+      scopesHint: 'Perubahan langsung berlaku pada API key proyek setelah klik Simpan Cakupan.',
       scopeFull: 'Akses Penuh (*)',
-      scopeFullDesc: 'Akses penuh ke semua endpoint API v1.',
+      scopeFullDesc: 'Akses penuh ke semua endpoint API v1 (menggantikan cakupan satuan).',
       scopeLiveVerify: 'live_verify',
-      scopeLiveVerifyDesc: 'Buat sesi, verifikasi token, dan cek IP.',
+      scopeLiveVerifyDesc: 'Buat sesi, validasi token (/siteverify), dan cek IP.',
       scopeAnalytics: 'read_only_analytics',
-      scopeAnalyticsDesc: 'Baca log verifikasi via GET /verifications.',
+      scopeAnalyticsDesc: 'Baca log verifikasi via GET /api/v1/verifications.',
       scopeErasure: 'erasure_only',
-      scopeErasureDesc: 'Hapus data pengguna via DELETE /users/:userId.',
+      scopeErasureDesc: 'Hapus data pengguna via DELETE /api/v1/users/:userId.',
       saveScopes: 'Simpan Cakupan',
       saving: 'Menyimpan...',
       scopesSaved: 'Cakupan API key diperbarui',
@@ -563,11 +642,6 @@ export default {
       observe: 'Pantau (Dry-Run)',
       observeHint: 'Semua permintaan tetap diizinkan lewat. Keputusan blokir atau tantangan asli dicatat sebagai event bayangan.'
     },
-    shadowLogs: {
-      badge: 'Bayangan',
-      wouldBlock: 'Akan Diblokir',
-      wouldChallenge: 'Akan Ditantang'
-    },
     replay24h: {
       title: 'Putar Ulang Trafik 24 Jam Terakhir',
       subtitle: 'Uji ambang batas skor kandidat Anda terhadap trafik tersimpan dalam 24 jam terakhir.',
@@ -579,5 +653,281 @@ export default {
       newlyAllowed: 'Baru Diizinkan',
       empty: 'Belum ada trafik verifikasi yang tercatat dalam 24 jam terakhir.',
       error: 'Gagal memutar ulang trafik 24 jam.'
+    },
+    dashboard: {
+      powFailed: 'Gagal menyelesaikan pemeriksaan keamanan. Silakan coba lagi.',
+      allowlisted: (type, value) => `Ditambahkan ke daftar izin (${type}): ${value}`,
+      removedAllowlist: 'Dihapus dari daftar izin',
+      eraseTitle: 'Hapus Data Pengguna (GDPR)',
+      eraseMessage: (userId) => `Hapus permanen semua catatan verifikasi untuk "${userId}"? Tindakan ini tidak dapat dibatalkan.`,
+      eraseConfirm: 'Hapus Catatan',
+      erasedToast: (count, userId) => `Menghapus ${count} catatan untuk ${userId}`,
+      purgedToast: (count) => `Membersihkan ${count} catatan kedaluwarsa`,
+      forgotSentFallback: 'Jika akun untuk email tersebut ada, tautan reset telah dikirim.',
+      passwordUpdated: 'Kata sandi diperbarui',
+      invalidCredentials: 'Email atau kata sandi tidak valid',
+      resendFailed: 'Tidak dapat mengirim ulang email verifikasi.',
+      adminPrompt: 'Masukkan secret administrator:',
+      adminOpenFailed: 'Tidak dapat membuka konsol operasi.',
+      profileUpdated: 'Profil diperbarui',
+      deletionScheduled: 'Akun dijadwalkan untuk dihapus dalam 7 hari. Anda dapat membatalkannya kapan saja dari Pengaturan Akun.',
+      deletionCancelled: 'Penghapusan akun terjadwal telah dibatalkan.',
+      secretsCreateTitle: 'Simpan Secret Anda Sekarang',
+      secretsCreateSubtitle: 'Secret ini hanya ditampilkan sekali. Simpan dengan aman sebelum menutup dialog ini.',
+      projectCreated: 'Proyek situs dibuat',
+      projectUpdated: 'Proyek diperbarui',
+      deleteProjectTitle: 'Hapus Proyek Situs',
+      deleteProjectMessage: (name) => `Hapus permanen "${name}", kunci API, daftar izin, dan semua log verifikasi? Tindakan ini tidak dapat dibatalkan.`,
+      deleteProjectConfirm: 'Hapus Proyek',
+      deletedProject: (name) => `${name} dihapus`,
+      policySaved: 'Aturan proteksi disimpan',
+      webhookSaved: 'URL Webhook disimpan',
+      webhookDelivered: (status) => `Webhook terkirim (HTTP ${status})`,
+      webhookFailed: 'Uji webhook gagal',
+      rotateKeyTitle: 'Putar API Key',
+      rotateKeyMessage: 'Integrasi backend yang ada akan segera membutuhkan API key baru. Lanjutkan?',
+      rotateKeyConfirm: 'Putar Kunci',
+      newApiKeyTitle: 'Simpan API Key Baru Anda',
+      newApiKeySubtitle: 'API key sebelumnya telah dinonaktifkan. Kunci baru ini hanya ditampilkan sekali.',
+      apiKeyRotated: 'API Key diputar',
+      rotateWebhookTitle: 'Putar Secret Webhook',
+      rotateWebhookMessage: 'Verifikasi tanda tangan webhook yang ada akan segera membutuhkan secret baru. Lanjutkan?',
+      rotateWebhookConfirm: 'Putar Secret',
+      newWebhookTitle: 'Simpan Secret Webhook Baru Anda',
+      newWebhookSubtitle: 'Secret webhook sebelumnya telah dinonaktifkan. Secret baru ini hanya ditampilkan sekali.',
+      webhookRotated: 'Secret webhook diputar',
+      exportFailed: 'Tidak dapat mengekspor log audit',
+      logsExported: 'Log audit diekspor'
+    },
+    sdkTab: {
+      colEvent: 'Event',
+      colStatus: 'Status',
+      colLatency: 'Latensi',
+      colAction: 'Aksi',
+      failed: 'Gagal',
+      retrying: 'Mengulang...',
+      retry: 'Ulangi',
+      redelivered: 'Webhook dikirim ulang',
+      retryFailed: (reason) => `Gagal mengulang: ${reason}`,
+      retryFailedGeneric: 'Gagal mengulang',
+      hostedCopied: 'Cuplikan hosted disalin',
+      copy: 'Salin',
+      scopedKeyCreated: 'API key terbatas dibuat',
+      scopedKeyCreateError: 'Gagal membuat kunci',
+      scopedKeyRevoked: 'API key dicabut',
+      scopedKeyRevokeError: 'Gagal mencabut kunci',
+      apiKeyCopied: 'API key disalin',
+      fullAccess: 'Akses Penuh (*)',
+      revoked: 'Dicabut',
+      subTabIntegration: 'Integrasi & Kunci',
+      subTabAccess: 'Akses & Tim',
+      scopedKeysDesc: 'Buat kunci terpisah yang dapat dicabut dengan hak akses minimal untuk layanan tertentu tanpa membagikan secret key utama proyek.',
+      credentialsTitle: 'Kredensial API',
+      credentialsDesc: 'Site Key untuk frontend, API Key untuk backend',
+      copyEnv: 'Salin .env',
+      envCopied: 'Variabel .env disalin',
+      siteKeyLabel: 'Site Key (Publik)',
+      copySiteKey: 'Salin Site Key',
+      siteKeyCopied: 'Site Key disalin',
+      apiKeyLabel: 'API Key (Rahasia)',
+      hiddenForSecurity: 'Disembunyikan demi keamanan. Putar kunci untuk membuat secret baru.',
+      hideApiKey: 'Sembunyikan API Key',
+      revealApiKey: 'Tampilkan API Key',
+      copyApiKey: 'Salin API Key',
+      rotate: 'Putar',
+      webhooksOptional: 'Webhook (Opsional)',
+      webhookSecretLabel: 'Secret Webhook (HMAC-SHA256)',
+      hideWebhookSecret: 'Sembunyikan Secret Webhook',
+      revealWebhookSecret: 'Tampilkan Secret Webhook',
+      copyWebhookSecret: 'Salin Secret Webhook',
+      webhookSecretCopied: 'Secret webhook disalin',
+      webhookUrlLabel: 'URL Webhook',
+      save: 'Simpan',
+      sendingTest: 'Mengirim...',
+      sendTestEvent: 'Kirim Event Uji',
+      aiPromptLabel: 'Framework target untuk prompt AI',
+      step1Title: '1. Widget Formulir Langsung (Tercepat)',
+      step1Copied: 'Cuplikan widget formulir disalin',
+      step2Title: '2. SDK JS Programatik (SPA / React)',
+      step2Copied: 'Cuplikan SDK programatik disalin',
+      step3Title: '3. Widget Shadow DOM (Opsional)',
+      step3Copied: 'Cuplikan widget disalin',
+      step4Title: '4. Backend (Verifikasi Saat Kirim Form)',
+      step4Copied: 'Cuplikan backend disalin',
+      step5Title: '5. Verifikasi Tanda Tangan Webhook (HMAC-SHA256)',
+      step5Copied: 'Cuplikan verifikasi webhook disalin',
+      restEndpointsTitle: 'Endpoint REST API',
+      curlCopied: 'Cuplikan cURL disalin',
+      hostedTitle: 'Redirect Hosted (/verify)'
+    },
+    zeroSdk: {
+      badge: 'Menunggu Event Pertama',
+      title: 'Hubungkan aplikasi Anda untuk mulai memverifikasi',
+      subtitle: 'Belum ada trafik SDK atau /api/v1/siteverify untuk proyek ini. Kartu ini otomatis hilang setelah event pertama tercatat.',
+      refreshBtn: 'Periksa status',
+      refreshingBtn: 'Memeriksa...',
+      stillWaitingToast: 'Belum ada event verifikasi yang diterima.',
+      originsLabel: 'Origin yang Diizinkan',
+      originsEmpty: 'Belum dibatasi (mengizinkan semua origin). Tambahkan domain Anda sebelum produksi.',
+      originsLocalhost: 'Hanya localhost. Tambahkan domain produksi sebelum rilis.',
+      originsReady: (count) => `${count} domain dikonfigurasi.`,
+      originsAction: 'Atur',
+      snippetLabel: 'SDK & Kredensial',
+      snippetDesc: 'Salin Site Key publik atau cuplikan widget siap pakai.',
+      copySiteKey: 'Salin Site Key',
+      copyEnv: 'Salin .env',
+      copied: 'Disalin',
+      dismissLabel: 'Tutup',
+      openSdk: 'SDK & Kunci',
+      firstEventLabel: 'Verifikasi Pertama',
+      firstEventDesc: 'Jalankan uji langsung di /verify atau kirim formulir dengan POST /api/v1/siteverify.',
+      testVerifyBtn: 'Uji UI Verifikasi'
+    },
+    auditSignals: {
+      roleLabel: 'Peran',
+      codeLabel: 'Kode',
+      caveatLabel: 'Catatan kondisi wajar / jaringan bersama',
+      detailLabel: 'Detail backend',
+      fallbackWhat: (label, code) =>
+        `Sinyal "${label || code || 'risiko'}" terpicu saat evaluasi verifikasi.`,
+      fallbackCaveat: 'Evaluasi bersama sinyal lain; indikator tunggal dapat muncul pada kondisi penggunaan wajar.',
+      byCode: {
+        device_collision: {
+          what: 'Atribut perangkat keras, rendering, atau sidik jari perangkat cocok dengan akun terverifikasi sebelumnya di proyek ini.',
+          caveat: 'Perangkat konsumen dengan konfigurasi GPU/CPU/OS identik (mis. laptop populer, ponsel, atau VM) dapat cocok meski penggunanya berbeda.'
+        },
+        vpn_blocked: {
+          what: 'IP klien terdeteksi berasal dari VPN, proxy, node keluar Tor, atau ASN hosting/datacenter.',
+          caveat: 'Pengguna sah dengan VPN kantor, relay privasi, atau jaringan kampus/cloud juga dapat memicu sinyal ini.'
+        },
+        soft_proxy: {
+          what: 'Proxy berisiko rendah atau relay privasi konsumen (seperti Cloudflare WARP) terdeteksi.',
+          caveat: 'Umum dipakai pengguna yang menjaga privasi atau operator seluler; diberi bobot ringan tanpa blokir langsung.'
+        },
+        historical_ip: {
+          what: 'Permintaan berasal dari subnet IP yang sebelumnya pernah terlihat pada akun lain di proyek ini.',
+          caveat: 'Wi-Fi rumah, CGNAT ISP, jaringan kampus, dan gateway NAT kantor wajar berbagi subnet antar pengguna yang tidak terkait.'
+        },
+        recent_ip: {
+          what: 'Permintaan berasal dari subnet IP yang baru-baru ini dipakai oleh verifikasi lain di proyek ini.',
+          caveat: 'Beberapa pendaftaran dari rumah, asrama, kantor, atau menara CGNAT yang sama dapat memicu sinyal ini.'
+        },
+        subnet_velocity_carrier: {
+          what: 'Terjadi lonjakan pendaftaran/verifikasi dari subnet operator seluler atau ISP yang sama.',
+          caveat: 'Pool CGNAT besar dapat menggabungkan banyak pengguna sah di balik beberapa subnet IPv4 saat jam sibuk.'
+        },
+        subnet_asn_velocity: {
+          what: 'Kecepatan verifikasi pada subnet dan ASN ini melampaui ambang wajar.',
+          caveat: 'Jaringan kampus, acara, atau kantor bersama dapat mengalami lonjakan sesaat.'
+        },
+        geo_velocity: {
+          what: 'Akun atau perangkat muncul di wilayah geografis berbeda lebih cepat dari perjalanan normal.',
+          caveat: 'Menyalakan/mematikan VPN atau roaming operator seluler dapat menyebabkan lonjakan geolokasi IP.'
+        },
+        sec_fetch_dest_missing: {
+          what: 'User-Agent Chromium modern terdeteksi tanpa metadata Sec-Fetch-* yang diharapkan.',
+          caveat: 'Proxy lama, firewall perusahaan, atau ekstensi privasi dapat menghapus header Sec-Fetch.'
+        },
+        sec_fetch_dest_unusual: {
+          what: 'Nilai header Sec-Fetch-Dest tidak sesuai dengan alur navigasi atau fetch browser standar.',
+          caveat: 'WebView tertanam atau browser dalam aplikasi (in-app) dapat mengirim metadata fetch yang berbeda.'
+        },
+        edge_ja4_verified: {
+          what: 'Metadata sidik jari TLS/JA4 di edge tersedia dan terverifikasi.',
+          caveat: 'Konteks informasi (+0 poin); menandakan telemetri edge tersedia.'
+        },
+        edge_legacy_tls: {
+          what: 'Klien terhubung menggunakan versi TLS lama yang teramati di edge.',
+          caveat: 'Sistem operasi lama atau proxy inspeksi TLS perusahaan dapat menurunkan versi TLS.'
+        },
+        edge_http1_anomaly: {
+          what: 'Edge mengamati HTTP/1.1 alih-alih HTTP/2+ dari signature browser modern.',
+          caveat: 'Sebagian proxy HTTPS antivirus/perusahaan atau load balancer lama menurunkan koneksi ke HTTP/1.1.'
+        },
+        edge_proto_mismatch: {
+          what: 'Profil protokol TLS/HTTP di edge bertentangan dengan User-Agent browser yang diklaim.',
+          caveat: 'Proxy perusahaan yang melakukan inspeksi SSL dapat mengubah sidik jari TLS.'
+        },
+        edge_ja4h_missing_fetch_metadata: {
+          what: 'Inspeksi JA4H di edge mendeteksi hilangnya metadata Sec-Fetch-* pada permintaan HTTP.',
+          caveat: 'Proxy privasi atau WebView tertanam dapat menghilangkan header Sec-Fetch.'
+        },
+        edge_ja4h_anomaly: {
+          what: 'Sidik jari header HTTP di edge (JA4H) menyimpang dari pola browser yang diharapkan.',
+          caveat: 'Ekstensi browser atau proxy HTTP khusus dapat mengubah urutan header.'
+        },
+        edge_datacenter_as_org: {
+          what: 'Metadata ASN di edge mengidentifikasi koneksi berasal dari penyedia datacenter atau hosting.',
+          caveat: 'VPN perusahaan, desktop VDI cloud, dan sebagian relay privasi melewati ASN hosting.'
+        },
+        engine_spoof_mismatch: {
+          what: 'Client Hints, renderer GPU, atau sifat engine rendering bertentangan dengan User-Agent atau OS.',
+          caveat: 'Browser privasi atau ekstensi anti-fingerprinting yang menyamarkan UA/GPU dapat memicu sinyal ini.'
+        },
+        declared_ai_agent: {
+          what: 'Browser atau User-Agent secara eksplisit menyatakan sebagai agen otomasi/AI.',
+          caveat: 'Dapat terjadi secara sah saat pengguna memakai alat aksesibilitas atau asisten AI resmi.'
+        },
+        canvas_randomized: {
+          what: 'Output Canvas berubah dalam sesi yang sama, menandakan pengacakan sidik jari aktif.',
+          caveat: 'Informasi (+0 poin); umum pada Brave, Firefox resistFingerprinting, atau ekstensi privasi.'
+        },
+        audio_randomized: {
+          what: 'Output AudioContext berubah dalam sesi yang sama, menandakan pengacakan sidik jari.',
+          caveat: 'Informasi (+0 poin); umum pada browser dengan perlindungan privasi ketat.'
+        },
+        timezone_offset_mismatch: {
+          what: 'Nama zona waktu Intl tidak cocok dengan offset UTC browser.',
+          caveat: 'Alat privasi atau pengguna yang bepergian dengan jam sistem diubah manual dapat memicu ini.'
+        },
+        timezone_ip_mismatch: {
+          what: 'Zona waktu browser berbeda jauh dari geolokasi IP.',
+          caveat: 'Pengguna VPN, pelancong, atau browser privasi yang terkunci ke UTC sering menunjukkan perbedaan ini.'
+        },
+        pow_solve_too_fast: {
+          what: 'Tantangan Proof-of-Work diselesaikan lebih cepat dari eksekusi browser normal.',
+          caveat: 'CPU desktop berperforma tinggi terkadang dapat menyelesaikan tantangan tingkat rendah dengan sangat cepat.'
+        },
+        pow_core_throttling: {
+          what: 'Durasi penyelesaian Proof-of-Work tidak sejalan dengan jumlah inti CPU yang diklaim.',
+          caveat: 'Mode hemat baterai, pembatasan tab latar belakang, atau batas CPU VM dapat memengaruhi durasi.'
+        },
+        render_tuple_replay_burst: {
+          what: 'Pasangan (canvas_hash, render_hash) yang identik diulang di beberapa subnet /24 berbeda.',
+          caveat: 'Image perangkat perusahaan yang seragam atau VDI dengan IP berganti sesekali dapat berbagi tuple render.'
+        },
+        browser_integrity_anomaly: {
+          what: 'Anomali integritas lingkungan browser atau pengecekan umpan (decoy) terpicu.',
+          caveat: 'Pemblokir skrip agresif atau ekstensi pengubah DOM terkadang dapat mengganggu probe integritas.'
+        },
+        browser_tamper: {
+          what: 'Manipulasi runtime atau API browser yang di-hook terdeteksi saat pengumpulan sinyal.',
+          caveat: 'Ekstensi privasi/anti-fingerprint yang membungkus API navigator/canvas dapat menyerupai manipulasi.'
+        },
+        synthetic_interaction: {
+          what: 'Pola waktu input atau interaksi cocok dengan eksekusi otomatis atau headless.',
+          caveat: 'Pengelola kata sandi, alat isi otomatis (autofill), atau navigasi keyboard aksesibilitas dapat menghasilkan event yang sangat cepat/seragam.'
+        },
+        screen_touch_mismatch: {
+          what: 'Dimensi layar bertentangan dengan klaim mode seluler/desktop dan jumlah titik sentuh.',
+          caveat: 'Laptop 2-in-1, monitor eksternal pada tablet, atau zoom browser dapat memengaruhi dimensi yang dilaporkan.'
+        },
+        mobile_blocked: {
+          what: 'Perangkat seluler atau tablet ditolak karena mode Khusus Desktop aktif.',
+          caveat: 'Tablet dalam mode desktop atau viewport sempit dapat terklasifikasi sebagai seluler.'
+        },
+        login_form_bypass: {
+          what: 'Form login terdeteksi; penalti alt-ring satu perangkat dilewati.',
+          caveat: 'Informasi (+0 poin); mencegah pemblokiran pengguna sah yang masuk dari perangkat bersama.'
+        },
+        unconfigured_login_form: {
+          what: 'Form terlihat seperti form login tanpa action="login" eksplisit; cek alt-ring tetap aktif.',
+          caveat: 'Informasi (+0 poin); atur action: "login" di SDK jika ini adalah alur login.'
+        },
+        whitelisted: {
+          what: 'Permintaan cocok dengan entri daftar izin proyek dan melewati penalti risiko.',
+          caveat: 'Informasi (+0 poin); dikelola di tab Daftar Izin proyek.'
+        }
+      }
     }
 };

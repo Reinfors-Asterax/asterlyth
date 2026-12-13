@@ -2,11 +2,12 @@ import React, { useId } from 'react';
 import { closeDialogWithAnimation } from '../../lib/topLayer';
 import { useModalDialog } from './useModalDialog';
 
-export function ConfirmDialog({ config, onClose }) {
+export function ConfirmDialog({ lang = 'en', config, onClose }) {
   const titleId = useId();
   const descId = useId();
   const open = Boolean(config);
   const dialogRef = useModalDialog(open, onClose, false);
+  const isId = lang === 'id';
 
   function handleConfirm() {
     const action = config?.onConfirm;
@@ -39,14 +40,14 @@ export function ConfirmDialog({ config, onClose }) {
               onClick={() => closeDialogWithAnimation(dialogRef.current)}
               className="px-3.5 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-800 cursor-pointer"
             >
-              Cancel
+              {isId ? 'Batal' : 'Cancel'}
             </button>
             <button
               type="button"
               onClick={handleConfirm}
               className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500 text-white text-xs font-semibold cursor-pointer"
             >
-              {config.confirmLabel || 'Confirm'}
+              {config.confirmLabel || (isId ? 'Konfirmasi' : 'Confirm')}
             </button>
           </div>
         </div>

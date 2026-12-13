@@ -1,6 +1,33 @@
 const express = require('express');
 const { finiteNum, sanitizeSettings, requireProjectRole } = require('./shared');
 
+function isValidIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(`${value}T00:00:00.000Z`);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
+function parseVerificationFilters(query = {}) {
+  const userId = query.userId ? String(query.userId).trim() : null;
+  const search = query.search ? String(query.search).trim() : null;
+  const status = query.status && query.status !== 'all' ? String(query.status).trim() : null;
+  const minRiskScore = query.minRiskScore === '40' || query.minRiskScore === '70' ? Number(query.minRiskScore) : null;
+  const flag = ['vpn', 'alt'].includes(String(query.flag || '')) ? String(query.flag) : null;
+  const from = String(query.from || '').trim();
+  const to = String(query.to || '').trim();
+  if ((from && !isValidIsoDate(from)) || (to && !isValidIsoDate(to)) || (from && to && from > to)) {
+    return { error: 'Date filters must be valid YYYY-MM-DD values with From on or before To.' };
+  }
+  const toExclusive = to ? new Date(Date.parse(`${to}T00:00:00.000Z`) + 86400000).toISOString().slice(0, 10) : null;
+  return { userId, search, status, minRiskScore, flag, from, toExclusive };
+}
+
+function parseThresholdPair(body, project) {
+  const reviewThreshold = Math.max(0, Math.min(100, finiteNum(body?.reviewThreshold, project.settings?.reviewThreshold ?? 40)));
+  const blockThreshold = Math.max(reviewThreshold, Math.min(100, finiteNum(body?.blockThreshold, project.settings?.blockThreshold ?? 70)));
+  return { reviewThreshold, blockThreshold };
+}
+
 function createAnalyticsRouter({ db, verificationService, requireDeveloper }) {
   const router = express.Router();
 
@@ -13,31 +40,20 @@ function createAnalyticsRouter({ db, verificationService, requireDeveloper }) {
 
   router.get('/projects/:id/verifications', requireDeveloper, requireProjectRole(db, 'viewer'), async (req, res) => {
     const owned = req.project;
-    const userId = req.query.userId ? String(req.query.userId).trim() : null;
-    const search = req.query.search ? String(req.query.search).trim() : null;
-    const status = req.query.status && req.query.status !== 'all' ? String(req.query.status).trim() : null;
-    const minRiskScore = req.query.minRiskScore === '40' || req.query.minRiskScore === '70' ? Number(req.query.minRiskScore) : null;
-    const flag = ['vpn', 'alt'].includes(String(req.query.flag || '')) ? String(req.query.flag) : null;
-    const from = String(req.query.from || '').trim();
-    const to = String(req.query.to || '').trim();
-    const isDate = value => {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-      const timestamp = Date.parse(`${value}T00:00:00.000Z`);
-      return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
-    };
-    if ((from && !isDate(from)) || (to && !isDate(to)) || (from && to && from > to)) {
-      return res.status(400).json({ success: false, error: 'Date filters must be valid YYYY-MM-DD values with From on or before To.' });
+    const filters = parseVerificationFilters(req.query);
+    if (filters.error) {
+      return res.status(400).json({ success: false, error: filters.error });
     }
+    const { userId, search, status, minRiskScore, flag, from, toExclusive } = filters;
     const limit = Math.max(1, Math.min(Number(req.query.limit) || 50, 200));
     const offset = Math.max(0, Number(req.query.offset) || 0);
     const beforeId = req.query.beforeId ? String(req.query.beforeId) : null;
     if (beforeId && (!/^\d+$/.test(beforeId) || !Number.isSafeInteger(Number(beforeId)) || Number(beforeId) < 1)) {
       return res.status(400).json({ success: false, error: 'beforeId must be a positive integer.' });
     }
-    const toExclusive = to ? new Date(Date.parse(`${to}T00:00:00.000Z`) + 86400000).toISOString().slice(0, 10) : null;
     const rows = await db.listVerifications(owned.id, { userId, search, status, minRiskScore, flag, from, to: toExclusive, limit: limit + 1, offset, beforeId });
     const hasMore = rows.length > limit;
-    const verifications = hasMore ? rows.slice(0, limit) : rows;
+    const verifications = (hasMore ? rows.slice(0, limit) : rows).map(({ ip_address: _ip, ...rest }) => rest);
     return res.json({
       success: true,
       stats: await db.getSiteStats(owned.id),
@@ -49,27 +65,16 @@ function createAnalyticsRouter({ db, verificationService, requireDeveloper }) {
 
   router.get('/projects/:id/verifications/export', requireDeveloper, requireProjectRole(db, 'viewer'), async (req, res) => {
     const owned = req.project;
-    const userId = req.query.userId ? String(req.query.userId).trim() : null;
-    const search = req.query.search ? String(req.query.search).trim() : null;
-    const status = req.query.status && req.query.status !== 'all' ? String(req.query.status).trim() : null;
-    const minRiskScore = req.query.minRiskScore === '40' || req.query.minRiskScore === '70' ? Number(req.query.minRiskScore) : null;
-    const flag = ['vpn', 'alt'].includes(String(req.query.flag || '')) ? String(req.query.flag) : null;
-    const from = String(req.query.from || '').trim();
-    const to = String(req.query.to || '').trim();
-    const isDate = value => {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-      const timestamp = Date.parse(`${value}T00:00:00.000Z`);
-      return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
-    };
-    if ((from && !isDate(from)) || (to && !isDate(to)) || (from && to && from > to)) {
-      return res.status(400).json({ success: false, error: 'Date filters must be valid YYYY-MM-DD values with From on or before To.' });
+    const filters = parseVerificationFilters(req.query);
+    if (filters.error) {
+      return res.status(400).json({ success: false, error: filters.error });
     }
-    const toExclusive = to ? new Date(Date.parse(`${to}T00:00:00.000Z`) + 86400000).toISOString().slice(0, 10) : null;
+    const { userId, search, status, minRiskScore, flag, from, toExclusive } = filters;
     const safeName = String(owned.siteName || 'project').replace(/[^a-z0-9_-]/gi, '-');
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="asterlyth-logs-${safeName}.csv"`);
 
-    const header = ['user_id', 'status', 'risk_score', 'ip_address', 'is_vpn', 'is_alt', 'is_mobile', 'matched_user_id', 'verified_at'];
+    const header = ['user_id', 'status', 'risk_score', 'is_vpn', 'is_alt', 'is_mobile', 'matched_user_id', 'verified_at'];
     const escapeCsv = v => {
       let s = String(v ?? '');
       if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
@@ -97,8 +102,7 @@ function createAnalyticsRouter({ db, verificationService, requireDeveloper }) {
   router.post('/projects/:id/simulate-rules', requireDeveloper, requireProjectRole(db, 'developer'), async (req, res) => {
     const project = req.project;
 
-    const reviewThreshold = Math.max(0, Math.min(100, finiteNum(req.body?.reviewThreshold, project.settings?.reviewThreshold ?? 40)));
-    const blockThreshold = Math.max(reviewThreshold, Math.min(100, finiteNum(req.body?.blockThreshold, project.settings?.blockThreshold ?? 70)));
+    const { reviewThreshold, blockThreshold } = parseThresholdPair(req.body, project);
 
     const rows = await db.getRecentScoresForSimulation(project.id, 100);
 
@@ -149,8 +153,7 @@ function createAnalyticsRouter({ db, verificationService, requireDeveloper }) {
 
   router.post('/projects/:id/replay-24h', requireDeveloper, requireProjectRole(db, 'viewer'), async (req, res) => {
     const project = req.project;
-    const reviewThreshold = Math.max(0, Math.min(100, finiteNum(req.body?.reviewThreshold, project.settings?.reviewThreshold ?? 40)));
-    const blockThreshold = Math.max(reviewThreshold, Math.min(100, finiteNum(req.body?.blockThreshold, project.settings?.blockThreshold ?? 70)));
+    const { reviewThreshold, blockThreshold } = parseThresholdPair(req.body, project);
     const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
     const rows = await db.getVerificationsSince(project.id, sinceIso, 10000);

@@ -207,7 +207,7 @@ test('Domain separation, concurrent replay protection, invalid PoW, and review !
     })).json();
     const reviewVerify = await (await fetch(`${baseUrl}/api/gateway/verify`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': ua },
+      headers: { 'Content-Type': 'application/json', 'User-Agent': ua, 'Sec-Fetch-Dest': 'empty' },
       body: JSON.stringify({
         ...buildSignals(ctxReview.nonce, {
           fp: 'hw_' + '9'.repeat(20),

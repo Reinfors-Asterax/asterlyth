@@ -1,19 +1,22 @@
 'use strict';
 
-const OPCODE_NAMES = Object.freeze([
-  'LOAD_CONST',
-  'LOAD_SIGNAL',
-  'XOR_REG',
-  'ADD_MOD',
-  'ROTL_HEX',
-  'CONCAT',
-  'HASH_SHA256',
-  'TAMPER_GATE',
-  'RET',
-  'GET_PROP',
-  'CHECK_NATIVE',
-  'SELECT_REG'
-]);
+const IS_BROWSER_VM = typeof __ASTERLYTH_BROWSER_VM__ !== 'undefined' && __ASTERLYTH_BROWSER_VM__;
+const OPCODE_NAMES = IS_BROWSER_VM
+  ? []
+  : Object.freeze([
+      'LOAD_CONST',
+      'LOAD_SIGNAL',
+      'XOR_REG',
+      'ADD_MOD',
+      'ROTL_HEX',
+      'CONCAT',
+      'HASH_SHA256',
+      'TAMPER_GATE',
+      'RET',
+      'GET_PROP',
+      'CHECK_NATIVE',
+      'SELECT_REG'
+    ]);
 const DEFAULT_STREAM_KEY = '41535445524c5954482d766d2d73747265616d2d6b65792d7631000000000000';
 const SHA256_K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -141,10 +144,11 @@ function syncSha256Hex(value) {
 function opcodeNames(opcodeMap) {
   const names = new Map();
   for (const [name, code] of Object.entries(opcodeMap || {})) {
-    if (!Number.isInteger(code) || code < 1 || code > 254 || names.has(code)) {
+    const idx = OPCODE_NAMES.indexOf(name);
+    if (idx === -1 || !Number.isInteger(code) || code < 1 || code > 254 || names.has(code)) {
       throw new TypeError('Invalid VM opcode map.');
     }
-    names.set(code, name);
+    names.set(code, idx);
   }
   return names;
 }
@@ -206,7 +210,7 @@ async function decryptConstantPool(encrypted, streamKey) {
   return constants;
 }
 
-async function deriveSessionOpcodeMap(streamKey, sessionNonce) {
+function deriveSessionOpcodeCodes(streamKey, sessionNonce) {
   const seedHex = syncSha256Hex(`${String(streamKey || '')}:${String(sessionNonce || '')}`);
   let state = parseInt(seedHex.slice(0, 8), 16) >>> 0;
   const values = Array.from({ length: 254 }, (_value, index) => index + 1);
@@ -215,7 +219,23 @@ async function deriveSessionOpcodeMap(streamKey, sessionNonce) {
     const j = state % (i + 1);
     [values[i], values[j]] = [values[j], values[i]];
   }
-  return Object.fromEntries(OPCODE_NAMES.map((name, index) => [name, values[index]]));
+  return values.slice(0, 12);
+}
+
+async function deriveSessionOpcodeMap(streamKey, sessionNonce) {
+  const codes = deriveSessionOpcodeCodes(streamKey, sessionNonce);
+  return Object.fromEntries(OPCODE_NAMES.map((name, index) => [name, codes[index]]));
+}
+
+function xorHex(leftHex, rightHex) {
+  const a = hexToBytes(leftHex);
+  const b = hexToBytes(rightHex);
+  if (a.length !== b.length) throw new TypeError('Hex mask length mismatch.');
+  let out = '';
+  for (let i = 0; i < a.length; i += 1) {
+    out += (a[i] ^ b[i]).toString(16).padStart(2, '0');
+  }
+  return out;
 }
 
 async function deriveSplitStreamKey(partA, partB) {
@@ -273,7 +293,9 @@ async function runVm(bytecode, constantsInput, signals, {
   const registers = Array(8).fill('');
   const inputSignals = Array.isArray(signals) ? signals : [];
   const effectiveNonce = sessionNonce || String(inputSignals[3] ?? '');
-  const names = opcodeNames(opcodeMap || await deriveSessionOpcodeMap(resolvedKey, effectiveNonce));
+  const names = (!IS_BROWSER_VM && opcodeMap)
+    ? opcodeNames(opcodeMap)
+    : new Map(deriveSessionOpcodeCodes(resolvedKey, effectiveNonce).map((code, idx) => [code, idx]));
   const tamperMask = isTampered
     ? (toUint32(`${resolvedKey}:${effectiveNonce}:t`) | 1) >>> 0
     : 0;
@@ -283,11 +305,11 @@ async function runVm(bytecode, constantsInput, signals, {
       throw new TypeError('Invalid VM instruction.');
     }
     const [opcode, ...args] = instruction;
-    const name = names.get(opcode);
-    if (!name) throw new TypeError('Unknown VM opcode.');
+    const opIndex = names.get(opcode);
+    if (opIndex === undefined) throw new TypeError('Unknown VM opcode.');
 
-    switch (name) {
-      case 'LOAD_CONST': {
+    switch (opIndex) {
+      case 0: {
         const [dst, constIdx] = args;
         validateRegister(dst);
         if (!Number.isInteger(constIdx) || constIdx < 0 || constIdx >= constants.length) {
@@ -296,7 +318,7 @@ async function runVm(bytecode, constantsInput, signals, {
         registers[dst] = constants[constIdx];
         break;
       }
-      case 'LOAD_SIGNAL': {
+      case 1: {
         const [dst, signalIdx] = args;
         validateRegister(dst);
         if (!Number.isInteger(signalIdx) || signalIdx < 0 || signalIdx > 255) {
@@ -305,7 +327,7 @@ async function runVm(bytecode, constantsInput, signals, {
         registers[dst] = String(inputSignals[signalIdx] ?? '');
         break;
       }
-      case 'XOR_REG': {
+      case 2: {
         const [dst, a, b] = args;
         validateRegister(dst);
         validateRegister(a);
@@ -313,7 +335,7 @@ async function runVm(bytecode, constantsInput, signals, {
         registers[dst] = (toUint32(registers[a]) ^ toUint32(registers[b]) ^ tamperMask) >>> 0;
         break;
       }
-      case 'ADD_MOD': {
+      case 3: {
         const [dst, a, b] = args;
         validateRegister(dst);
         validateRegister(a);
@@ -321,7 +343,7 @@ async function runVm(bytecode, constantsInput, signals, {
         registers[dst] = (toUint32(registers[a]) + toUint32(registers[b]) + tamperMask) >>> 0;
         break;
       }
-      case 'ROTL_HEX': {
+      case 4: {
         const [dst, src, shift] = args;
         validateRegister(dst);
         validateRegister(src);
@@ -335,7 +357,7 @@ async function runVm(bytecode, constantsInput, signals, {
         registers[dst] = source.slice(amount) + source.slice(0, amount);
         break;
       }
-      case 'CONCAT': {
+      case 5: {
         const [dst, a, b] = args;
         validateRegister(dst);
         validateRegister(a);
@@ -343,28 +365,28 @@ async function runVm(bytecode, constantsInput, signals, {
         registers[dst] = `${String(registers[a] ?? '')}${String(registers[b] ?? '')}`;
         break;
       }
-      case 'HASH_SHA256': {
+      case 6: {
         const [dst, src] = args;
         validateRegister(dst);
         validateRegister(src);
         registers[dst] = syncSha256Hex(registers[src]);
         break;
       }
-      case 'TAMPER_GATE': {
+      case 7: {
         const [dst, src] = args;
         validateRegister(dst);
         validateRegister(src);
         registers[dst] = String(registers[src] ?? '');
         break;
       }
-      case 'GET_PROP': {
+      case 9: {
         const [dst, constIdx] = args;
         validateRegister(dst);
         const segments = getPathSegments(constants, constIdx);
         registers[dst] = String(resolveGlobalPath(segments) ?? '');
         break;
       }
-      case 'CHECK_NATIVE': {
+      case 10: {
         const [dst, constIdx] = args;
         validateRegister(dst);
         const segments = getPathSegments(constants, constIdx);
@@ -414,7 +436,7 @@ async function runVm(bytecode, constantsInput, signals, {
         registers[dst] = isNative ? '1' : '0';
         break;
       }
-      case 'SELECT_REG': {
+      case 11: {
         const [dst, condReg, trueReg, falseReg] = args;
         validateRegister(dst);
         validateRegister(condReg);
@@ -425,7 +447,7 @@ async function runVm(bytecode, constantsInput, signals, {
           : registers[falseReg];
         break;
       }
-      case 'RET': {
+      case 8: {
         const [src] = args;
         validateRegister(src);
         return registers[src];
@@ -442,6 +464,7 @@ module.exports = {
   DEFAULT_STREAM_KEY,
   OPCODE_NAMES,
   syncSha256Hex,
+  xorHex,
   deriveSessionOpcodeMap,
   deriveSplitStreamKey,
   runVm,

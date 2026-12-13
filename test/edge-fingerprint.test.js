@@ -186,7 +186,7 @@ test('evaluateEdgeFingerprint and validateBrowserSignals penalize legacy TLS/HTT
     edgeClientIp: '203.0.113.42'
   });
   assert.ok(anomalySignals.some(s => s.code === 'edge_legacy_tls' && s.points === 25));
-  assert.ok(anomalySignals.some(s => s.code === 'edge_http1_anomaly' && s.points === 15));
+  assert.ok(anomalySignals.some(s => s.code === 'edge_http1_anomaly' && s.points === 20));
 
   // Modern desktop/mobile browser UAs over TLSv1.2 or HTTP/1.1 -> edge_proto_mismatch
   const tls12DesktopSignals = evaluateEdgeFingerprint({
@@ -198,7 +198,7 @@ test('evaluateEdgeFingerprint and validateBrowserSignals penalize legacy TLS/HTT
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36',
     hasSecFetchHeaders: true
   });
-  assert.ok(tls12DesktopSignals.some(s => s.code === 'edge_proto_mismatch' && s.points === 20));
+  assert.ok(tls12DesktopSignals.some(s => s.code === 'edge_proto_mismatch' && s.points === 30));
   assert.ok(!tls12DesktopSignals.some(s => s.code === 'edge_legacy_tls'));
 
   const http1MobileSignals = evaluateEdgeFingerprint({
@@ -210,8 +210,8 @@ test('evaluateEdgeFingerprint and validateBrowserSignals penalize legacy TLS/HTT
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Version/17.4 Mobile/15E148 Safari/604.1',
     hasSecFetchHeaders: true
   });
-  assert.ok(http1MobileSignals.some(s => s.code === 'edge_proto_mismatch' && s.points === 20));
-  assert.ok(http1MobileSignals.some(s => s.code === 'edge_http1_anomaly' && s.points === 15));
+  assert.ok(http1MobileSignals.some(s => s.code === 'edge_proto_mismatch' && s.points === 30));
+  assert.ok(http1MobileSignals.some(s => s.code === 'edge_http1_anomaly' && s.points === 20));
 
   // Non-browser UA over HTTP/1.1 + TLSv1.2 without sec-fetch-* must not trigger browser-specific rules
   const cliSignals = evaluateEdgeFingerprint({
@@ -236,7 +236,7 @@ test('evaluateEdgeFingerprint and validateBrowserSignals penalize legacy TLS/HTT
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0 Safari/537.36',
     hasSecFetchHeaders: false
   });
-  assert.ok(missingFetchSignals.some(s => s.code === 'edge_ja4h_missing_fetch_metadata' && s.points === 20));
+  assert.ok(missingFetchSignals.some(s => s.code === 'edge_ja4h_missing_fetch_metadata' && s.points === 25));
 
   // Known datacenter/cloud hosting asOrg names -> soft score (< 40 review, < 70 block)
   for (const org of ['Amazon.com, Inc.', 'DigitalOcean, LLC', 'OVH SAS', 'Hetzner Online GmbH', 'The Constant Company, LLC (Vultr)', 'Linode, LLC']) {
@@ -251,7 +251,7 @@ test('evaluateEdgeFingerprint and validateBrowserSignals penalize legacy TLS/HTT
       hasSecFetchHeaders: true
     });
     const dcTotal = dcSignals.reduce((s, x) => s + x.points, 0);
-    assert.ok(dcSignals.some(s => s.code === 'edge_datacenter_as_org' && s.points === 15), `Expected datacenter signal for ${org}`);
+    assert.ok(dcSignals.some(s => s.code === 'edge_datacenter_as_org' && s.points === 25), `Expected datacenter signal for ${org}`);
     assert.ok(dcTotal > 0 && dcTotal < 40, `Expected soft score without standalone block/review for ${org}, got ${dcTotal}`);
   }
 
@@ -269,7 +269,7 @@ test('evaluateEdgeFingerprint and validateBrowserSignals penalize legacy TLS/HTT
     }
   });
   assert.equal(validation.valid, true);
-  assert.equal(validation.riskScore, 60);
+  assert.equal(validation.riskScore, 75);
 
   // Unverified spoofed fingerprint must not contribute risk signals
   const unverifiedValidation = validateBrowserSignals(buildClientSignals(nonce), {
@@ -417,7 +417,7 @@ test('Gateway integration handles valid, invalid/spoofed, and missing x-edge-aut
     const storedRisk = JSON.parse(latestValid.risk_signals_json);
     assert.ok(storedRisk.some(s => s.code === 'edge_ja4_verified'));
 
-    // 2. Valid x-edge-auth with legacy TLSv1.1 + HTTP/1.1 -> penalized (25 + 15 + 20 proto_mismatch = 60 => review)
+    // 2. Valid x-edge-auth with legacy TLSv1.1 + HTTP/1.1 -> penalized (25 + 20 + 30 proto_mismatch = 75 => blocked)
     const legacyOutcome = await runVerify({
       'sec-fetch-site': 'same-origin',
       'sec-fetch-mode': 'cors',
@@ -429,13 +429,13 @@ test('Gateway integration handles valid, invalid/spoofed, and missing x-edge-aut
       'x-edge-client-ip': '192.0.2.56'
     }, 'user_legacy_edge', '2');
     assert.equal(legacyOutcome.success, true);
-    assert.equal(legacyOutcome.result.riskScore, 60);
-    assert.equal(legacyOutcome.result.status, 'review');
+    assert.equal(legacyOutcome.result.riskScore, 75);
+    assert.equal(legacyOutcome.result.status, 'blocked');
     assert.ok(legacyOutcome.result.reasons.includes('edge_legacy_tls'));
     assert.ok(legacyOutcome.result.reasons.includes('edge_http1_anomaly'));
     assert.ok(legacyOutcome.result.reasons.includes('edge_proto_mismatch'));
 
-    // 2b. Modern browser UA over TLSv1.2 + missing sec-fetch-* + datacenter asOrg -> flagged without standalone block
+    // 2b. Modern browser UA over TLSv1.2 + missing sec-fetch-* + datacenter asOrg -> blocked (30 + 25 + 25 = 80)
     const protoAndFetchOutcome = await runVerify({
       'x-edge-auth': EDGE_SECRET,
       'x-edge-ja4': 'cf_TLSv1.2_ECDHE-RSA-AES128-GCM-SHA256_HTTP/2',
@@ -449,8 +449,8 @@ test('Gateway integration handles valid, invalid/spoofed, and missing x-edge-aut
       'x-edge-ja4h': 'po20nn08enus_112233445566_000000000000_000000000000'
     }, 'user_proto_fetch_dc', '5');
     assert.equal(protoAndFetchOutcome.success, true);
-    assert.equal(protoAndFetchOutcome.result.riskScore, 59);
-    assert.equal(protoAndFetchOutcome.result.status, 'review');
+    assert.equal(protoAndFetchOutcome.result.riskScore, 80);
+    assert.equal(protoAndFetchOutcome.result.status, 'blocked');
     assert.ok(protoAndFetchOutcome.result.reasons.includes('edge_proto_mismatch'));
     assert.ok(protoAndFetchOutcome.result.reasons.includes('edge_ja4h_missing_fetch_metadata'));
     assert.ok(protoAndFetchOutcome.result.reasons.includes('edge_datacenter_as_org'));
@@ -470,7 +470,7 @@ test('Gateway integration handles valid, invalid/spoofed, and missing x-edge-aut
       'x-edge-country': 'SG'
     }, 'user_soft_dc', '6');
     assert.equal(softDcOutcome.success, true);
-    assert.equal(softDcOutcome.result.riskScore, 15);
+    assert.equal(softDcOutcome.result.riskScore, 25);
     assert.equal(softDcOutcome.result.status, 'passed');
     assert.ok(softDcOutcome.result.reasons.includes('edge_datacenter_as_org'));
 

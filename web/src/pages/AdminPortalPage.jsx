@@ -26,6 +26,11 @@ export default function AdminPortalPage() {
   const { t } = useLanguage();
   const aq = t.admin?.abuseQueue || {};
   const al = t.admin?.allowlist || {};
+  const ap = t.admin?.portal || {};
+  const ac = t.admin?.accounts || {};
+  const ai = t.admin?.inspector || {};
+  const au = t.admin?.audit || {};
+  const ag = t.admin?.gate || {};
 
   const [booting, setBooting] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
@@ -446,7 +451,7 @@ export default function AdminPortalPage() {
   }
 
   if (!authenticated) {
-    return <AdminAuthGate theme={theme} toggleTheme={toggleTheme} />;
+    return <AdminAuthGate theme={theme} toggleTheme={toggleTheme} copy={ag} />;
   }
 
   return (
@@ -458,9 +463,9 @@ export default function AdminPortalPage() {
               <ShieldAlert className="w-4 h-4" strokeWidth={1.75} />
             </div>
             <div className="min-w-0">
-              <h1 className="font-serif font-normal text-lg leading-none truncate">Asterlyth Operations</h1>
+              <h1 className="font-serif font-normal text-lg leading-none truncate">{ap.title || 'Asterlyth Operations'}</h1>
               <p className="text-[11px] font-mono text-[#635b50] dark:text-[#948b7e] truncate">
-                Internal Account Governance
+                {ap.subtitle || 'Internal Account Governance'}
               </p>
             </div>
           </div>
@@ -469,16 +474,16 @@ export default function AdminPortalPage() {
             <button
               type="button"
               onClick={refreshAll}
-              aria-label="Refresh data"
+              aria-label={ap.refresh || 'Refresh data'}
               className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
-              <span className="hidden sm:inline">Refresh</span>
+              <span className="hidden sm:inline">{ap.refresh || 'Refresh'}</span>
             </button>
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              aria-label={theme === 'dark' ? (ag.lightTheme || 'Switch to light theme') : (ag.darkTheme || 'Switch to dark theme')}
               className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-[#574f45] dark:text-[#e7dfd3] cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4 text-[#e0a458]" strokeWidth={1.5} /> : <Moon className="w-4 h-4" strokeWidth={1.5} />}
@@ -489,7 +494,7 @@ export default function AdminPortalPage() {
               className="h-8 px-3 inline-flex items-center gap-1.5 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs font-medium text-[#b42318] dark:text-[#f87171] hover:bg-[#b42318]/8 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
-              <span>Lock</span>
+              <span>{ap.signOut || 'Lock'}</span>
             </button>
           </div>
         </div>
@@ -515,10 +520,10 @@ export default function AdminPortalPage() {
         {/* KPI Strip */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { label: 'Total Accounts', value: stats?.totalDevelopers ?? '—', sub: `${stats?.activeDevelopers ?? 0} active` },
-            { label: 'Suspended Accounts', value: stats?.suspendedDevelopers ?? '—', sub: 'Access & keys halted', danger: (stats?.suspendedDevelopers || 0) > 0 },
-            { label: 'API Projects', value: stats?.totalProjects ?? '—', sub: `${stats?.activeProjects ?? 0} active · ${stats?.revokedProjects ?? 0} revoked` },
-            { label: 'Verifications', value: stats?.totalVerifications ?? '—', sub: `${stats?.blockedVerifications ?? 0} blocked` }
+            { label: ap.statDevelopers || 'Total Accounts', value: stats?.totalDevelopers ?? '—', sub: `${stats?.activeDevelopers ?? 0} ${ap.statActive || 'active'}` },
+            { label: ap.statSuspended || 'Suspended Accounts', value: stats?.suspendedDevelopers ?? '—', sub: `${stats?.deletingDevelopers ?? 0} ${ap.statDeleting || 'deleting'}`, danger: (stats?.suspendedDevelopers || 0) > 0 },
+            { label: ap.statProjects || 'API Projects', value: stats?.totalProjects ?? '—', sub: `${stats?.activeProjects ?? 0} ${ap.statActive || 'active'} · ${stats?.revokedProjects ?? 0}` },
+            { label: ap.statChecks || 'Verifications', value: stats?.totalVerifications ?? '—', sub: `${stats?.blockedVerifications ?? 0}` }
           ].map(card => (
             <div
               key={card.label}
@@ -543,7 +548,7 @@ export default function AdminPortalPage() {
             }`}
           >
             <Users className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Accounts ({totalDevelopers})
+            {ap.tabAccounts || 'Accounts'} ({totalDevelopers})
           </button>
           <button
             type="button"
@@ -584,7 +589,7 @@ export default function AdminPortalPage() {
             }`}
           >
             <History className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Audit Log
+            {ap.tabAudit || 'Audit Log'}
           </button>
         </div>
 
@@ -611,6 +616,7 @@ export default function AdminPortalPage() {
         ) : tab === 'accounts' ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             <AccountsListPanel
+              copy={ac}
               search={search}
               setSearch={setSearch}
               onSearchSubmit={handleSearchSubmit}
@@ -622,6 +628,7 @@ export default function AdminPortalPage() {
               onSelectDeveloper={loadDeveloperDetails}
             />
             <DeveloperInspectorPanel
+              copy={ai}
               selectedDevId={selectedDevId}
               loadingDetails={loadingDetails}
               selectedDetails={selectedDetails}
@@ -648,7 +655,7 @@ export default function AdminPortalPage() {
             />
           </div>
         ) : (
-          <AdminAuditLogPanel loadingLogs={loadingLogs} auditLogs={auditLogs} />
+          <AdminAuditLogPanel copy={au} loadingLogs={loadingLogs} auditLogs={auditLogs} />
         )}
       </main>
     </div>

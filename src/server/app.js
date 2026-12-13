@@ -12,11 +12,13 @@ const { createEdgeFingerprintMiddleware } = require('./edgeFingerprint');
 const { createMailer } = require('../services/mailer');
 
 const MAX_SDK_POOL_CACHE_BYTES = 5 * 1024 * 1024;
+const { extractClientIp } = require('../shared/ipUtils');
+const { resolvePoolManifestFile } = require('../services/challengeService');
 const sdkPoolCaches = new Map();
 
 function loadSdkPoolCache(poolDir) {
   const resolvedPoolDir = path.resolve(poolDir);
-  const manifestFile = path.join(resolvedPoolDir, 'pool-manifest.json');
+  const manifestFile = resolvePoolManifestFile(resolvedPoolDir);
   const existing = sdkPoolCaches.get(resolvedPoolDir);
   let manifestStat;
   try {
@@ -33,7 +35,13 @@ function loadSdkPoolCache(poolDir) {
     return existing;
   }
 
-  const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT' && existing) return existing;
+    throw error;
+  }
   if (!Array.isArray(manifest.slots) || manifest.slots.length < 1 || manifest.slots.length > 254) {
     throw new Error('SDK VM pool manifest has an invalid slot list.');
   }
@@ -130,9 +138,7 @@ function createRateLimiter({ db, keySecret, windowMs, max, prefix, shouldSkip = 
     const now = Date.now();
     const ip = String(
       (req.edgeFingerprint?.edgeVerified && req.edgeFingerprint?.edgeClientIp) ||
-      req.ip ||
-      req.socket?.remoteAddress ||
-      'unknown'
+      extractClientIp(req, 'unknown')
     );
     const key = crypto.createHmac('sha256', keySecret).update(`${prefix}:${ip}`).digest('hex');
 
@@ -478,7 +484,7 @@ function createApp({
     prefix: 'auth_register',
     markScoped: true,
     shouldSkip: async (req) => {
-      const ip = String(req.ip || req.socket?.remoteAddress || '').replace(/^::ffff:/i, '');
+      const ip = extractClientIp(req);
       const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : null;
       const inviteToken = req.body?.inviteToken ? String(req.body.inviteToken).trim() : '';
       if (inviteToken && typeof db.findValidProjectInvite === 'function') {

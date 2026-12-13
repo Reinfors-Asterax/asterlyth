@@ -6,6 +6,7 @@ import { TOS_ENFORCEMENT_REASONS } from '../../lib/enforcementReasons';
 import { formatDate } from './adminApi';
 
 export function DeveloperInspectorPanel({
+  copy = {},
   selectedDevId,
   loadingDetails,
   selectedDetails,
@@ -38,11 +39,11 @@ export function DeveloperInspectorPanel({
     <div className="lg:col-span-5 bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 rounded-[14px] p-5">
       {!selectedDevId ? (
         <div className="py-16 text-center text-xs text-[#635b50] dark:text-[#948b7e]">
-          Select a developer account to inspect projects or manage suspension.
+          {copy.emptyPrompt || 'Select a developer account to inspect projects or manage suspension.'}
         </div>
       ) : loadingDetails || !selectedDetails ? (
         <div className="py-16 text-center text-xs font-mono text-[#635b50] dark:text-[#948b7e]">
-          Loading account details...
+          {copy.loading || 'Loading account details...'}
         </div>
       ) : (
         <div className="space-y-5">
@@ -56,7 +57,7 @@ export function DeveloperInspectorPanel({
                 ID: {selectedDetails.developer.id}
               </p>
               <p className="text-[11px] text-[#635b50] dark:text-[#948b7e] mt-0.5">
-                Joined {formatDate(selectedDetails.developer.createdAt)}
+                {copy.joined || 'Joined'} {formatDate(selectedDetails.developer.createdAt)}
               </p>
             </div>
             <span
@@ -66,7 +67,7 @@ export function DeveloperInspectorPanel({
                   : 'bg-[#1b6b45]/12 text-[#1b6b45] dark:bg-[#4ade80]/15 dark:text-[#4ade80]'
               }`}
             >
-              {selectedDetails.developer.status === 'suspended' ? 'Suspended' : 'Active'}
+              {selectedDetails.developer.status === 'suspended' ? (copy.suspended || 'Suspended') : (copy.active || 'Active')}
             </span>
           </div>
 
@@ -77,25 +78,25 @@ export function DeveloperInspectorPanel({
                 <div className="flex items-start gap-2 text-xs text-[#b42318] dark:text-[#f87171]">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-medium">Account Suspended</p>
+                    <p className="font-medium">{copy.accountSuspended || 'Account Suspended'}</p>
                     <p className="text-[11px] opacity-85 mt-0.5">
-                      Since {formatDate(selectedDetails.developer.suspendedAt)}
+                      {copy.since || 'Since'} {formatDate(selectedDetails.developer.suspendedAt)}
                     </p>
                     {selectedDetails.developer.suspendedReason && (
-                      <p className="text-[11px] mt-1">Reason: {selectedDetails.developer.suspendedReason}</p>
+                      <p className="text-[11px] mt-1">{copy.reasonPrefix || 'Reason:'} {selectedDetails.developer.suspendedReason}</p>
                     )}
                   </div>
                 </div>
                 <div>
                   <label htmlFor={reasonInputId} className="block text-[11px] font-medium text-[#574f45] dark:text-[#b8afa2] mb-1">
-                    Restore Note (optional, logged in audit trail)
+                    {copy.restoreNoteLabel || 'Restore Note (optional, logged in audit trail)'}
                   </label>
                   <input
                     id={reasonInputId}
                     type="text"
                     value={suspendReason}
                     onChange={e => setSuspendReason(e.target.value)}
-                    placeholder="e.g., Compliance review cleared"
+                    placeholder={copy.restoreNotePlaceholder || 'e.g., Compliance review cleared'}
                     className="w-full h-9 px-3 rounded-lg border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#1c1916] text-xs"
                   />
                 </div>
@@ -106,14 +107,14 @@ export function DeveloperInspectorPanel({
                   className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-[9px] bg-[#1b6b45] text-white text-xs font-medium hover:opacity-92 disabled:opacity-50 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  {actionLoading ? 'Restoring...' : 'Restore Account Access'}
+                  {actionLoading ? (copy.restoring || 'Restoring...') : (copy.restoreBtn || 'Restore Account Access')}
                 </button>
               </>
             ) : (
               <>
                 <div className="space-y-2">
                   <label htmlFor={reasonInputId} className="block text-[11px] font-medium text-[#574f45] dark:text-[#b8afa2]">
-                    Suspension Reason (synced with Terms / Privacy &amp; logged)
+                    {copy.suspendReasonLabel || 'Suspension Reason (synced with Terms / Privacy & logged)'}
                   </label>
                   <CustomSelect
                     value={suspendReasonCode}
@@ -151,7 +152,7 @@ export function DeveloperInspectorPanel({
                   className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-[9px] bg-[#b42318] text-white text-xs font-medium hover:opacity-92 disabled:opacity-50 cursor-pointer"
                 >
                   <Ban className="w-3.5 h-3.5" />
-                  {actionLoading ? 'Suspending...' : 'Suspend Account'}
+                  {actionLoading ? (copy.suspending || 'Suspending...') : (copy.suspendBtn || 'Suspend Account')}
                 </button>
               </>
             )}
@@ -308,12 +309,12 @@ export function DeveloperInspectorPanel({
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-mono uppercase tracking-wider text-[#635b50] dark:text-[#948b7e] flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5" />
-                Projects ({selectedDetails.projects.length})
+                {copy.projectsHeading || 'Projects'} ({selectedDetails.projects.length})
               </h3>
             </div>
 
             {selectedDetails.projects.length === 0 ? (
-              <p className="text-xs text-[#635b50] dark:text-[#948b7e]">No projects created yet.</p>
+              <p className="text-xs text-[#635b50] dark:text-[#948b7e]">{copy.noProjects || 'No projects created yet.'}</p>
             ) : (
               <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
                 {selectedDetails.projects.map(proj => (
@@ -342,7 +343,7 @@ export function DeveloperInspectorPanel({
                       onClick={() => onKeyStatusToggle(proj)}
                       className="shrink-0 h-7 px-2.5 rounded-[7px] border border-[#1c1814]/18 dark:border-[#f3ede2]/18 bg-[#fffdf9] dark:bg-[#1c1916] text-[11px] font-medium hover:bg-[#f3ede3] dark:hover:bg-[#26221e] disabled:opacity-50 cursor-pointer"
                     >
-                      {proj.status === 'active' ? 'Revoke' : 'Restore'}
+                      {proj.status === 'active' ? (copy.pauseKey || 'Revoke') : (copy.resumeKey || 'Restore')}
                     </button>
                   </div>
                 ))}

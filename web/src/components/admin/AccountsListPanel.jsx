@@ -2,6 +2,7 @@ import React, { useId } from 'react';
 import { Ban, CheckCircle2, Search, Trash2 } from 'lucide-react';
 
 export function AccountsListPanel({
+  copy = {},
   search,
   setSearch,
   onSearchSubmit,
@@ -13,6 +14,12 @@ export function AccountsListPanel({
   onSelectDeveloper
 }) {
   const searchInputId = useId();
+  const statusLabels = {
+    all: copy.statusAll || 'all',
+    active: copy.statusActive || 'active',
+    suspended: copy.statusSuspended || 'suspended',
+    deleting: copy.statusDeleting || 'deleting'
+  };
 
   return (
     <div className="lg:col-span-7 bg-[#fffdf9] dark:bg-[#1c1916] border border-[#1c1814]/10 dark:border-[#f3ede2]/10 rounded-[14px] overflow-hidden">
@@ -24,7 +31,7 @@ export function AccountsListPanel({
             type="search"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search name, email, or account ID..."
+            placeholder={copy.searchPlaceholder || 'Search name, email, or account ID...'}
             className="w-full h-9 pl-9 pr-3 rounded-[9px] border border-[#1c1814]/15 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#141210] text-xs focus:outline-none focus:ring-2 focus:ring-[#1c1814]/20 dark:focus:ring-[#f3ede2]/20"
           />
         </form>
@@ -40,7 +47,7 @@ export function AccountsListPanel({
                   : 'text-[#635b50] dark:text-[#948b7e]'
               }`}
             >
-              {st}
+              {statusLabels[st] || st}
             </button>
           ))}
         </div>
@@ -48,9 +55,9 @@ export function AccountsListPanel({
 
       <div className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8 max-h-160 overflow-y-auto">
         {loadingList ? (
-          <div className="p-8 text-center text-xs font-mono text-[#635b50] dark:text-[#948b7e]">Loading accounts...</div>
+          <div className="p-8 text-center text-xs font-mono text-[#635b50] dark:text-[#948b7e]">{copy.loading || 'Loading accounts...'}</div>
         ) : developers.length === 0 ? (
-          <div className="p-8 text-center text-xs text-[#635b50] dark:text-[#948b7e]">No developer accounts match your filter.</div>
+          <div className="p-8 text-center text-xs text-[#635b50] dark:text-[#948b7e]">{copy.empty || 'No developer accounts match your filter.'}</div>
         ) : (
           developers.map(dev => {
             const isSelected = selectedDevId === dev.id;
@@ -77,25 +84,25 @@ export function AccountsListPanel({
                       }`}
                     >
                       {isSuspended ? <Ban className="w-2.5 h-2.5" /> : <CheckCircle2 className="w-2.5 h-2.5" />}
-                      {isSuspended ? 'Suspended' : 'Active'}
+                      {isSuspended ? (copy.badgeSuspended || 'Suspended') : (copy.badgeActive || 'Active')}
                     </span>
                     {dev.deleteScheduledAt && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono uppercase bg-[#d97706]/15 text-[#b45309] dark:bg-[#fbbf24]/15 dark:text-[#fbbf24]">
                         <Trash2 className="w-2.5 h-2.5" />
-                        {dev.deleteInitiatedBy === 'admin' ? 'Admin Delete' : 'Deleting'}
+                        {dev.deleteInitiatedBy === 'admin' ? (copy.badgeAdminDelete || 'Admin Delete') : (copy.badgeDeleting || 'Deleting')}
                       </span>
                     )}
                   </div>
                   <p className="text-xs font-mono text-[#635b50] dark:text-[#948b7e] truncate mt-0.5">{dev.email}</p>
                   {isSuspended && dev.suspendedReason && (
                     <p className="text-[11px] text-[#b42318] dark:text-[#f87171] truncate mt-1">
-                      Reason: {dev.suspendedReason}
+                      {copy.reasonPrefix || 'Reason:'} {dev.suspendedReason}
                     </p>
                   )}
                 </div>
                 <div className="text-right shrink-0 text-[11px] font-mono text-[#635b50] dark:text-[#948b7e]">
-                  <div>{dev.projectCount} proj</div>
-                  <div>{dev.verificationCount} checks</div>
+                  <div>{dev.projectCount} {copy.projUnit || 'proj'}</div>
+                  <div>{dev.verificationCount} {copy.checksUnit || 'checks'}</div>
                 </div>
               </button>
             );

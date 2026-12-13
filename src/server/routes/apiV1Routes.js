@@ -1,3 +1,4 @@
+const { normalizeIp } = require('../../shared/ipUtils');
 const express = require('express');
 const crypto = require('node:crypto');
 const net = require('node:net');
@@ -291,7 +292,7 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
 
   // Standalone IP / VPN / Proxy / Tor / ASN check
   router.post('/ip/check', requireApiKey, requireScope('live_verify'), async (req, res) => {
-    const ip = String(req.body?.ip || '').trim().replace(/^::ffff:/i, '');
+    const ip = normalizeIp(req.body?.ip);
     if (!ip || !net.isIP(ip)) {
       return res.status(400).json({ success: false, error: 'Parameter "ip" must be a valid IPv4 or IPv6 address.' });
     }
@@ -380,11 +381,12 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
     try {
       const stats = typeof db.getPublicStats === 'function'
         ? await db.getPublicStats()
-        : { totalVerifications: 0, passedVerifications: 0, blockedVerifications: 0, blockedCount: 0 };
+        : { totalVerifications: 0, passedVerifications: 0, reviewVerifications: 0, blockedVerifications: 0, blockedCount: 0 };
       const payload = {
         success: true,
         totalVerifications: Number(stats?.totalVerifications || 0),
         passedVerifications: Number(stats?.passedVerifications || 0),
+        reviewVerifications: Number(stats?.reviewVerifications || 0),
         blockedVerifications: Number(stats?.blockedVerifications ?? stats?.blockedCount ?? 0),
         blockedCount: Number(stats?.blockedVerifications ?? stats?.blockedCount ?? 0)
       };
@@ -395,6 +397,7 @@ function createApiV1Router({ db, verificationService, checkVpn, getBaseUrl, admi
         success: true,
         totalVerifications: 0,
         passedVerifications: 0,
+        reviewVerifications: 0,
         blockedVerifications: 0,
         blockedCount: 0
       });

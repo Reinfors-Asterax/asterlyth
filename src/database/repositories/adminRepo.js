@@ -1,3 +1,4 @@
+const { normalizeIp } = require('../../shared/ipUtils');
 const crypto = require('node:crypto');
 const { formatDeveloperRow } = require('../utils');
 
@@ -453,11 +454,10 @@ function createAdminRepo(db, { findDeveloperById, findApiKeyById, invalidateApiK
   }
 
   function normalizeAllowlistValue(entryType, rawValue) {
-    const clean = String(rawValue || '').trim();
     if (entryType === 'ip') {
-      return clean.replace(/^::ffff:/i, '');
+      return normalizeIp(rawValue);
     }
-    return clean.toLowerCase().replace(/^@/, '');
+    return String(rawValue || '').trim().toLowerCase().replace(/^@/, '');
   }
 
   async function listPlatformAllowlist({ entryType = null, limit = 100 } = {}) {
@@ -572,7 +572,7 @@ function createAdminRepo(db, { findDeveloperById, findApiKeyById, invalidateApiK
         }
       }
     }
-    const cleanIp = ip ? String(ip).trim().replace(/^::ffff:/i, '') : '';
+    const cleanIp = ip ? normalizeIp(ip) : '';
     if (cleanIp) {
       checks.push("(entry_type = 'ip' AND value = ?)");
       params.push(cleanIp);

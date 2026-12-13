@@ -1,3 +1,4 @@
+const { normalizeIp } = require('../shared/ipUtils');
 const crypto = require('node:crypto');
 const net = require('node:net');
 
@@ -41,7 +42,7 @@ function timingSafeSecretEqual(provided, expected) {
 }
 
 function normalizeEdgeClientIp(rawValue) {
-  const candidate = String(rawValue || '').split(',')[0].trim().replace(/^::ffff:/i, '');
+  const candidate = normalizeIp(String(rawValue || '').split(',')[0]);
   if (!candidate || !net.isIP(candidate)) return null;
   return candidate;
 }

@@ -7,7 +7,17 @@
 // Nonces and vtk_ tokens are HMAC-signed so any serverless instance can validate them,
 // while db.claimOneTimeToken() prevents replay across cold starts.
 const crypto = require('node:crypto');
-const { validateBrowserSignals, findHighestRisk, selectAnchorMatch, getSubnetPrefix, checkTimezoneConsistency, checkPowSolveTiming } = require('./browserSignalValidation');
+const { normalizeIp, maskIpAddress } = require('../shared/ipUtils');
+const {
+  CANDIDATE_REBALANCE_WEIGHTS,
+  resolveWeights,
+  validateBrowserSignals,
+  findHighestRisk,
+  selectAnchorMatch,
+  getSubnetPrefix,
+  checkTimezoneConsistency,
+  checkPowSolveTiming
+} = require('./browserSignalValidation');
 const publicSignals = (signals) => signals.map(s => (s.code === 'honeypot_decoy_sdk' ? { ...s, code: 'browser_integrity_anomaly', label: 'Browser integrity anomaly' } : s));
 const { evaluateGeoVelocity } = require('./geoVelocity');
 const { assertPublicWebhookDestination, pinnedFetch } = require('./urlSafety');
@@ -45,30 +55,7 @@ function getVmSignalDigest(params) {
   return syncSha256Hex(JSON.stringify({ signals, behavior }));
 }
 
-function maskIpAddress(ip = '') {
-  const s = String(ip || '').trim().replace(/^::ffff:/i, '');
-  if (s.includes('.')) {
-    const parts = s.split('.');
-    if (parts.length === 4) return `${parts[0]}.${parts[1]}.${parts[2]}.0`;
-  }
-  if (s.includes(':')) {
-    const halves = s.toLowerCase().split('::');
-    if (halves.length <= 2) {
-      const left = halves[0] ? halves[0].split(':') : [];
-      const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
-      const missing = 8 - (left.length + right.length);
-      const full = halves.length === 2 && missing >= 0
-        ? [...left, ...Array(missing).fill('0'), ...right]
-        : left;
-      if (full.length === 8 && full.every(h => /^[0-9a-f]{1,4}$/.test(h))) {
-        return `${full.slice(0, 4).map(h => h.padStart(4, '0')).join(':')}::*`;
-      }
-    }
-    const parts = s.split(':');
-    return `${parts.slice(0, 4).join(':')}::*`;
-  }
-  return s;
-}
+// maskIpAddress imported from ../shared/ipUtils
 
 function cleanSignal(value, maxLength = 200, fallback = '') {
   return String(value ?? fallback).trim().slice(0, maxLength);
@@ -191,8 +178,37 @@ function createVerificationService({
     return left.length === right.length && crypto.timingSafeEqual(left, right) ? id : null;
   }
 
-  const usedNonceIds = new Set();
-  const consumedTokenIds = new Set();
+  const usedNonceIds = new Map();
+  const consumedTokenIds = new Map();
+  const renderTupleTracker = new Map();
+  const RENDER_TUPLE_WINDOW_MS = 15 * 60 * 1000;
+  const RENDER_TUPLE_MAX_ENTRIES = 5000;
+  const RENDER_TUPLE_REPLAY_POINTS = 25;
+
+  function recordRenderTupleBurst(siteId, canvasHash, renderHash, subnetKey, nowMs = Date.now()) {
+    if (!canvasHash || !renderHash || !subnetKey) return [];
+    const tupleKey = `${siteId}:${canvasHash}:${renderHash}`;
+    let seenSubnets = renderTupleTracker.get(tupleKey);
+    if (!seenSubnets) {
+      if (renderTupleTracker.size >= RENDER_TUPLE_MAX_ENTRIES) {
+        renderTupleTracker.delete(renderTupleTracker.keys().next().value);
+      }
+      seenSubnets = new Map();
+      renderTupleTracker.set(tupleKey, seenSubnets);
+    }
+    for (const [k, ts] of seenSubnets.entries()) {
+      if (nowMs - ts > RENDER_TUPLE_WINDOW_MS) seenSubnets.delete(k);
+    }
+    seenSubnets.set(subnetKey, nowMs);
+    if (seenSubnets.size >= 3) {
+      return [{
+        points: RENDER_TUPLE_REPLAY_POINTS,
+        code: 'render_tuple_replay_burst',
+        label: 'Identical canvas and render fingerprint replayed across distinct networks'
+      }];
+    }
+    return [];
+  }
 
   function signDomainToken(payload, key, expectedType) {
     const body = { ...payload, typ: expectedType };
@@ -217,18 +233,28 @@ function createVerificationService({
     }
   }
 
-  async function claimAtomicOnce(cacheKey, jti, expiresAt, memSet) {
-    if (memSet.has(jti)) return false;
+  async function claimAtomicOnce(cacheKey, jti, expiresAt, memMap) {
+    const nowMs = Date.now();
+    const existingExp = memMap.get(jti);
+    if (existingExp !== undefined) {
+      if (existingExp > nowMs) return false;
+      memMap.delete(jti);
+    }
     if (typeof db?.claimOneTimeToken === 'function') {
       const claimed = await db.claimOneTimeToken(cacheKey, expiresAt);
       if (!claimed) return false;
     } else if (isProduction) {
       throw new Error('Atomic replay protection is unavailable.');
     }
-    if (memSet.size >= 50_000) {
-      memSet.delete(memSet.values().next().value);
+    if (memMap.size >= 50_000) {
+      for (const [k, exp] of memMap.entries()) {
+        if (exp <= nowMs) memMap.delete(k);
+      }
+      if (memMap.size >= 50_000) {
+        memMap.delete(memMap.keys().next().value);
+      }
     }
-    memSet.add(jti);
+    memMap.set(jti, Number(expiresAt) || (nowMs + TOKEN_TTL_MS));
     return true;
   }
 
@@ -478,6 +504,177 @@ function createVerificationService({
     };
   }
 
+  function unwrapTelemetryParams(rawParams) {
+    let isDecoySalt = false;
+    if (rawParams && typeof rawParams === 'object' && ('d' in rawParams || 's' in rawParams)) {
+      if (typeof rawParams.d !== 'string' || typeof rawParams.s !== 'string') {
+        return { errorResponse: { httpStatus: 403, success: false, code: 'INVALID_PAYLOAD_ENVELOPE', error: 'Verification payload envelope is malformed.' } };
+      }
+      const preNonce = verifyDomainToken(cleanSignal(rawParams.s, 2048), challengeNonceKey, 'nonce');
+      if (!preNonce || !preNonce.jti) {
+        return { errorResponse: { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is invalid or expired.' } };
+      }
+      const envelopeResult = decryptTelemetryEnvelopeWithMeta(rawParams.d, rawParams.s);
+      if (!envelopeResult) {
+        return { errorResponse: { httpStatus: 403, success: false, code: 'INVALID_PAYLOAD_ENVELOPE', error: 'Verification payload envelope could not be verified or decrypted.' } };
+      }
+      isDecoySalt = envelopeResult.isDecoySalt;
+      const decodedEnvelope = decodeTelemetryPayload(envelopeResult.payload);
+      if (decodedEnvelope.csrf_nonce && decodedEnvelope.csrf_nonce !== rawParams.s) {
+        return { errorResponse: { httpStatus: 403, success: false, code: 'INVALID_PAYLOAD_ENVELOPE', error: 'Verification payload nonce mismatch.' } };
+      }
+      decodedEnvelope.csrf_nonce = rawParams.s;
+      return { params: decodedEnvelope, isDecoySalt };
+    }
+    const allowUnencrypted = String(process.env.NODE_ENV || '').toLowerCase() === 'test' ||
+      (Boolean(process.env.NODE_TEST_CONTEXT) && String(process.env.NODE_ENV || '').toLowerCase() !== 'production') ||
+      String(process.env.ALLOW_UNENCRYPTED_TELEMETRY || '').toLowerCase() === 'true';
+    if (!allowUnencrypted) {
+      return { errorResponse: { httpStatus: 403, success: false, code: 'UNENCRYPTED_PAYLOAD_REJECTED', error: 'Encrypted verification envelope is required.' } };
+    }
+    return { params: decodeTelemetryPayload(rawParams), isDecoySalt: false };
+  }
+
+  function verifyPowAndBindings({
+    params,
+    nonceData,
+    isDecoySalt,
+    userAgent,
+    ipAddress,
+    verifiedEdge,
+    clientHintUa,
+    acceptLanguage,
+    cookieDeviceId
+  }) {
+    if (nonceData.powChallenge) {
+      const powSolution = cleanSignal(params.pow_solution, 32);
+      if (!powSolution || !/^\d{1,20}$/.test(powSolution)) {
+        return { errorResponse: { httpStatus: 403, success: false, code: 'POW_REQUIRED', error: 'Proof-of-Work challenge solution is required.' } };
+      }
+      const diff = Math.max(1, Math.min(6, Number(nonceData.powDifficulty || 4)));
+      const powSalt = isDecoySalt && params.signal_version === '2d' ? DECOY_POW_SALT : '';
+      const powHash = crypto.createHash('sha256').update(`${nonceData.powChallenge}:${powSalt}${powSolution}`).digest('hex');
+      if (!powHash.startsWith('0'.repeat(diff))) {
+        void abuseDetector.recordInvalidPowAttempt({
+          developerId: nonceData?.developerId || nonceData?.apiKeyId || null,
+          siteId: nonceData?.apiKeyId || null
+        });
+        return { errorResponse: { httpStatus: 403, success: false, code: 'POW_INVALID', error: 'Proof-of-Work challenge solution is invalid.' } };
+      }
+    }
+
+    const submittedUaHash = crypto.createHash('sha256').update(cleanSignal(userAgent, 512)).digest('hex');
+    if (submittedUaHash !== nonceData.uaHash) {
+      return { errorResponse: { httpStatus: 403, success: false, code: 'UA_MISMATCH', error: 'Browser changed during verification.' } };
+    }
+    if (nonceData.ipSubnetHash) {
+      const submittedSubnet = getSubnetPrefix(ipAddress);
+      const submittedSubnetHash = submittedSubnet ? crypto.createHash('sha256').update(submittedSubnet).digest('hex') : null;
+      if (submittedSubnetHash !== nonceData.ipSubnetHash) {
+        return { errorResponse: { httpStatus: 403, success: false, code: 'IP_SUBNET_MISMATCH', error: 'Client network changed during verification.' } };
+      }
+    }
+    if (nonceData.edgeAsn) {
+      const submittedAsn = verifiedEdge?.asn ? cleanSignal(verifiedEdge.asn, 64) : null;
+      if (submittedAsn !== nonceData.edgeAsn) {
+        return { errorResponse: { httpStatus: 403, success: false, code: 'ASN_MISMATCH', error: 'Client network ASN changed during verification.' } };
+      }
+    }
+    if (nonceData.chUaHash) {
+      const cleanChUa = cleanSignal(clientHintUa, 256);
+      const submittedChUaHash = cleanChUa ? crypto.createHash('sha256').update(cleanChUa).digest('hex') : null;
+      if (submittedChUaHash !== nonceData.chUaHash) {
+        return { errorResponse: { httpStatus: 403, success: false, code: 'CH_UA_MISMATCH', error: 'Browser client hints changed during verification.' } };
+      }
+    }
+    if (nonceData.acceptLangHash) {
+      const cleanAcceptLang = cleanSignal(acceptLanguage, 256);
+      const submittedAcceptLangHash = cleanAcceptLang ? crypto.createHash('sha256').update(cleanAcceptLang).digest('hex') : null;
+      if (submittedAcceptLangHash !== nonceData.acceptLangHash) {
+        return { errorResponse: { httpStatus: 403, success: false, code: 'ACCEPT_LANG_MISMATCH', error: 'Browser language headers changed during verification.' } };
+      }
+    }
+
+    const tokenDeviceId = params.device_token ? unsignDeviceId(params.device_token) : null;
+    if (cookieDeviceId && cookieDeviceId !== nonceData.serverDeviceId) {
+      return { errorResponse: { httpStatus: 403, success: false, code: 'DEVICE_ID_MISMATCH', error: 'Device identity changed during verification.' } };
+    }
+    if (tokenDeviceId && tokenDeviceId !== nonceData.serverDeviceId) {
+      return { errorResponse: { httpStatus: 403, success: false, code: 'DEVICE_ID_MISMATCH', error: 'Device token does not match challenge.' } };
+    }
+    return { effectiveDeviceId: cookieDeviceId || tokenDeviceId || nonceData.serverDeviceId };
+  }
+
+  function emitShadowRebalanceLog({
+    siteId, params, nonce, userAgent, clientHintPlatform, clientHintUa, clientHintMobile,
+    acceptLanguage, customWeights, verifiedEdge, hasSecFetchHeaders, secFetchDest, isDecoySalt,
+    vpnResult, collisionScore, tzRiskScore, tzSignals, velocityRiskScore, velocitySignals,
+    powTimingRiskScore, powTimingSignals, geoVelocityRiskScore, geoVelocitySignals,
+    whitelistMatch, policy, siteSettings, nonceData, isMobile, isVpn,
+    hasDeclaredAiAgent, aiAgentPolicy, finalRiskScore, status
+  }) {
+    if (String(process.env.SHADOW_REBALANCE_SCORING || '').toLowerCase() !== 'true') return;
+    const candidateWeights = customWeights
+      ? { ...CANDIDATE_REBALANCE_WEIGHTS, ...customWeights }
+      : CANDIDATE_REBALANCE_WEIGHTS;
+    const cw = resolveWeights(candidateWeights);
+    const candidateSignalValidation = validateBrowserSignals(params, {
+      nonce, userAgent, clientHintPlatform, clientHintUa, clientHintMobile,
+      acceptLanguage, weights: candidateWeights, edgeFingerprint: verifiedEdge,
+      hasSecFetchHeaders, secFetchDest, isDecoySalt
+    });
+    const candidateSoftProxyScore = vpnResult?.isSoftProxy ? cw.softProxy : 0;
+    const candidateTotalScore = Math.min(
+      100,
+      collisionScore + candidateSignalValidation.riskScore + tzRiskScore +
+        velocityRiskScore + powTimingRiskScore + candidateSoftProxyScore + geoVelocityRiskScore
+    );
+
+    let candidateScore = candidateTotalScore;
+    let candidateDecision = 'passed';
+    if (whitelistMatch) {
+      candidateScore = 0;
+      candidateDecision = 'passed';
+    } else if ((policy.requireDesktop && isMobile) || (policy.blockVpn && isVpn)) {
+      candidateScore = Math.min(100, Math.max(candidateTotalScore, policy.blockThreshold, 100));
+      candidateDecision = 'blocked';
+    } else if (candidateTotalScore >= policy.blockThreshold) {
+      candidateDecision = 'blocked';
+    } else if (candidateTotalScore >= policy.reviewThreshold) {
+      const reviewPolicy = ['review', 'step_up', 'block'].includes(siteSettings.reviewPolicy)
+        ? siteSettings.reviewPolicy
+        : 'review';
+      if (reviewPolicy === 'block') candidateDecision = 'blocked';
+      else if (reviewPolicy === 'step_up' && params.step_up_completed && nonceData.stepUp === true) candidateDecision = 'passed';
+      else candidateDecision = 'review';
+    }
+
+    if (hasDeclaredAiAgent && !whitelistMatch) {
+      if (aiAgentPolicy === 'block') candidateDecision = 'blocked';
+      else if (aiAgentPolicy === 'review' && candidateDecision === 'passed') candidateDecision = 'review';
+    }
+
+    if (candidateDecision !== status || Math.abs(candidateScore - finalRiskScore) >= 10) {
+      const codes = [...new Set([
+        ...candidateSignalValidation.riskSignals.filter(s => s.points > 0).map(s => s.code),
+        ...tzSignals.map(s => s.code),
+        ...velocitySignals.map(s => s.code),
+        ...powTimingSignals.map(s => s.code),
+        ...(candidateSoftProxyScore > 0 ? ['soft_proxy'] : []),
+        ...geoVelocitySignals.map(s => s.code)
+      ].filter(Boolean))];
+      console.warn('[ASTERLYTH SHADOW_SCORE]', JSON.stringify({
+        siteId,
+        liveScore: finalRiskScore,
+        candidateScore,
+        liveStatus: status,
+        candidateStatus: candidateDecision,
+        edgeVerified: Boolean(verifiedEdge),
+        codes
+      }));
+    }
+  }
+
   async function processVerification({
     params = {},
     userAgent = '',
@@ -492,37 +689,12 @@ function createVerificationService({
     hasSecFetchHeaders = null,
     secFetchDest = undefined
   }) {
-    let isDecoySalt = false;
-    if (params && typeof params === 'object' && ('d' in params || 's' in params)) {
-      if (typeof params.d !== 'string' || typeof params.s !== 'string') {
-        return { httpStatus: 403, success: false, code: 'INVALID_PAYLOAD_ENVELOPE', error: 'Verification payload envelope is malformed.' };
-      }
-      const preNonce = verifyDomainToken(cleanSignal(params.s, 2048), challengeNonceKey, 'nonce');
-      if (!preNonce || !preNonce.jti) {
-        return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is invalid or expired.' };
-      }
-      const envelopeResult = decryptTelemetryEnvelopeWithMeta(params.d, params.s);
-      if (!envelopeResult) {
-        return { httpStatus: 403, success: false, code: 'INVALID_PAYLOAD_ENVELOPE', error: 'Verification payload envelope could not be verified or decrypted.' };
-      }
-      isDecoySalt = envelopeResult.isDecoySalt;
-      const decodedEnvelope = decodeTelemetryPayload(envelopeResult.payload);
-      if (decodedEnvelope.csrf_nonce && decodedEnvelope.csrf_nonce !== params.s) {
-        return { httpStatus: 403, success: false, code: 'INVALID_PAYLOAD_ENVELOPE', error: 'Verification payload nonce mismatch.' };
-      }
-      decodedEnvelope.csrf_nonce = params.s;
-      params = decodedEnvelope;
-    } else {
-      const allowUnencrypted = String(process.env.NODE_ENV || '').toLowerCase() === 'test' ||
-        (Boolean(process.env.NODE_TEST_CONTEXT) && String(process.env.NODE_ENV || '').toLowerCase() !== 'production') ||
-        String(process.env.ALLOW_UNENCRYPTED_TELEMETRY || '').toLowerCase() === 'true';
-      if (!allowUnencrypted) {
-        return { httpStatus: 403, success: false, code: 'UNENCRYPTED_PAYLOAD_REJECTED', error: 'Encrypted verification envelope is required.' };
-      }
-      params = decodeTelemetryPayload(params);
-    }
+    const unwrapped = unwrapTelemetryParams(params);
+    if (unwrapped.errorResponse) return unwrapped.errorResponse;
+    params = unwrapped.params;
+    const isDecoySalt = unwrapped.isDecoySalt;
     const verifiedEdge = edgeFingerprint && edgeFingerprint.edgeVerified === true ? edgeFingerprint : null;
-    ipAddress = String(ipAddress || '127.0.0.1').trim().replace(/^::ffff:/i, '') || '127.0.0.1';
+    ipAddress = normalizeIp(ipAddress || '127.0.0.1') || '127.0.0.1';
     const nonce = cleanSignal(params.csrf_nonce, 2048);
     const nonceData = verifyDomainToken(nonce, challengeNonceKey, 'nonce');
     if (!nonceData || !nonceData.jti) {
@@ -589,66 +761,20 @@ function createVerificationService({
       return { httpStatus: 403, success: false, code: 'INVALID_NONCE', error: 'Verification challenge is invalid or already used.' };
     }
 
-    // 2. Proof-of-Work validation (strictly bound to server-issued challenge & numeric solution)
-    if (nonceData.powChallenge) {
-      const powSolution = cleanSignal(params.pow_solution, 32);
-      if (!powSolution || !/^\d{1,20}$/.test(powSolution)) {
-        return { httpStatus: 403, success: false, code: 'POW_REQUIRED', error: 'Proof-of-Work challenge solution is required.' };
-      }
-      const diff = Math.max(1, Math.min(6, Number(nonceData.powDifficulty || 4)));
-      const powSalt = isDecoySalt && params.signal_version === '2d' ? DECOY_POW_SALT : '';
-      const powHash = crypto.createHash('sha256').update(`${nonceData.powChallenge}:${powSalt}${powSolution}`).digest('hex');
-      if (!powHash.startsWith('0'.repeat(diff))) {
-        void abuseDetector.recordInvalidPowAttempt({
-          developerId: nonceData?.developerId || nonceData?.apiKeyId || null,
-          siteId: nonceData?.apiKeyId || null
-        });
-        return { httpStatus: 403, success: false, code: 'POW_INVALID', error: 'Proof-of-Work challenge solution is invalid.' };
-      }
-    }
-
-    // 3. Browser User-Agent & Context binding
-    const submittedUaHash = crypto.createHash('sha256').update(cleanSignal(userAgent, 512)).digest('hex');
-    if (submittedUaHash !== nonceData.uaHash) {
-      return { httpStatus: 403, success: false, code: 'UA_MISMATCH', error: 'Browser changed during verification.' };
-    }
-    if (nonceData.ipSubnetHash) {
-      const submittedSubnet = getSubnetPrefix(ipAddress);
-      const submittedSubnetHash = submittedSubnet ? crypto.createHash('sha256').update(submittedSubnet).digest('hex') : null;
-      if (submittedSubnetHash !== nonceData.ipSubnetHash) {
-        return { httpStatus: 403, success: false, code: 'IP_SUBNET_MISMATCH', error: 'Client network changed during verification.' };
-      }
-    }
-    if (nonceData.edgeAsn) {
-      const submittedAsn = verifiedEdge?.asn ? cleanSignal(verifiedEdge.asn, 64) : null;
-      if (submittedAsn !== nonceData.edgeAsn) {
-        return { httpStatus: 403, success: false, code: 'ASN_MISMATCH', error: 'Client network ASN changed during verification.' };
-      }
-    }
-    if (nonceData.chUaHash) {
-      const cleanChUa = cleanSignal(clientHintUa, 256);
-      const submittedChUaHash = cleanChUa ? crypto.createHash('sha256').update(cleanChUa).digest('hex') : null;
-      if (submittedChUaHash !== nonceData.chUaHash) {
-        return { httpStatus: 403, success: false, code: 'CH_UA_MISMATCH', error: 'Browser client hints changed during verification.' };
-      }
-    }
-    if (nonceData.acceptLangHash) {
-      const cleanAcceptLang = cleanSignal(acceptLanguage, 256);
-      const submittedAcceptLangHash = cleanAcceptLang ? crypto.createHash('sha256').update(cleanAcceptLang).digest('hex') : null;
-      if (submittedAcceptLangHash !== nonceData.acceptLangHash) {
-        return { httpStatus: 403, success: false, code: 'ACCEPT_LANG_MISMATCH', error: 'Browser language headers changed during verification.' };
-      }
-    }
-
-    // 4. Signed device cookie binding (never trust raw client-supplied device IDs)
-    const tokenDeviceId = params.device_token ? unsignDeviceId(params.device_token) : null;
-    if (cookieDeviceId && cookieDeviceId !== nonceData.serverDeviceId) {
-      return { httpStatus: 403, success: false, code: 'DEVICE_ID_MISMATCH', error: 'Device identity changed during verification.' };
-    }
-    if (tokenDeviceId && tokenDeviceId !== nonceData.serverDeviceId) {
-      return { httpStatus: 403, success: false, code: 'DEVICE_ID_MISMATCH', error: 'Device token does not match challenge.' };
-    }
-    const effectiveDeviceId = cookieDeviceId || tokenDeviceId || nonceData.serverDeviceId;
+    // 2–4. Proof-of-Work, Context bindings, and Signed device cookie binding
+    const bindingCheck = verifyPowAndBindings({
+      params,
+      nonceData,
+      isDecoySalt,
+      userAgent,
+      ipAddress,
+      verifiedEdge,
+      clientHintUa,
+      acceptLanguage,
+      cookieDeviceId
+    });
+    if (bindingCheck.errorResponse) return bindingCheck.errorResponse;
+    const effectiveDeviceId = bindingCheck.effectiveDeviceId;
 
     // 5. Load session & site policy early so custom scoring weights apply to browser signal validation
     let session = null;
@@ -711,7 +837,10 @@ function createVerificationService({
       vmChallengeService.recordSecuritySignal('honeypot_decoy_sdk', {
         siteId: apiKeyRecord?.id || nonceData.apiKeyId
       });
-      console.warn('[ASTERLYTH TELEMETRY]', JSON.stringify({ event: 'taint', code: 'honeypot_decoy_sdk', sessionId: session?.sessionId || null, ip: ipAddress, asn: verifiedEdge?.asn ?? null }));
+      const telemetryIp = (siteSettings.zeroRetention || siteSettings.anonymizeIp)
+        ? null
+        : maskIpAddress(ipAddress);
+      console.warn('[ASTERLYTH TELEMETRY]', JSON.stringify({ event: 'taint', code: 'honeypot_decoy_sdk', sessionId: session?.sessionId || null, ip: telemetryIp, asn: verifiedEdge?.asn ?? null }));
     }
 
     if (!signalValidation.valid) {
@@ -851,6 +980,7 @@ function createVerificationService({
         : Promise.resolve(null)
     ]);
 
+    const eligibleCollisionCandidates = candidates.filter(c => !['review', 'step_up'].includes(c.status));
     const highestMatch = findHighestRisk({
       serverDeviceId: effectiveDeviceId,
       deviceFingerprint,
@@ -866,7 +996,7 @@ function createVerificationService({
       ipAddress,
       isVpn,
       legacyIdentifiers
-    }, candidates, customWeights, {
+    }, eligibleCollisionCandidates, customWeights, {
       capHardwareOnly: policy.capHardwareOnly,
       hardwareOnlyCap: policy.hardwareOnlyCap
     });
@@ -932,8 +1062,9 @@ function createVerificationService({
       : [];
     const powTimingRiskScore = powTimingSignals.reduce((sum, s) => sum + s.points, 0);
 
+    const liveWeights = resolveWeights(customWeights);
     const softProxySignals = vpnResult?.isSoftProxy
-      ? [{ points: 25, code: 'soft_proxy', label: 'Low-risk proxy / WARP detected' }]
+      ? [{ points: liveWeights.softProxy, code: 'soft_proxy', label: 'Low-risk proxy / WARP detected' }]
       : [];
     const softProxyRiskScore = softProxySignals.reduce((sum, s) => sum + s.points, 0);
 
@@ -949,8 +1080,15 @@ function createVerificationService({
       }
     }
     const geoVelocityRiskScore = geoVelocitySignals.reduce((sum, s) => sum + s.points, 0);
+    const renderTupleSignals = recordRenderTupleBurst(
+      siteId,
+      cleanSignal(params.canvas_hash, 64),
+      rawRenderHash,
+      subnetPrefix || ipAddress
+    );
+    const renderTupleRiskScore = renderTupleSignals.reduce((sum, s) => sum + s.points, 0);
 
-    const totalRiskScore = Math.min(100, collisionScore + signalValidation.riskScore + tzRiskScore + velocityRiskScore + powTimingRiskScore + softProxyRiskScore + geoVelocityRiskScore);
+    const totalRiskScore = Math.min(100, collisionScore + signalValidation.riskScore + tzRiskScore + velocityRiskScore + powTimingRiskScore + softProxyRiskScore + geoVelocityRiskScore + renderTupleRiskScore);
     const combinedSignals = [
       ...signalValidation.riskSignals.map(s => ({ points: s.points, label: s.label, code: s.code })),
       ...tzSignals,
@@ -958,6 +1096,7 @@ function createVerificationService({
       ...powTimingSignals,
       ...softProxySignals,
       ...geoVelocitySignals,
+      ...renderTupleSignals,
       ...(loginBypassApplied
         ? [{ points: 0, label: 'Login form detected; single-device alt-ring penalty bypassed', code: 'login_form_bypass' }]
         : (highestMatch ? highestMatch.signals.map(s => ({ points: s.points, label: s.label, code: 'device_collision' })) : [])),
@@ -1068,6 +1207,15 @@ function createVerificationService({
       wouldDecide = status === 'blocked' ? 'block' : 'challenge';
       status = 'passed';
     }
+
+    emitShadowRebalanceLog({
+      siteId, params, nonce, userAgent, clientHintPlatform, clientHintUa, clientHintMobile,
+      acceptLanguage, customWeights, verifiedEdge, hasSecFetchHeaders, secFetchDest, isDecoySalt,
+      vpnResult, collisionScore, tzRiskScore, tzSignals, velocityRiskScore, velocitySignals,
+      powTimingRiskScore, powTimingSignals, geoVelocityRiskScore, geoVelocitySignals,
+      whitelistMatch, policy, siteSettings, nonceData, isMobile, isVpn,
+      hasDeclaredAiAgent, aiAgentPolicy, finalRiskScore, status
+    });
 
     const storedIp = siteSettings.anonymizeIp
       ? (subnetPrefix || scopeIdentifier(siteId, 'ip', ipAddress))

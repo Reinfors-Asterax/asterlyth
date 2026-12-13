@@ -4,9 +4,12 @@ const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { normalizeIp } = require('../shared/ipUtils');
 const {
   DEFAULT_STREAM_KEY,
   deriveSessionOpcodeMap,
+  syncSha256Hex,
+  xorHex,
   runVm
 } = require('../shared/vmEngine');
 const OPERATIONS = ['XOR_REG', 'ADD_MOD', 'ROTL_HEX', 'CONCAT', 'HASH_SHA256'];
@@ -114,6 +117,8 @@ function spawnSdkRotation() {
       detached: true,
       stdio: 'ignore'
     });
+    child.once('exit', releaseLock);
+    child.once('error', releaseLock);
     child.unref();
     return { child, releaseLock };
   } catch (error) {
@@ -229,7 +234,7 @@ function encryptPayload(payload, streamKey) {
 }
 
 function hashClientIp(ipAddress, key) {
-  const cleanIp = String(ipAddress || '').trim().replace(/^::ffff:/i, '');
+  const cleanIp = normalizeIp(ipAddress);
   return cleanIp ? crypto.createHmac('sha256', key).update(cleanIp).digest('hex') : '';
 }
 
@@ -243,8 +248,19 @@ function getOriginHost(origin) {
   }
 }
 
+const DEFAULT_POOL_DIR = path.resolve(__dirname, '../../public/sdk/pool');
+const DEFAULT_POOL_MANIFEST_FILE = path.resolve(__dirname, '../../data/sdk-pool/pool-manifest.json');
+
+function resolvePoolManifestFile(poolDir = DEFAULT_POOL_DIR) {
+  const resolvedPoolDir = path.resolve(poolDir);
+  if (resolvedPoolDir === DEFAULT_POOL_DIR && fs.existsSync(DEFAULT_POOL_MANIFEST_FILE)) {
+    return DEFAULT_POOL_MANIFEST_FILE;
+  }
+  return path.join(resolvedPoolDir, 'pool-manifest.json');
+}
+
 function createChallengeService({
-  poolDir = path.resolve(__dirname, '../../public/sdk/pool'),
+  poolDir = DEFAULT_POOL_DIR,
   ttlMs = 60_000,
   now = Date.now,
   maxActiveChallenges = MAX_ACTIVE_CHALLENGES,
@@ -260,7 +276,7 @@ function createChallengeService({
     MAX_ACTIVE_CHALLENGES,
     Math.max(1, Math.floor(Number(maxActiveChallenges) || MAX_ACTIVE_CHALLENGES))
   );
-  const manifestFile = path.join(poolDir, 'pool-manifest.json');
+  const manifestFile = resolvePoolManifestFile(poolDir);
   let cachedManifest = null;
   let cachedManifestMtimeMs = null;
   let cachedManifestSize = null;
@@ -382,6 +398,7 @@ function createChallengeService({
   function getSlot(buildSlot) {
     const requestedSlot = Number.isInteger(Number(buildSlot)) ? Number(buildSlot) : 0;
     if (requestedSlot === -1) {
+      if (isProduction()) throw new Error('Requested SDK VM slot is not available.');
       return { slot: -1, streamKey: DEFAULT_STREAM_KEY };
     }
     let stat = null;
@@ -390,6 +407,7 @@ function createChallengeService({
     } catch (error) {
       if (error.code === 'ENOENT') {
         if (!cachedManifest) {
+          if (isProduction()) throw new Error('SDK VM pool manifest is missing.');
           return { slot: 0, streamKey: DEFAULT_STREAM_KEY };
         }
       } else {
@@ -477,6 +495,7 @@ function createChallengeService({
       challengeId,
       bytecode: encryptPayload(bytecode, slot.streamKey),
       constants: encryptPayload(constants, slot.streamKey),
+      keyShare: slot.keyPartB ? xorHex(slot.keyPartB, syncSha256Hex(`${sessionNonce}:${challengeId}`)) : '',
       buildSlot: slot.slot
     };
   }
@@ -519,6 +538,7 @@ module.exports = {
   AUTO_ROTATE_WINDOW_MS,
   AUTO_ROTATE_COOLDOWN_MS,
   DEFAULT_AUTO_ROTATE_BURST_THRESHOLD,
+  resolvePoolManifestFile,
   createChallengeService,
   generateProgram,
   encodeProgram

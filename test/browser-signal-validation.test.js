@@ -283,3 +283,39 @@ test('scoreCandidate groups compressed IPv6 /64 addresses and normalizes ::ffff:
   assert.ok(sameV4.score > 0);
   assert.equal(diffV4.score, 0);
 });
+
+test('validateBrowserSignals flags contradictory screen vs is_mobile and max_touch_points', () => {
+  const nonce = 'nonce_screen_mobile';
+  const desktopClaimingMobile = validateBrowserSignals(buildValidParams(nonce, {
+    screen: '1920x1080',
+    is_mobile: '1',
+    max_touch_points: 0
+  }), {
+    nonce,
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36'
+  });
+  assert.ok(desktopClaimingMobile.riskSignals.some(s => s.code === 'screen_mobile_mismatch' && s.points === 15));
+
+  const phoneClaimingDesktop = validateBrowserSignals(buildValidParams(nonce, {
+    screen: '390x844',
+    is_mobile: '0',
+    max_touch_points: 0
+  }), {
+    nonce,
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36'
+  });
+  assert.ok(phoneClaimingDesktop.riskSignals.some(s => s.code === 'screen_mobile_mismatch' && s.points === 15));
+
+  const validMobile = validateBrowserSignals(buildValidParams(nonce, {
+    screen: '390x844',
+    is_mobile: '1',
+    max_touch_points: 5,
+    plat: 'iPhone',
+    webgl_renderer: 'Apple GPU',
+    font_profile: 'helvetica_neue'
+  }), {
+    nonce,
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Version/17.4 Mobile/15E148 Safari/604.1'
+  });
+  assert.ok(!validMobile.riskSignals.some(s => s.code === 'screen_mobile_mismatch'));
+});

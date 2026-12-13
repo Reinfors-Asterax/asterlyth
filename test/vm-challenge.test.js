@@ -39,7 +39,10 @@ function loadClientVmEngine() {
 }
 
 const noPoolDir = path.join(__dirname, '.vm-test-pool');
-const poolManifest = path.join(__dirname, '../public/sdk/pool/pool-manifest.json');
+const dataManifest = path.join(__dirname, '../data/sdk-pool/pool-manifest.json');
+const poolManifest = fs.existsSync(dataManifest)
+  ? dataManifest
+  : path.join(__dirname, '../public/sdk/pool/pool-manifest.json');
 const signals = ['device-fingerprint', 'render-hash', 'device-token', 'signed-nonce'];
 
 test('syncSha256Hex matches Web Crypto SHA-256 for ASCII, Unicode, and block-boundary inputs', async () => {

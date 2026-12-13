@@ -8,8 +8,9 @@ const FAIL_OPEN_CACHE_TTL = 60 * 1000;
 const MAX_CACHE_ENTRIES = 5000;
 const DEFAULT_PROXYCHECK_CACHE_TTL = 24 * 60 * 60 * 1000;
 
+const { normalizeIp } = require('../shared/ipUtils');
 const flag = value => value === true || value === 'yes' || value === 'true' || value === 1;
-const normaliseIp = ip => (Array.isArray(ip) ? ip[0] : String(ip || '').split(',')[0]).trim().replace(/^::ffff:/i, '');
+const normaliseIp = ip => normalizeIp(Array.isArray(ip) ? ip[0] : String(ip || '').split(',')[0]);
 
 function getAsteraxConfig(options = {}) {
   const apiKey = (options.asteraxApiKey ?? process.env.ASTERAX_IP_API_KEY ?? '').trim();

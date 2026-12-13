@@ -8,6 +8,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { OverviewTab } from './components/OverviewTab';
 import { ToastRegion } from './components/ToastRegion';
 import { PageLoader } from './components/PageLoader';
+import { QuickstartGuide } from './components/QuickstartGuide';
 
 const ScoringTab = lazy(() => import('./components/ScoringTab').then(m => ({ default: m.ScoringTab })));
 const SdkTab = lazy(() => import('./components/SdkTab').then(m => ({ default: m.SdkTab })));
@@ -26,22 +27,16 @@ export default function App() {
   const { theme, toggleTheme } = useColorScheme();
   const { lang, setLang } = useLanguage();
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
-  const d = useDashboard({ tab });
+  const d = useDashboard({ tab, lang });
 
-  const { barSeries, riskSeries, riskLabels, threatSeries } = useMemo(() => {
+  const { riskLabels } = useMemo(() => {
     if (d.analytics.length > 0) {
       return {
-        barSeries: d.analytics.map(day => day.total),
-        riskSeries: d.analytics.map(day => (day.total > 0 ? day.avgRiskScore : null)),
-        riskLabels: d.analytics.map(day => day.label),
-        threatSeries: d.analytics.map(day => day.blocked + day.review)
+        riskLabels: d.analytics.map(day => day.label)
       };
     }
     return {
-      barSeries: [0, 0, 0, 0, 0, 0, 0],
-      riskSeries: [0, 0, 0, 0, 0, 0, 0],
-      riskLabels: ['1', '2', '3', '4', '5', '6', '7'],
-      threatSeries: [0, 0, 0, 0, 0, 0, 0]
+      riskLabels: ['1', '2', '3', '4', '5', '6', '7']
     };
   }, [d.analytics]);
 
@@ -240,34 +235,38 @@ export default function App() {
           )}
 
           {!d.activeProject ? (
-            <div className="max-w-lg mx-auto my-12 rounded-[14px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#fffdf9] dark:bg-[#1c1916] p-8 text-center">
-              <div className="w-11 h-11 rounded-[10px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#f3ede3] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] flex items-center justify-center mx-auto mb-4">
-                <Shield className="w-5 h-5" strokeWidth={1.5} />
+            <div className="space-y-8 my-6">
+              <div className="max-w-lg mx-auto rounded-[14px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#fffdf9] dark:bg-[#1c1916] p-8 text-center">
+                <div className="w-11 h-11 rounded-[10px] border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#f3ede3] dark:bg-[#211e1a] text-[#1c1814] dark:text-[#f3ede2] flex items-center justify-center mx-auto mb-4">
+                  <Shield className="w-5 h-5" strokeWidth={1.5} />
+                </div>
+                <h1 className="font-sans font-semibold text-2xl text-[#1c1814] dark:text-[#f3ede2]">
+                  {lang === 'id' ? 'Buat proyek situs pertama Anda' : 'Create your first website project'}
+                </h1>
+                <p className="text-sm text-[#574f45] dark:text-[#b8afa2] max-w-sm mx-auto mt-2 mb-6 leading-relaxed">
+                  {lang === 'id'
+                    ? 'Setiap situs mendapat Site Key, API Key, database jejak perangkat, dan aturan skor risiko terpisah.'
+                    : 'Each website gets an isolated Site Key, API Key, fingerprint database, and customizable risk scoring policy.'}
+                </p>
+                <button
+                  type="button"
+                  disabled={!d.developer?.emailVerified}
+                  title={!d.developer?.emailVerified ? t.emailVerification.gateNotice : undefined}
+                  onClick={() => d.setShowNewModal(true)}
+                  className="inline-flex items-center gap-1.5 min-h-10 px-4 py-2 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" strokeWidth={1.5} />
+                  {lang === 'id' ? 'Proyek Situs Baru' : 'New Website Project'}
+                </button>
               </div>
-              <h1 className="font-sans font-semibold text-2xl text-[#1c1814] dark:text-[#f3ede2]">
-                {lang === 'id' ? 'Buat proyek situs pertama Anda' : 'Create your first website project'}
-              </h1>
-              <p className="text-sm text-[#574f45] dark:text-[#b8afa2] max-w-sm mx-auto mt-2 mb-6 leading-relaxed">
-                {lang === 'id'
-                  ? 'Setiap situs mendapat Site Key, API Key, database jejak perangkat, dan aturan skor risiko terpisah.'
-                  : 'Each website gets an isolated Site Key, API Key, fingerprint database, and customizable risk scoring policy.'}
-              </p>
-              <button
-                type="button"
-                disabled={!d.developer?.emailVerified}
-                title={!d.developer?.emailVerified ? t.emailVerification.gateNotice : undefined}
-                onClick={() => d.setShowNewModal(true)}
-                className="inline-flex items-center gap-1.5 min-h-10 px-4 py-2 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed text-[#faf7f2] dark:text-[#141210] text-sm font-medium transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" strokeWidth={1.5} />
-                {lang === 'id' ? 'Proyek Situs Baru' : 'New Website Project'}
-              </button>
+              <QuickstartGuide lang={lang} origin={origin} />
             </div>
           ) : (
             <div key={`${tab}-${d.activeId || 'none'}`} className="asterlyth-animate-in">
               {tab === 'overview' && (
                 <OverviewTab
                   lang={lang}
+                  origin={origin}
                   projects={d.projects}
                   activeProject={d.activeProject}
                   setActiveId={d.setActiveId}
@@ -275,14 +274,12 @@ export default function App() {
                   stats={stats}
                   total={total}
                   passRate={passRate}
-                  barSeries={barSeries}
-                  riskSeries={riskSeries}
                   riskLabels={riskLabels}
-                  threatSeries={threatSeries}
                   analytics={d.analytics}
                   analyticsDays={d.analyticsDays}
                   setAnalyticsDays={d.setAnalyticsDays}
                   projectLoading={d.projectLoading}
+                  onRefreshStatus={d.refreshProjectStatus}
                   onSelectLog={d.setSelectedLog}
                   onSelectTab={handleTabChange}
                   onLaunchTest={d.handleLaunchTest}
@@ -329,6 +326,7 @@ export default function App() {
                   webhookTestResult={d.webhookTestResult}
                   onRotateKey={d.handleRotateKey}
                   onRotateWebhookSecret={d.handleRotateWebhookSecret}
+                  onProjectUpdated={d.syncProject}
                   notify={d.notify}
                 />
               )}
@@ -367,6 +365,7 @@ export default function App() {
 
       <Suspense fallback={null}>
       <NewProjectModal
+        lang={lang}
         open={d.showNewModal}
         onClose={() => d.setShowNewModal(false)}
         newProj={d.newProj}
@@ -375,6 +374,7 @@ export default function App() {
       />
 
       <ProjectSettingsModal
+        lang={lang}
         open={d.showProjectModal}
         onClose={() => d.setShowProjectModal(false)}
         project={d.activeProject}
@@ -383,6 +383,7 @@ export default function App() {
       />
 
       <AccountSettingsModal
+        lang={lang}
         open={d.showAccountModal}
         onClose={() => d.setShowAccountModal(false)}
         developer={d.developer}
@@ -396,18 +397,19 @@ export default function App() {
         lang={lang}
         selectedLog={d.selectedLog}
         onClose={() => d.setSelectedLog(null)}
-        onInspectIp={ip => { d.setSelectedLog(null); setTab('logs'); d.inspectIpAddress(ip); }}
         onAddWhitelist={d.handleAddWhitelist}
         onEraseUser={d.handleEraseUser}
       />
 
       <SecretRevealModal
+        lang={lang}
         config={d.secretReveal}
         onClose={() => d.setSecretReveal(null)}
         onCopy={d.notify}
       />
 
       <ConfirmDialog
+        lang={lang}
         config={d.confirmState}
         onClose={() => d.setConfirmState(null)}
       />

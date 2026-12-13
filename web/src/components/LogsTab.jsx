@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Download, Eye, EyeOff, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Download, RefreshCw, Search, X } from 'lucide-react';
 import { CustomSelect } from './ui/CustomSelect';
 import { CustomDatePicker } from './ui/CustomDatePicker';
 
@@ -46,7 +46,6 @@ export function LogsTab({
   onSelectLog,
   onNavigateTab
 }) {
-  const [revealIps, setRevealIps] = useState(false);
   const [copiedKey, setCopiedKey] = useState('');
   const [expandedGroups, setExpandedGroups] = useState(() => new Set());
   const [sortState, setSortState] = useState({ key: 'verified_at', direction: 'descending' });
@@ -91,7 +90,6 @@ export function LogsTab({
         prev.lead.user_id === row.user_id &&
         prev.lead.status === row.status &&
         (prev.lead.matched_user_id || '') === (row.matched_user_id || '') &&
-        prev.lead.ip_address === row.ip_address &&
         Boolean(prev.lead.is_vpn) === Boolean(row.is_vpn) &&
         Boolean(prev.lead.is_alt) === Boolean(row.is_alt) &&
         Boolean(prev.lead.is_mobile) === Boolean(row.is_mobile);
@@ -159,10 +157,6 @@ export function LogsTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" aria-pressed={revealIps} onClick={() => setRevealIps(v => !v)} className="inline-flex items-center gap-1.5 min-h-10 px-3 border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#fffdf9] dark:bg-[#211e1a] rounded-lg text-xs font-medium text-[#1c1814] dark:text-[#f3ede2] hover:bg-[#f3ede3] dark:hover:bg-[#2a2621] transition-colors cursor-pointer">
-              {revealIps ? <EyeOff className="w-3.5 h-3.5" aria-hidden="true" /> : <Eye className="w-3.5 h-3.5" aria-hidden="true" />}
-              {revealIps ? (isId ? 'Samarkan IP' : 'Blur IPs') : (isId ? 'Tampilkan IP' : 'Reveal IPs')}
-            </button>
             <button type="button" disabled={exportingLogs || logsLoading} onClick={() => onExportCsv()} className="inline-flex items-center gap-1.5 min-h-10 px-3 border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#1c1814] dark:bg-[#f3ede2] rounded-lg text-xs font-medium text-[#faf7f2] dark:text-[#141210] disabled:opacity-50 transition-colors cursor-pointer">
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               {exportingLogs ? (isId ? 'Mengekspor…' : 'Exporting…') : (isId ? 'Ekspor CSV' : 'Export CSV')}
@@ -174,7 +168,7 @@ export function LogsTab({
           <form onSubmit={e => { e.preventDefault(); refreshLogs(); }} className="flex gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-2 px-3 rounded-lg border border-[#1c1814]/20 dark:border-[#f3ede2]/15 bg-[#faf7f2] dark:bg-[#211e1a]">
               <Search className="w-4 h-4 shrink-0 text-[#635b50] dark:text-[#948b7e]" aria-hidden="true" />
-              <input type="search" aria-label={isId ? 'Cari User ID, IP, atau fingerprint perangkat' : 'Search user ID, IP, or device fingerprint'} enterKeyHint="search" spellCheck={false} value={userFilter} onChange={e => setUserFilter(e.target.value)} placeholder={isId ? 'Cari User ID, IP, atau fingerprint…' : 'Search user ID, IP, or device fingerprint…'} className="min-w-0 flex-1 min-h-10 bg-transparent text-sm text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/70 dark:placeholder-[#948b7e]/70 outline-none" />
+              <input type="search" aria-label={isId ? 'Cari User ID atau fingerprint perangkat' : 'Search user ID or device fingerprint'} enterKeyHint="search" spellCheck={false} value={userFilter} onChange={e => setUserFilter(e.target.value)} placeholder={isId ? 'Cari User ID atau fingerprint…' : 'Search user ID or device fingerprint…'} className="min-w-0 flex-1 min-h-10 bg-transparent text-sm text-[#1c1814] dark:text-[#f3ede2] placeholder-[#635b50]/70 dark:placeholder-[#948b7e]/70 outline-none" />
             </div>
             <button type="submit" disabled={logsLoading} className="inline-flex min-h-10 items-center gap-2 px-4 rounded-lg bg-[#1c1814] dark:bg-[#f3ede2] text-xs font-medium text-[#faf7f2] dark:text-[#141210] disabled:opacity-50 cursor-pointer">
               <Search className="w-3.5 h-3.5" aria-hidden="true" />
@@ -274,7 +268,6 @@ export function LogsTab({
                 <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap">{isId ? 'Status' : 'Status'}</th>
                 <th scope="col" aria-sort={sortState.key === 'risk_score' ? sortState.direction : undefined} className="p-0 font-medium whitespace-nowrap">{sortHeader('risk_score', isId ? 'Skor' : 'Risk score')}</th>
                 <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap">{isId ? 'Tanda' : 'Flags'}</th>
-                <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap">{isId ? 'Alamat IP' : 'IP address'}</th>
                 <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap">{isId ? 'Cocok Dengan' : 'Matched account'}</th>
                 <th scope="col" aria-sort={sortState.key === 'verified_at' ? sortState.direction : undefined} className="p-0 pr-3 font-medium whitespace-nowrap">{sortHeader('verified_at', isId ? 'Waktu' : 'Timestamp')}</th>
                 <th scope="col" className="sticky right-0 z-10 bg-[#f3ede3] dark:bg-[#1c1916] py-2.5 px-3 font-medium text-right whitespace-nowrap shadow-[-4px_0_8px_-4px_rgba(28,24,20,0.08)]">{isId ? 'Detail' : 'Details'}</th>
@@ -283,7 +276,7 @@ export function LogsTab({
             <tbody className="divide-y divide-[#1c1814]/8 dark:divide-[#f3ede2]/8">
               {groupedLogs.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-10 px-4 text-center text-[#635b50] dark:text-[#948b7e]">
+                  <td colSpan="7" className="py-10 px-4 text-center text-[#635b50] dark:text-[#948b7e]">
                     {hasActiveFilters ? (
                       <>
                         <p>{isId ? 'Tidak ada catatan verifikasi yang cocok dengan filter ini.' : 'No verification records match these filters.'}</p>
@@ -345,7 +338,7 @@ export function LogsTab({
                               type="button"
                               onClick={() => {
                                 setUserFilter(row.user_id);
-                                onRefreshLogs(statusFilter, logFilters, row.user_id);
+                                refreshLogs(statusFilter, logFilters, row.user_id);
                               }}
                               title={isId ? 'Filter klaster akun ini' : 'Filter to this account cluster'}
                               className="px-1.5 py-0.5 rounded bg-[#156946]/12 text-[#156946] dark:text-[#4cc38a] hover:bg-[#156946]/20 font-sans text-[10px] font-medium cursor-pointer transition-colors"
@@ -387,16 +380,6 @@ export function LogsTab({
                       {row.is_alt ? <span className="px-1.5 py-0.5 rounded bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">alt</span> : null}
                       {row.is_mobile ? <span className="px-1.5 py-0.5 rounded bg-[#f3ede3] dark:bg-[#26221e] text-[#574f45] dark:text-[#b8afa2] font-mono text-xs">mobile</span> : null}
                       {!row.is_vpn && !row.is_alt && !row.is_mobile && <span className="text-[#635b50] dark:text-[#948b7e]">—</span>}
-                    </td>
-                    <td className="py-3 px-4 font-mono text-[#574f45] dark:text-[#b8afa2] whitespace-nowrap">
-                      <span
-                        tabIndex={revealIps ? undefined : 0}
-                        data-revealed={revealIps ? 'true' : 'false'}
-                        data-touch-reveal="true"
-                        className="ip-privacy-reveal rounded"
-                      >
-                        {row.ip_address}
-                      </span>
                     </td>
                     <td className="py-3 px-3 font-mono text-[#635b50] dark:text-[#948b7e] whitespace-nowrap">
                       {row.is_alt && row.matched_user_id ? (

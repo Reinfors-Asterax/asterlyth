@@ -90,8 +90,8 @@ export default function LandingPage() {
   const [heroEntered, setHeroEntered] = useState(false);
   const [charIndex, setCharIndex] = useState(0);
   const [openFaqIndices, setOpenFaqIndices] = useState(() => new Set());
-  const [stats, setStats] = useState({ total: 0, passed: 0, blocked: 0 });
-  const [telemetryTick, setTelemetryTick] = useState({ total: 0, passed: 0, blocked: 0 });
+  const [stats, setStats] = useState({ total: 0, passed: 0, review: 0, blocked: 0 });
+  const [telemetryTick, setTelemetryTick] = useState({ total: 0, passed: 0, review: 0, blocked: 0 });
   const mainRef = useRef(null);
   const copyTimerRef = useRef(null);
   const scoreFromRef = useRef(0);
@@ -176,6 +176,7 @@ export default function LandingPage() {
         setStats({
           total: Number(data.totalVerifications || 0),
           passed: Number(data.passedVerifications || 0),
+          review: Number(data.reviewVerifications || 0),
           blocked: Number(data.blockedVerifications ?? data.blockedCount ?? 0)
         });
       })
