@@ -18,7 +18,7 @@ export default {
       eyebrow: 'Form widget + REST API',
       title: 'Stop alt accounts and VPN abuse at signup.',
       subtitle:
-        'Block fake accounts, bots, and VPN signups.',
+        'Silent browser, device, and network scoring with lightweight proof-of-work—no image puzzles, no raw PII stored.',
       primaryCta: 'Open Dashboard',
       secondaryCta: 'Quick Start',
       telemetryTotal: 'Verifications',
@@ -163,8 +163,8 @@ export default {
           description: 'Check the token on your backend before creating accounts.'
         }
       ],
-      ctaTitle: 'Create a project and get your keys',
-      ctaSubtitle: 'Register a site and copy your keys.'
+      ctaTitle: 'Ready to block fake signups in two lines?',
+      ctaSubtitle: 'Create a project in the dashboard, grab your site key, and verify tokens on your backend.'
     },
     footer: {
       dashboard: 'Dashboard',

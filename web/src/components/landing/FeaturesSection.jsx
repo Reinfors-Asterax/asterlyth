@@ -2,7 +2,7 @@ import React from 'react';
 
 export function FeaturesSection({ t }) {
   return (
-    <section id="features" className="scroll-mt-16 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#f3efe9] dark:bg-[#141312] text-[#1c1814] dark:text-[#f3ede2]">
+    <section id="features" className="scroll-mt-16 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf8f5] dark:bg-[#0e0d0c] text-[#1c1814] dark:text-[#f3ede2]">
       <div data-reveal-section className="landing-reveal max-w-6xl mx-auto px-6 py-24 sm:py-28">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
           <div className="lg:col-span-4 lg:sticky lg:top-24 text-left space-y-3">

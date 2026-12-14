@@ -36,6 +36,15 @@ export function LandingHeader({ lang, setLang, theme, toggleTheme, t, preloadDas
           >
             <li>
               <a
+                href="#how-it-works"
+                onClick={() => document.getElementById(menuId)?.hidePopover?.()}
+                className="block px-3 py-1.5 rounded-lg text-sm font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] transition-colors"
+              >
+                {t.nav.howItWorks}
+              </a>
+            </li>
+            <li>
+              <a
                 href="#features"
                 onClick={() => document.getElementById(menuId)?.hidePopover?.()}
                 className="block px-3 py-1.5 rounded-lg text-sm font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] transition-colors"
@@ -50,15 +59,6 @@ export function LandingHeader({ lang, setLang, theme, toggleTheme, t, preloadDas
                 className="block px-3 py-1.5 rounded-lg text-sm font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] transition-colors"
               >
                 {t.nav.sdk}
-              </a>
-            </li>
-            <li>
-              <a
-                href="#how-it-works"
-                onClick={() => document.getElementById(menuId)?.hidePopover?.()}
-                className="block px-3 py-1.5 rounded-lg text-sm font-medium text-[#574f45] dark:text-[#b8afa2] hover:text-[#1c1814] dark:hover:text-[#f3ede2] transition-colors"
-              >
-                {t.nav.howItWorks}
               </a>
             </li>
             <li>

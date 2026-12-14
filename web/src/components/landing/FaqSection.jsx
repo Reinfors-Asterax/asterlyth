@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
-import { ArrowRight, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 
-export function FaqSection({ t, openFaqIndices, toggleFaq, preloadDashboard }) {
+export function FaqSection({ t, openFaqIndices, toggleFaq }) {
   const faqBaseId = useId();
 
   return (
@@ -53,26 +53,6 @@ export function FaqSection({ t, openFaqIndices, toggleFaq, preloadDashboard }) {
               );
             })}
           </div>
-        </div>
-
-        <div className="landing-cta-glow landing-glass-stage rounded-2xl border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#ffffff] dark:bg-[#1c1b19] p-8 sm:p-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-          <div className="space-y-1.5">
-            <h2 className="font-sans font-semibold text-xl sm:text-2xl tracking-tight text-[#1c1814] dark:text-[#f3ede2]">
-              {t.steps.ctaTitle}
-            </h2>
-            <p className="text-sm text-[#574f45] dark:text-[#b8afa2]">
-              {t.steps.ctaSubtitle}
-            </p>
-          </div>
-          <a
-            href="/dashboard"
-            onMouseEnter={preloadDashboard}
-            onFocus={preloadDashboard}
-            className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 rounded-full bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white text-[#faf8f5] dark:text-[#0e0d0c] text-sm font-medium shrink-0 transition-colors"
-          >
-            {t.nav.openDashboard}
-            <ArrowRight className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-          </a>
         </div>
       </div>
     </section>

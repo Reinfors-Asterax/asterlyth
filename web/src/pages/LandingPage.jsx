@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { useColorScheme } from '../lib/theme';
 import { useLanguage } from '../lib/i18n';
 import { SiteFooter } from '../components/SiteFooter';
@@ -46,7 +47,7 @@ const preloadDashboard = () => {
 
 const SCENARIO_TOKENS = {
   normal: 'vtk_live_9f4a2c8e',
-  suspicious: 'vtk_live_7b3e1d0a',
+  repeat: 'vtk_live_7b3e1d0a',
   bot: 'vtk_live_e5484d19'
 };
 
@@ -160,6 +161,11 @@ export default function LandingPage() {
   }, [heroTitle]);
 
   useEffect(() => {
+    void runScenarioCheck('normal', { countTelemetry: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     if (charIndex >= heroTitle.length) return undefined;
     const id = setTimeout(() => {
       setCharIndex(prev => prev + 1);
@@ -205,7 +211,7 @@ export default function LandingPage() {
     event.currentTarget.style.setProperty('--spot-y', `${event.clientY - rect.top}px`);
   }
 
-  async function runScenarioCheck(targetId = demoScenario) {
+  async function runScenarioCheck(targetId = demoScenario, { countTelemetry = true } = {}) {
     const targetScenario =
       t.hero.demoScenarios.find(s => s.id === targetId) || t.hero.demoScenarios[0];
     const targetScore = Number(targetScenario.riskScore) || 0;
@@ -241,26 +247,35 @@ export default function LandingPage() {
     setDisplayToken(SCENARIO_TOKENS[targetId] || SCENARIO_TOKENS.normal);
     setDemoMeta(result);
     setDemoState('done');
-    if (targetScenario.status === 'blocked') {
-      setStats(prev => ({ ...prev, blocked: prev.blocked + 1 }));
-      setTelemetryTick(prev => ({ ...prev, blocked: prev.blocked + 1 }));
-    } else {
-      setStats(prev => ({ ...prev, verified: prev.verified + 1 }));
-      setTelemetryTick(prev => ({ ...prev, verified: prev.verified + 1 }));
+    if (countTelemetry) {
+      const bucket =
+        targetScenario.status === 'blocked'
+          ? 'blocked'
+          : targetScenario.status === 'review'
+            ? 'review'
+            : 'passed';
+      setStats(prev => ({
+        ...prev,
+        total: prev.total + 1,
+        [bucket]: prev[bucket] + 1
+      }));
+      setTelemetryTick(prev => ({
+        ...prev,
+        total: prev.total + 1,
+        [bucket]: prev[bucket] + 1
+      }));
     }
   }
 
   async function handleDemoVerify(event) {
     if (!event.isTrusted || demoState === 'checking') return;
-    await runScenarioCheck(demoScenario);
+    await runScenarioCheck(demoScenario, { countTelemetry: true });
   }
 
   async function handleScenarioSelect(nextId) {
     if (demoState === 'checking') return;
     setDemoScenario(nextId);
-    if (demoState === 'done') {
-      await runScenarioCheck(nextId);
-    }
+    await runScenarioCheck(nextId, { countTelemetry: true });
   }
 
   function handleResetDemo() {
@@ -315,6 +330,8 @@ export default function LandingPage() {
           onDemoVerify={handleDemoVerify}
         />
 
+        <HowItWorksSection t={t} handleStagePointerMove={handleStagePointerMove} />
+
         <FeaturesSection t={t} />
 
         <QuickstartSection
@@ -325,8 +342,6 @@ export default function LandingPage() {
           copied={copied}
           onCopy={handleCopy}
         />
-
-        <HowItWorksSection t={t} handleStagePointerMove={handleStagePointerMove} />
 
         <PrivacySection
           t={t}
@@ -339,8 +354,31 @@ export default function LandingPage() {
           t={t}
           openFaqIndices={openFaqIndices}
           toggleFaq={toggleFaq}
-          preloadDashboard={preloadDashboard}
         />
+
+        <section className="border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf8f5] dark:bg-[#0e0d0c]">
+          <div data-reveal-section className="landing-reveal max-w-6xl mx-auto px-6 py-20 sm:py-24">
+            <div className="landing-cta-glow landing-glass-stage rounded-2xl border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#ffffff] dark:bg-[#1c1b19] p-8 sm:p-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+              <div className="space-y-1.5 max-w-xl">
+                <h2 className="font-sans font-semibold text-xl sm:text-2xl tracking-tight text-[#1c1814] dark:text-[#f3ede2]">
+                  {t.steps.ctaTitle}
+                </h2>
+                <p className="text-sm sm:text-base text-[#574f45] dark:text-[#b8afa2]">
+                  {t.steps.ctaSubtitle}
+                </p>
+              </div>
+              <a
+                href="/dashboard"
+                onMouseEnter={preloadDashboard}
+                onFocus={preloadDashboard}
+                className="group inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 rounded-full bg-[#1c1814] dark:bg-[#f3ede2] hover:bg-[#312a22] dark:hover:bg-white active:scale-[0.98] text-[#faf8f5] dark:text-[#0e0d0c] text-sm font-medium shrink-0 transition-[background-color,transform] duration-150"
+              >
+                {t.nav.openDashboard}
+                <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-1" strokeWidth={1.5} aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </section>
       </main>
 
       <SiteFooter lang={lang} setLang={setLang} t={t} />

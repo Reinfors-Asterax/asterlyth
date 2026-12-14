@@ -20,7 +20,7 @@ export function QuickstartSection({ t, sdkTab, setSdkTab, activeSnippet, copied,
   }
 
   return (
-    <section id="quickstart" className="scroll-mt-16 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf8f5] dark:bg-[#0e0d0c]">
+    <section id="quickstart" className="scroll-mt-16 border-t border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#f3efe9] dark:bg-[#141312]">
       <div data-reveal-section className="landing-reveal max-w-6xl mx-auto px-6 py-24 sm:py-28 space-y-10">
         <div className="space-y-2.5 max-w-2xl">
           <h2 className="landing-section-title font-sans font-semibold text-[#1c1814] dark:text-[#f3ede2]">
@@ -32,7 +32,7 @@ export function QuickstartSection({ t, sdkTab, setSdkTab, activeSnippet, copied,
         </div>
 
         <div className="landing-glass-stage rounded-2xl border border-[#1c1814]/12 dark:border-[#f3ede2]/12 bg-[#ffffff] dark:bg-[#141312] overflow-hidden">
-          <div className="flex items-center justify-between gap-2 px-4 sm:px-5 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#f3efe9] dark:bg-[#1c1b19]">
+          <div className="flex items-center justify-between gap-2 px-4 sm:px-5 border-b border-[#1c1814]/10 dark:border-[#f3ede2]/10 bg-[#faf8f5] dark:bg-[#1c1b19]">
             <div className="flex items-center gap-4 overflow-x-auto">
               <div className="hidden sm:flex items-center gap-1.5 shrink-0" aria-hidden="true">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#1c1814]/15 dark:bg-[#f3ede2]/15" />

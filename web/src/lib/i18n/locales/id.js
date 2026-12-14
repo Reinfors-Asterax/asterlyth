@@ -18,7 +18,7 @@ export default {
       eyebrow: 'Widget form + REST API',
       title: 'Tahan akun palsu dan VPN saat pendaftaran.',
       subtitle:
-        'Blokir akun palsu, bot, dan VPN saat daftar.',
+        'Skor browser, perangkat, dan jaringan secara senyap dengan proof-of-work ringan—tanpa teka-teki gambar, tanpa menyimpan PII mentah.',
       primaryCta: 'Buka Dasbor',
       secondaryCta: 'Mulai Cepat',
       telemetryTotal: 'Verifikasi',
@@ -163,8 +163,8 @@ export default {
           description: 'Validasi token di server sebelum membuat akun.'
         }
       ],
-      ctaTitle: 'Buat proyek dan ambil API key',
-      ctaSubtitle: 'Daftarkan situs dan salin API key Anda.'
+      ctaTitle: 'Siap menahan akun palsu dalam dua baris?',
+      ctaSubtitle: 'Buat proyek di dasbor, salin site key Anda, dan verifikasi token di backend.'
     },
     footer: {
       dashboard: 'Dasbor',
